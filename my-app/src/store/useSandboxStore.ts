@@ -133,10 +133,15 @@ const LARGE_OFF_BREADBOARD = new Set([
 ])
 
 export type LabPanelTab = 'parts' | 'wire' | 'run' | 'list'
+export type LabToolMode = 'wire' | 'move'
+export type BeginnerGuideId = 'led-basic' | 'buzzer-basic' | 'servo-basic'
 
 interface SandboxState {
   sandboxMode: boolean
   activeLabTab: LabPanelTab
+  labToolMode: LabToolMode
+  draggingComponentId: string | null
+  activeGuideId: BeginnerGuideId | null
   components: ComponentInstance[]
   wires: SceneWireSpec[]
   electricalCheck: ElectricalCheckResult
@@ -153,7 +158,13 @@ interface SandboxState {
   savedCircuits: SavedSandboxCircuit[]
 
   enterBlankBench: (variant?: Esp32Variant, initialTab?: LabPanelTab) => void
+  summonBeginnerKit: (kitId: BeginnerGuideId, variant?: Esp32Variant) => void
+  dismissGuide: () => void
   setActiveLabTab: (tab: LabPanelTab) => void
+  setLabToolMode: (mode: LabToolMode) => void
+  beginDragComponent: (id: string) => void
+  setComponentPosition: (id: string, x: number, z: number) => void
+  endDragComponent: () => void
   loadTemplate: (templateId: SandboxTemplate['id'], variant?: Esp32Variant) => void
   cloneFromLesson: (lessonId: string, variant?: Esp32Variant) => void
   exitSandbox: () => void
@@ -199,9 +210,39 @@ function pushHistory(state: SandboxState): HistorySnapshot[] {
   return next.slice(-20)
 }
 
+function suggestWireColor(pinId: string, fallback: string): string {
+  const up = pinId.toUpperCase()
+  if (up === '3V3' || up === 'VIN' || up === '5V' || up === 'VCC' || up.includes('POS')) {
+    return '#dc4a38' // Red for Power
+  }
+  if (up === 'GND' || up === 'GND_L' || up === 'CATHODE' || up === 'NEG' || up.includes('NEG')) {
+    return '#2c3138' // Black for Ground
+  }
+  if (fallback === '#dc4a38' || fallback === '#2c3138') {
+    return '#ea7a28' // Signal orange instead of keeping power/ground color
+  }
+  return fallback
+}
+
+function snapGrid(v: number, step = 0.125): number {
+  return Number((Math.round(v / step) * step).toFixed(3))
+}
+
+function computePartY(comp: ComponentInstance, x: number, z: number, bb: ComponentInstance | undefined): number {
+  if (comp.definitionId === 'esp32' || comp.definitionId === 'breadboard') return 0
+  if (LARGE_OFF_BREADBOARD.has(comp.definitionId)) return 0
+  if (!bb) return 0
+  const dx = Math.abs(x - bb.transform.position.x)
+  const dz = Math.abs(z - bb.transform.position.z)
+  return dx <= 3.85 && dz <= 1.85 ? BB_Y : 0
+}
+
 export const useSandboxStore = create<SandboxState>((set, get) => ({
   sandboxMode: false,
   activeLabTab: 'parts',
+  labToolMode: 'wire',
+  draggingComponentId: null,
+  activeGuideId: null,
   components: makeBaseBench(),
   wires: [],
   electricalCheck: emptyCheck,
@@ -222,6 +263,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     set((state) => ({
       sandboxMode: true,
       activeLabTab: initialTab ?? state.activeLabTab,
+      labToolMode: 'wire',
+      draggingComponentId: null,
+      activeGuideId: null,
       wireClickMode: true,
       components,
       wires,
@@ -235,7 +279,125 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     }))
   },
 
+  summonBeginnerKit: (kitId, variant = 'esp32-wroom-32') => {
+    const base = makeBaseBench()
+    const extra: ComponentInstance[] = []
+    if (kitId === 'led-basic') {
+      extra.push(
+        {
+          id: 'resistor-1',
+          definitionId: 'resistor',
+          transform: { position: { x: 0.75, y: BB_Y, z: 0.7 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: { ohms: 220 },
+        },
+        {
+          id: 'led-2',
+          definitionId: 'led',
+          transform: { position: { x: 2.5, y: BB_Y, z: -0.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: { color: '#e8392e', ledIndex: 0 },
+        },
+      )
+    } else if (kitId === 'buzzer-basic') {
+      extra.push({
+        id: 'buzzer-1',
+        definitionId: 'buzzer',
+        transform: { position: { x: 2.2, y: BB_Y, z: -0.2 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+        properties: {},
+      })
+    } else if (kitId === 'servo-basic') {
+      extra.push({
+        id: 'servo-1',
+        definitionId: 'servo',
+        transform: { position: { x: 2.2, y: 0, z: -2.6 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+        properties: { mode: 'gate' },
+      })
+    }
+    const components = [...base, ...extra]
+    const wires: SceneWireSpec[] = []
+    set({
+      sandboxMode: true,
+      activeLabTab: 'wire',
+      labToolMode: 'wire',
+      draggingComponentId: null,
+      activeGuideId: kitId,
+      wireClickMode: true,
+      components,
+      wires,
+      electricalCheck: checkElectricalRules(components, wires, variant),
+      partSeq: extra.length + 2,
+      wireSeq: 1,
+      pendingPin: null,
+      gpioModes: {},
+      gpioPwm: {},
+      history: [],
+    })
+  },
+
+  dismissGuide: () => set({ activeGuideId: null }),
+
   setActiveLabTab: (tab) => set({ activeLabTab: tab }),
+
+  setLabToolMode: (mode) =>
+    set((state) => ({
+      labToolMode: mode,
+      wireClickMode: mode === 'wire' ? true : state.wireClickMode,
+      pendingPin: mode === 'move' ? null : state.pendingPin,
+      draggingComponentId: mode === 'wire' ? null : state.draggingComponentId,
+    })),
+
+  beginDragComponent: (id) => {
+    const state = get()
+    if (!state.components.some((c) => c.id === id)) return
+    set({
+      history: pushHistory(state),
+      draggingComponentId: id,
+      pendingPin: null,
+    })
+  },
+
+  setComponentPosition: (id, rawX, rawZ) => {
+    set((state) => {
+      const target = state.components.find((c) => c.id === id)
+      if (!target) return state
+      const clampedX = Math.max(-6.4, Math.min(6.6, snapGrid(rawX)))
+      const clampedZ = Math.max(-4.1, Math.min(4.2, snapGrid(rawZ)))
+      const dx = clampedX - target.transform.position.x
+      const dz = clampedZ - target.transform.position.z
+      if (Math.abs(dx) < 0.001 && Math.abs(dz) < 0.001) return state
+
+      const bb = state.components.find((c) => c.id === 'bb-1')
+      const nextComponents = state.components.map((c) => {
+        if (c.id === id) {
+          const nextY = computePartY(c, clampedX, clampedZ, id === 'bb-1' ? undefined : bb)
+          return {
+            ...c,
+            transform: {
+              ...c.transform,
+              position: { x: clampedX, y: nextY, z: clampedZ },
+            },
+          }
+        }
+        // If user moves the breadboard itself, carry small parts perched on top of it along smoothly
+        if (id === 'bb-1' && c.id !== 'esp32-1' && c.transform.position.y > 0.2) {
+          return {
+            ...c,
+            transform: {
+              ...c.transform,
+              position: {
+                x: Number((c.transform.position.x + dx).toFixed(3)),
+                y: c.transform.position.y,
+                z: Number((c.transform.position.z + dz).toFixed(3)),
+              },
+            },
+          }
+        }
+        return c
+      })
+      return { components: nextComponents }
+    })
+  },
+
+  endDragComponent: () => set({ draggingComponentId: null }),
 
   loadTemplate: (templateId, variant = 'esp32-wroom-32') => {
     const tpl = SANDBOX_TEMPLATES.find((t) => t.id === templateId) ?? SANDBOX_TEMPLATES[0]
@@ -286,7 +448,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   exitSandbox: () => {
-    set({ sandboxMode: false, pendingPin: null })
+    set({ sandboxMode: false, pendingPin: null, draggingComponentId: null })
   },
 
   addComponent: (definitionId, properties = {}, variant = 'esp32-wroom-32') => {
@@ -349,24 +511,11 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   moveComponent: (id, dx, dz) => {
-    if (id === 'esp32-1' || id === 'bb-1') return
-    set((state) => ({
-      components: state.components.map((c) =>
-        c.id === id
-          ? {
-              ...c,
-              transform: {
-                ...c.transform,
-                position: {
-                  x: Math.max(-5.5, Math.min(6.0, Number((c.transform.position.x + dx).toFixed(2)))),
-                  y: c.transform.position.y,
-                  z: Math.max(-4.0, Math.min(4.2, Number((c.transform.position.z + dz).toFixed(2)))),
-                },
-              },
-            }
-          : c,
-      ),
-    }))
+    const state = get()
+    const target = state.components.find((c) => c.id === id)
+    if (!target) return
+    set({ history: pushHistory(state) })
+    get().setComponentPosition(id, target.transform.position.x + dx, target.transform.position.z + dz)
   },
 
   rotateComponent: (id) => {
@@ -450,14 +599,23 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     })
   },
 
-  setWireClickMode: (on) => set({ wireClickMode: on, pendingPin: null }),
+  setWireClickMode: (on) =>
+    set({
+      wireClickMode: on,
+      labToolMode: on ? 'wire' : 'move',
+      pendingPin: null,
+    }),
 
   setSelectedWireColor: (hex) => set({ selectedWireColor: hex }),
 
   clickPinIn3D: (componentId, pinId, label, variant = 'esp32-wroom-32') => {
     const state = get()
     if (!state.pendingPin) {
-      set({ pendingPin: { componentId, pinId, label } })
+      const smartColor = suggestWireColor(pinId, state.selectedWireColor)
+      set({
+        pendingPin: { componentId, pinId, label },
+        selectedWireColor: smartColor,
+      })
       return
     }
     if (state.pendingPin.componentId === componentId && state.pendingPin.pinId === pinId) {
@@ -465,7 +623,11 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       return
     }
     const { componentId: fromComp, pinId: fromPin } = state.pendingPin
-    get().addWire(fromComp, fromPin, componentId, pinId, state.selectedWireColor, variant)
+    const finalColor = suggestWireColor(
+      pinId,
+      suggestWireColor(fromPin, state.selectedWireColor),
+    )
+    get().addWire(fromComp, fromPin, componentId, pinId, finalColor, variant)
     set({ pendingPin: null })
   },
 

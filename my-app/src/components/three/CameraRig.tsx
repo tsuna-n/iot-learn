@@ -27,6 +27,7 @@ export function CameraRig({
 }) {
   const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
+  const draggingComponentId = useSandboxStore((s) => s.draggingComponentId)
   const projection = useSimulatorStore((s) => s.cameraProjection)
   const autoRotate = useSimulatorStore((s) => s.autoRotate)
   const cameraCommand = useSimulatorStore((s) => s.cameraCommand)
@@ -83,7 +84,23 @@ export function CameraRig({
         useSimulatorStore.getState().prevLesson()
       } else if (e.key === ']') {
         useSimulatorStore.getState().nextLesson()
+      } else if (e.key === '1' && useSandboxStore.getState().sandboxMode) {
+        useSandboxStore.getState().setLabToolMode('wire')
+      } else if (e.key === '2' && useSandboxStore.getState().sandboxMode) {
+        useSandboxStore.getState().setLabToolMode('move')
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && useSandboxStore.getState().sandboxMode) {
+        const st = useSimulatorStore.getState()
+        const sel = st.selectedComponentId
+        if (sel && sel !== 'esp32-1' && sel !== 'bb-1') {
+          useSandboxStore.getState().removeComponent(sel, st.boardVariant)
+          st.setSelectedComponent(null)
+        }
       } else if (e.key === 'Escape') {
+        const sb = useSandboxStore.getState()
+        if (sb.pendingPin) {
+          sb.cancelPendingPin()
+          return
+        }
         const st = useSimulatorStore.getState()
         st.setSelectedComponent(null)
         if (st.activeDrawer !== 'none') st.setActiveDrawer('none')
@@ -274,6 +291,7 @@ export function CameraRig({
       <OrbitControls
         ref={controlsRef}
         makeDefault
+        enabled={!draggingComponentId}
         target={[DEFAULT_TARGET.x, DEFAULT_TARGET.y, DEFAULT_TARGET.z]}
         enableDamping
         dampingFactor={0.08}

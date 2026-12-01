@@ -154,11 +154,35 @@ export function Scene3D({
   const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
   const setHovered = useSimulatorStore((s) => s.setHoveredComponent)
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
+  const labToolMode = useSandboxStore((s) => s.labToolMode)
+  const draggingComponentId = useSandboxStore((s) => s.draggingComponentId)
+  const beginDragComponent = useSandboxStore((s) => s.beginDragComponent)
+  const setComponentPosition = useSandboxStore((s) => s.setComponentPosition)
+  const endDragComponent = useSandboxStore((s) => s.endDragComponent)
+  const removeWire = useSandboxStore((s) => s.removeWire)
+  const cancelPendingPin = useSandboxStore((s) => s.cancelPendingPin)
+  const boardVariant = useSimulatorStore((s) => s.boardVariant)
   const sandboxComponents = useSandboxStore((s) => s.components)
   const sandboxWires = useSandboxStore((s) => s.wires)
   const sandboxCheck = useSandboxStore((s) => s.electricalCheck)
   const gpioModes = useSandboxStore((s) => s.gpioModes)
   const gpioPwm = useSandboxStore((s) => s.gpioPwm)
+
+  const dragOffsetRef = useRef<{ x: number; z: number }>({ x: 0, z: 0 })
+
+  useEffect(() => {
+    if (!draggingComponentId) return
+    const stopDrag = () => {
+      endDragComponent()
+      document.body.style.cursor = 'auto'
+    }
+    window.addEventListener('pointerup', stopDrag)
+    window.addEventListener('pointercancel', stopDrag)
+    return () => {
+      window.removeEventListener('pointerup', stopDrag)
+      window.removeEventListener('pointercancel', stopDrag)
+    }
+  }, [draggingComponentId, endDragComponent])
 
   const scene = useMemo(() => getLessonScene(activeLessonId), [activeLessonId])
   const activeComponents = sandboxMode ? sandboxComponents : scene.components
@@ -281,13 +305,40 @@ export function Scene3D({
   })
 
   const lightLevel = snapshot.kind === 'light' ? Math.max(0.28, snapshot.input / 100) : 1
+  const dragPlaneY = draggingComponentId
+    ? (activeComponents.find((c) => c.id === draggingComponentId)?.transform.position.y ?? 0)
+    : 0
 
   return (
     <group
       onPointerMissed={() => {
         setSelected(null)
+        if (sandboxMode) cancelPendingPin()
       }}
     >
+      {/* Invisible horizontal drag catch plane while dragging a component in Lab Move Mode */}
+      {sandboxMode && draggingComponentId && (
+        <mesh
+          position={[0, dragPlaneY, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          onPointerMove={(e) => {
+            e.stopPropagation()
+            setComponentPosition(
+              draggingComponentId,
+              e.point.x - dragOffsetRef.current.x,
+              e.point.z - dragOffsetRef.current.z,
+            )
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation()
+            endDragComponent()
+            document.body.style.cursor = 'grab'
+          }}
+        >
+          <planeGeometry args={[60, 60]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
       <StudioEnvironment />
       <InkOutlinePostProcess lineColor="#141a2c" thickness={1.15} opacity={0.96} />
 
@@ -313,35 +364,56 @@ export function Scene3D({
 
       <DraftingFloor showGrid={showGrid} />
 
-      {activeComponents.map((comp) => (
-        <group
-          key={comp.id}
-          position={[comp.transform.position.x, comp.transform.position.y, comp.transform.position.z]}
-          rotation={[comp.transform.rotation.x, comp.transform.rotation.y, comp.transform.rotation.z]}
-          scale={[comp.transform.scale.x, comp.transform.scale.y, comp.transform.scale.z]}
-          onClick={(e) => {
-            e.stopPropagation()
-            setSelected(comp.id)
-          }}
-          onPointerOver={(e) => {
-            e.stopPropagation()
-            setHovered(comp.id)
-            document.body.style.cursor = 'pointer'
-          }}
-          onPointerOut={() => {
-            setHovered(null)
-            document.body.style.cursor = 'auto'
-          }}
-        >
-          <Component3D
-            instance={comp}
-            snapshot={effectiveSnapshot}
-            selected={selectedId === comp.id}
-            hovered={hoveredId === comp.id}
-            sandboxLive={sandboxEval?.componentStates[comp.id]}
-          />
-        </group>
-      ))}
+      {activeComponents.map((comp) => {
+        const isMoveMode = sandboxMode && labToolMode === 'move'
+        const isBeingDragged = draggingComponentId === comp.id
+        return (
+          <group
+            key={comp.id}
+            position={[
+              comp.transform.position.x,
+              comp.transform.position.y + (isBeingDragged ? 0.14 : 0),
+              comp.transform.position.z,
+            ]}
+            rotation={[comp.transform.rotation.x, comp.transform.rotation.y, comp.transform.rotation.z]}
+            scale={[comp.transform.scale.x, comp.transform.scale.y, comp.transform.scale.z]}
+            onPointerDown={(e) => {
+              if (!isMoveMode) return
+              e.stopPropagation()
+              setSelected(comp.id)
+              dragOffsetRef.current = {
+                x: e.point.x - comp.transform.position.x,
+                z: e.point.z - comp.transform.position.z,
+              }
+              beginDragComponent(comp.id)
+              document.body.style.cursor = 'grabbing'
+            }}
+            onClick={(e) => {
+              e.stopPropagation()
+              setSelected(comp.id)
+            }}
+            onPointerOver={(e) => {
+              e.stopPropagation()
+              setHovered(comp.id)
+              document.body.style.cursor = isBeingDragged ? 'grabbing' : isMoveMode ? 'grab' : 'pointer'
+            }}
+            onPointerOut={() => {
+              setHovered(null)
+              if (!draggingComponentId) {
+                document.body.style.cursor = 'auto'
+              }
+            }}
+          >
+            <Component3D
+              instance={comp}
+              snapshot={effectiveSnapshot}
+              selected={selectedId === comp.id || isBeingDragged}
+              hovered={hoveredId === comp.id}
+              sandboxLive={sandboxEval?.componentStates[comp.id]}
+            />
+          </group>
+        )
+      })}
 
       <SandboxPinOverlay components={activeComponents} onHoverPinLabel={onHoverPinLabel} />
 
@@ -350,6 +422,7 @@ export function Scene3D({
         selectedComponentId={selectedId}
         hoveredComponentId={hoveredId}
         faultyWireIds={sandboxMode ? sandboxCheck.faultyWireIds : []}
+        onDoubleClickWire={sandboxMode ? (wireId) => removeWire(wireId, boardVariant) : undefined}
       />
 
       {scene.simulation === 'espnow' && (

@@ -14,6 +14,7 @@ interface WireItemProps {
   wire: ResolvedWire
   highlighted: boolean
   faulty?: boolean
+  onDoubleClickWire?: (wireId: string) => void
 }
 
 function DupontConnector({ position }: { position: [number, number, number] }) {
@@ -43,7 +44,7 @@ function DupontConnector({ position }: { position: [number, number, number] }) {
   )
 }
 
-function SingleWire({ wire, highlighted, faulty = false }: WireItemProps) {
+function SingleWire({ wire, highlighted, faulty = false, onDoubleClickWire }: WireItemProps) {
   const pen = wirePen(wire.color, highlighted, faulty)
   const curve = useMemo(() => {
     const start = new THREE.Vector3(wire.from.x, wire.from.y + 0.29, wire.from.z)
@@ -68,7 +69,17 @@ function SingleWire({ wire, highlighted, faulty = false }: WireItemProps) {
 
   return (
     <group>
-      <mesh castShadow>
+      <mesh
+        castShadow
+        onDoubleClick={
+          onDoubleClickWire
+            ? (e) => {
+                e.stopPropagation()
+                onDoubleClickWire(wire.id)
+              }
+            : undefined
+        }
+      >
         <tubeGeometry args={[curve, 44, pen.radius * 1.24, 14, false]} />
         <meshStandardMaterial
           color={pen.fill}
@@ -89,6 +100,7 @@ interface WireRendererProps {
   selectedComponentId: string | null
   hoveredComponentId: string | null
   faultyWireIds?: string[]
+  onDoubleClickWire?: (wireId: string) => void
 }
 
 export function WireRenderer({
@@ -96,6 +108,7 @@ export function WireRenderer({
   selectedComponentId,
   hoveredComponentId,
   faultyWireIds = [],
+  onDoubleClickWire,
 }: WireRendererProps) {
   const faultySet = useMemo(() => new Set(faultyWireIds), [faultyWireIds])
   return (
@@ -112,6 +125,7 @@ export function WireRenderer({
             wire={wire}
             highlighted={highlighted}
             faulty={faultySet.has(wire.id)}
+            onDoubleClickWire={onDoubleClickWire}
           />
         )
       })}

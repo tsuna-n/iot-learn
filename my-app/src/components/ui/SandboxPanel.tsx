@@ -1,21 +1,25 @@
 /**
- * SandboxPanel — DIY Free IoT Lab ("เรียกอุปกรณ์ แล้วต่อสายเอง")
- * Workflow:
- * 1. อุปกรณ์ (Summon): Browse illustrated hardware catalog (thumbnail, Thai/EN name, model) & spawn onto 3D bench
- * 2. ต่อสาย (Wire): 3D Click-to-Wire directly on board/part pins + Dropdown wire builder + color picker
- * 3. ทดลอง (Test): Power circuit & toggle wired GPIOs (LOW / HIGH / BLINK / PWM 0-100%)
- * 4. จัดวาง (Arrange): Move, rotate, remove summoned parts + Save/Load custom circuits
- * Real-time Electrical Rules Checking (ERC) monitors every wire for short circuits & faults.
+ * SandboxPanel — Beginner-Friendly DIY Free IoT Lab ("เรียกอุปกรณ์ · ย้ายได้ · ต่อสายเอง")
+ * Features:
+ * - Floating 3D Stage Mode Bar: switch 1-click between [🔌 ต่อสายเอง] and [✋ ย้ายอุปกรณ์ (ลากบน 3D)]
+ * - 3-Step Visual Beginner Progress Stepper (1. เรียกของ → 2. ย้าย/ต่อสาย → 3. จ่ายไฟทดลอง)
+ * - Beginner Unwired Starter Kits (summon parts with 0 pre-wired jumpers + live step-by-step wiring checklist!)
+ * - Illustrated Hardware Catalog with search, categories & per-variant counts
+ * - 3D Click-to-Wire with live rubber-band preview + Dropdown wire builder + real-time ERC safety alerts
  */
 
 import { useEffect, useMemo, useState } from 'react'
 import { componentRegistry } from '../../engine/componentRegistry.ts'
-import { ESP32_VARIANTS, type Esp32Variant } from '../../engine/esp32Pinout.ts'
+import { ESP32_VARIANTS, type Esp32Variant, normalizePinId } from '../../engine/esp32Pinout.ts'
 import {
   type SandboxGpioMode,
   evaluateSandboxCircuit,
 } from '../../engine/sandboxRuntime.ts'
-import { useSandboxStore } from '../../store/useSandboxStore.ts'
+import type { SceneWireSpec } from '../../engine/circuitGraph.ts'
+import {
+  type BeginnerGuideId,
+  useSandboxStore,
+} from '../../store/useSandboxStore.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import {
   LAB_CATALOG,
@@ -35,6 +39,121 @@ const WIRE_PALETTE = [
 ]
 
 const GPIO_MODES: SandboxGpioMode[] = ['LOW', 'HIGH', 'BLINK', 'PWM']
+
+interface GuideStep {
+  id: string
+  text: string
+  done: (wires: SceneWireSpec[]) => boolean
+}
+
+interface BeginnerGuideSpec {
+  id: BeginnerGuideId
+  shortName: string
+  badge: string
+  title: string
+  steps: GuideStep[]
+}
+
+function hasWireBetween(
+  wires: SceneWireSpec[],
+  compA: string,
+  pinAMatch: (p: string) => boolean,
+  compB: string,
+  pinBMatch: (p: string) => boolean,
+): boolean {
+  return wires.some(
+    (w) =>
+      (w.fromComponentId.startsWith(compA) &&
+        pinAMatch(w.fromPinId) &&
+        w.toComponentId.startsWith(compB) &&
+        pinBMatch(w.toPinId)) ||
+      (w.toComponentId.startsWith(compA) &&
+        pinAMatch(w.toPinId) &&
+        w.fromComponentId.startsWith(compB) &&
+        pinBMatch(w.fromPinId)),
+  )
+}
+
+const isGndPin = (p: string) => {
+  const n = normalizePinId(p)
+  return n === 'GND_L' || n === 'GND' || p.toLowerCase().includes('neg')
+}
+
+const BEGINNER_GUIDES: BeginnerGuideSpec[] = [
+  {
+    id: 'led-basic',
+    shortName: '💡 ไฟ LED พื้นฐาน',
+    badge: 'LED + 220Ω',
+    title: 'ไกด์ต่อไฟ LED สำหรับมือใหม่ (ต่อเอง 3 เส้น)',
+    steps: [
+      {
+        id: 'esp-res',
+        text: 'ESP32 ขา 18 → ตัวต้านทาน ขา A (หรือ B)',
+        done: (ws) =>
+          hasWireBetween(ws, 'esp32', (p) => normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN' && !isGndPin(p), 'resistor', () => true),
+      },
+      {
+        id: 'res-led',
+        text: 'ตัวต้านทาน อีกขา → LED ขาบวก (+)',
+        done: (ws) =>
+          hasWireBetween(ws, 'resistor', () => true, 'led', (p) => p === 'anode'),
+      },
+      {
+        id: 'led-gnd',
+        text: 'LED ขาลบ (−) → ESP32 ขา GND',
+        done: (ws) =>
+          hasWireBetween(ws, 'led', (p) => p === 'cathode', 'esp32', isGndPin) ||
+          hasWireBetween(ws, 'led', (p) => p === 'cathode', 'bb', (p) => p.includes('neg')),
+      },
+    ],
+  },
+  {
+    id: 'buzzer-basic',
+    shortName: '🔔 เสียงเตือน Buzzer',
+    badge: '2 สาย',
+    title: 'ไกด์ต่อลำโพงเสียงเตือน (ต่อเอง 2 เส้น)',
+    steps: [
+      {
+        id: 'esp-buz',
+        text: 'ESP32 ขา 25 (หรือ GPIO ใดก็ได้) → Buzzer (+)',
+        done: (ws) =>
+          hasWireBetween(ws, 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN', 'buzzer', (p) => p === 'pos'),
+      },
+      {
+        id: 'buz-gnd',
+        text: 'Buzzer (−) → ESP32 ขา GND',
+        done: (ws) =>
+          hasWireBetween(ws, 'buzzer', (p) => p === 'neg', 'esp32', isGndPin),
+      },
+    ],
+  },
+  {
+    id: 'servo-basic',
+    shortName: '⚙️ มอเตอร์ Servo',
+    badge: '3 สาย',
+    title: 'ไกด์ต่อ Servo SG90 (ต่อเอง 3 เส้น)',
+    steps: [
+      {
+        id: 'vin-vcc',
+        text: 'ESP32 ขา VIN (5V) → Servo VCC',
+        done: (ws) =>
+          hasWireBetween(ws, 'esp32', (p) => normalizePinId(p) === 'VIN', 'servo', (p) => p === 'vcc'),
+      },
+      {
+        id: 'gnd-gnd',
+        text: 'ESP32 ขา GND → Servo GND',
+        done: (ws) =>
+          hasWireBetween(ws, 'esp32', isGndPin, 'servo', (p) => p === 'gnd'),
+      },
+      {
+        id: 'gpio-sig',
+        text: 'ESP32 ขา 13 (หรือ GPIO อื่น) → Servo SIG',
+        done: (ws) =>
+          hasWireBetween(ws, 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== 'VIN' && normalizePinId(p) !== '3V3', 'servo', (p) => p === 'sig'),
+      },
+    ],
+  },
+]
 
 function getSelectablePins(definitionId: string, boardVariant: Esp32Variant) {
   if (definitionId === 'esp32') {
@@ -66,6 +185,11 @@ export function SandboxPanel() {
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const panelTab = useSandboxStore((s) => s.activeLabTab)
   const setPanelTab = useSandboxStore((s) => s.setActiveLabTab)
+  const labToolMode = useSandboxStore((s) => s.labToolMode)
+  const setLabToolMode = useSandboxStore((s) => s.setLabToolMode)
+  const activeGuideId = useSandboxStore((s) => s.activeGuideId)
+  const summonBeginnerKit = useSandboxStore((s) => s.summonBeginnerKit)
+  const dismissGuide = useSandboxStore((s) => s.dismissGuide)
   const components = useSandboxStore((s) => s.components)
   const wires = useSandboxStore((s) => s.wires)
   const electricalCheck = useSandboxStore((s) => s.electricalCheck)
@@ -100,6 +224,8 @@ export function SandboxPanel() {
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
   const running = useSimulatorStore((s) => s.running)
   const elapsed = useSimulatorStore((s) => s.elapsed)
+  const selectedId = useSimulatorStore((s) => s.selectedComponentId)
+  const setSelectedComponent = useSimulatorStore((s) => s.setSelectedComponent)
   const toggleRunning = useSimulatorStore((s) => s.toggleRunning)
   const setRunning = useSimulatorStore((s) => s.setRunning)
   const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
@@ -176,6 +302,19 @@ export function SandboxPanel() {
 
   const faultyWireSet = new Set(electricalCheck.faultyWireIds)
   const addedPartCount = Math.max(0, components.length - 2)
+  const selectedPart = selectedId ? components.find((c) => c.id === selectedId) : null
+  const activeGuide = activeGuideId
+    ? BEGINNER_GUIDES.find((g) => g.id === activeGuideId) ?? null
+    : null
+  const guideDoneCount = activeGuide
+    ? activeGuide.steps.filter((st) => st.done(wires)).length
+    : 0
+  const guideAllDone = Boolean(activeGuide && guideDoneCount === activeGuide.steps.length)
+
+  // Beginner 3-step progress indicator
+  const step1Done = addedPartCount > 0
+  const step2Done = wires.length > 0 && electricalCheck.errorCount === 0
+  const step3Done = running && Boolean(liveEval?.anyActive)
 
   const handleSummonPart = (item: LabHardwareItem) => {
     const newId = addComponent(item.definitionId, item.props, boardVariant)
@@ -196,9 +335,13 @@ export function SandboxPanel() {
           <div className="fault-toast is-ok">
             <strong>✓ วงจรปลอดภัย (Circuit Safe)</strong>
             <span>
-              {wires.length === 0
-                ? '1) เรียกอุปกรณ์ลงบอร์ด → 2) คลิก 2 ขาบนฉาก 3D เพื่อต่อสายเอง (ตรวจลัดวงจรอัตโนมัติ)'
-                : `เชื่อมต่อแล้ว ${wires.length} เส้น · ${liveEval?.statusSummary ?? 'ไม่พบไฟฟ้าลัดวงจร'}`}
+              {labToolMode === 'move'
+                ? '✋ โหมดย้ายอุปกรณ์: คลิกค้างที่อุปกรณ์บนฉาก 3D แล้วลากไปวางตำแหน่งที่ต้องการได้เลย'
+                : pendingPin
+                  ? `🔌 กำลังต่อสายจาก ${pendingPin.label} → คลิกขาปลายทางบนฉาก 3D (กด Esc เพื่อยกเลิก)`
+                  : wires.length === 0
+                    ? 'มือใหม่เริ่มง่ายๆ: 1) เรียกอุปกรณ์ → 2) ย้ายจัดวาง หรือ คลิก 2 ขาบน 3D เพื่อต่อสายเอง'
+                    : `เชื่อมต่อแล้ว ${wires.length} เส้น · ${liveEval?.statusSummary ?? 'ไม่พบไฟฟ้าลัดวงจร'} (ดับเบิลคลิกที่สายเพื่อถอด)`}
             </span>
           </div>
         ) : (
@@ -214,11 +357,62 @@ export function SandboxPanel() {
         )}
       </div>
 
-      {/* Left Floating DIY IoT Lab Builder Card ("เรียกอุปกรณ์ แล้วต่อสายเอง") */}
+      {/* Floating Beginner Stage Mode Bar (1-click switch between Wire & Drag-to-Move on 3D canvas!) */}
+      <div className="lab-stage-toolbar" role="toolbar" aria-label="เครื่องมือฉาก Lab 3D">
+        <button
+          type="button"
+          className={`lab-tool-btn${labToolMode === 'wire' ? ' is-active' : ''}`}
+          aria-pressed={labToolMode === 'wire'}
+          onClick={() => setLabToolMode('wire')}
+          title="โหมดคลิกขาต่อสายบน 3D (คีย์ลัด: 1)"
+        >
+          🔌 ต่อสายเอง
+        </button>
+        <button
+          type="button"
+          className={`lab-tool-btn${labToolMode === 'move' ? ' is-active is-move' : ''}`}
+          aria-pressed={labToolMode === 'move'}
+          onClick={() => setLabToolMode('move')}
+          title="โหมดลากย้ายอุปกรณ์บน 3D ด้วยเมาส์ (คีย์ลัด: 2)"
+        >
+          ✋ ย้ายอุปกรณ์
+        </button>
+
+        {selectedPart && (
+          <>
+            <span className="lab-toolbar-sep" aria-hidden="true" />
+            {selectedPart.id !== 'esp32-1' && selectedPart.id !== 'bb-1' && (
+              <button
+                type="button"
+                className="lab-tool-btn is-subtle"
+                onClick={() => rotateComponent(selectedPart.id)}
+                title="หมุนอุปกรณ์ที่เลือก 90°"
+              >
+                ↻ หมุน 90°
+              </button>
+            )}
+            {selectedPart.id !== 'esp32-1' && selectedPart.id !== 'bb-1' && (
+              <button
+                type="button"
+                className="lab-tool-btn is-danger"
+                onClick={() => {
+                  removeComponent(selectedPart.id, boardVariant)
+                  setSelectedComponent(null)
+                }}
+                title="ลบอุปกรณ์ที่เลือก (Delete)"
+              >
+                🗑 ลบ
+              </button>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Left Floating Beginner-Friendly DIY IoT Lab Card */}
       <aside className="sandbox-builder-card" aria-label="Free IoT Wiring Sandbox">
         <div className="sandbox-card-head">
           <div>
-            <strong>⚡ IoT Lab · เรียกอุปกรณ์ & ต่อสายเอง</strong>
+            <strong>⚡ IoT Lab · เรียกของ ย้ายได้ ต่อสายเอง</strong>
             <small>
               {electricalCheck.errorCount > 0
                 ? `${electricalCheck.errorCount} จุดอันตราย · ${electricalCheck.warningCount} คำเตือน`
@@ -248,7 +442,40 @@ export function SandboxPanel() {
           </div>
         </div>
 
-        {/* Clean DIY Quick Actions (no pre-wired templates or lesson cloning) */}
+        {/* Beginner 3-Step Visual Progress Bar */}
+        <div className="lab-stepper" aria-label="ขั้นตอนการทดลองสำหรับมือใหม่">
+          <button
+            type="button"
+            className={`lab-step${step1Done ? ' is-done' : ''}${panelTab === 'parts' ? ' is-current' : ''}`}
+            onClick={() => setPanelTab('parts')}
+          >
+            <i>{step1Done ? '✓' : '1'}</i>
+            <span>เรียกอุปกรณ์</span>
+          </button>
+          <span className="lab-step-arrow" aria-hidden="true">→</span>
+          <button
+            type="button"
+            className={`lab-step${step2Done ? ' is-done' : ''}${panelTab === 'wire' ? ' is-current' : ''}`}
+            onClick={() => {
+              setLabToolMode('wire')
+              setPanelTab('wire')
+            }}
+          >
+            <i>{step2Done ? '✓' : '2'}</i>
+            <span>ต่อสายเอง</span>
+          </button>
+          <span className="lab-step-arrow" aria-hidden="true">→</span>
+          <button
+            type="button"
+            className={`lab-step${step3Done ? ' is-done' : ''}${panelTab === 'run' ? ' is-current' : ''}`}
+            onClick={() => setPanelTab('run')}
+          >
+            <i>{step3Done ? '✓' : '3'}</i>
+            <span>จ่ายไฟลอง</span>
+          </button>
+        </div>
+
+        {/* Clean DIY Quick Actions */}
         <div className="sandbox-quick-actions">
           <button
             type="button"
@@ -265,16 +492,15 @@ export function SandboxPanel() {
           </button>
           <button
             type="button"
-            className={wireClickMode ? 'is-active' : undefined}
-            aria-pressed={wireClickMode}
-            onClick={() => setWireClickMode(!wireClickMode)}
-            title="เปิด/ปิดจุดขาคลิกต่อสายบนฉาก 3D"
+            className={labToolMode === 'move' ? 'is-move-active' : 'is-active'}
+            onClick={() => setLabToolMode(labToolMode === 'move' ? 'wire' : 'move')}
+            title="สลับระหว่างโหมดคลิกต่อสาย กับโหมดลากย้ายอุปกรณ์บน 3D"
           >
-            {wireClickMode ? '● จุดขา 3D' : '○ จุดขา 3D'}
+            {labToolMode === 'move' ? '✋ ลากย้ายอยู่' : '🔌 ต่อสายอยู่'}
           </button>
         </div>
 
-        {/* Pending 3D Pin Banner (always visible across tabs when user clicks a pin in 3D!) */}
+        {/* Pending 3D Pin Banner (always visible across tabs when wiring in 3D!) */}
         {pendingPin && (
           <div className="sandbox-pending-banner sandbox-pending-sticky">
             <span>
@@ -322,27 +548,58 @@ export function SandboxPanel() {
             className={panelTab === 'list' ? 'is-active' : ''}
             onClick={() => setPanelTab('list')}
           >
-            4. จัดวาง
+            4. ย้าย/เก็บ
           </button>
         </div>
 
-        {/* TAB 1: SUMMON ILLUSTRATED COMPONENTS */}
+        {/* TAB 1: SUMMON ILLUSTRATED COMPONENTS + BEGINNER UNWIRED KITS */}
         {panelTab === 'parts' && (
           <div className="sandbox-tab-body sandbox-catalog-tab">
+            {/* Beginner Unwired Starter Kits (summon parts ONLY, 0 pre-wired wires!) */}
+            <div className="beginner-kits-box">
+              <span className="beginner-kits-title">✨ มือใหม่ลองเริ่มง่ายๆ (เรียกของแล้วลองต่อสายเอง):</span>
+              <div className="beginner-kits-row">
+                {BEGINNER_GUIDES.map((kit) => (
+                  <button
+                    key={kit.id}
+                    type="button"
+                    className="beginner-kit-chip"
+                    onClick={() => {
+                      summonBeginnerKit(kit.id, boardVariant)
+                      setLastAdded(null)
+                      dispatchCamera('reset')
+                    }}
+                  >
+                    <span>{kit.shortName}</span>
+                    <small>{kit.badge}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {lastAdded && (
               <div className="sandbox-summoned-banner">
                 <span>
                   ✓ เรียก <b>{lastAdded.name}</b> ลงบอร์ดแล้ว
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setWireClickMode(true)
-                    setPanelTab('wire')
-                  }}
-                >
-                  ต่อสายเลย →
-                </button>
+                <div className="sandbox-summoned-actions">
+                  <button
+                    type="button"
+                    className="is-move-mini"
+                    onClick={() => setLabToolMode('move')}
+                  >
+                    ✋ ย้าย
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLabToolMode('wire')
+                      setPanelTab('wire')
+                    }}
+                  >
+                    ต่อสายเลย →
+                  </button>
+                </div>
               </div>
             )}
 
@@ -407,17 +664,66 @@ export function SandboxPanel() {
           </div>
         )}
 
-        {/* TAB 2: WIRE YOURSELF (3D Click-to-Wire + Dropdown Builder) */}
+        {/* TAB 2: WIRE YOURSELF (Live Beginner Checklist + 3D Click-to-Wire + Dropdown Builder) */}
         {panelTab === 'wire' && (
           <div className="sandbox-tab-body">
+            {activeGuide && (
+              <div className={`beginner-guide-card${guideAllDone ? ' is-complete' : ''}`}>
+                <div className="beginner-guide-head">
+                  <strong>💡 {activeGuide.title}</strong>
+                  <button type="button" onClick={dismissGuide} aria-label="ปิดไกด์">
+                    ×
+                  </button>
+                </div>
+                <ol className="beginner-guide-steps">
+                  {activeGuide.steps.map((st) => {
+                    const done = st.done(wires)
+                    return (
+                      <li key={st.id} className={done ? 'is-done' : undefined}>
+                        <span>{done ? '✓' : '○'}</span>
+                        <span>{st.text}</span>
+                      </li>
+                    )
+                  })}
+                </ol>
+                {guideAllDone && (
+                  <button
+                    type="button"
+                    className="beginner-guide-run-btn"
+                    onClick={() => {
+                      setPanelTab('run')
+                      if (!running && electricalCheck.safeToPower) setRunning(true)
+                    }}
+                  >
+                    🎉 ต่อครบแล้ว! กดเปิดไฟทดลองเลย →
+                  </button>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
-              className={`sandbox-clickwire-toggle${wireClickMode ? ' is-on' : ''}`}
-              aria-pressed={wireClickMode}
-              onClick={() => setWireClickMode(!wireClickMode)}
+              className={`sandbox-clickwire-toggle${labToolMode === 'wire' && wireClickMode ? ' is-on' : ''}`}
+              aria-pressed={labToolMode === 'wire' && wireClickMode}
+              onClick={() => {
+                if (labToolMode === 'wire' && wireClickMode) {
+                  setLabToolMode('move')
+                } else {
+                  setWireClickMode(true)
+                  setLabToolMode('wire')
+                }
+              }}
             >
-              <span>{wireClickMode ? '🎯 คลิกต่อสายบนฉาก 3D: เปิดอยู่' : '🎯 เปิดโหมดคลิกขาบนฉาก 3D'}</span>
-              <small>{wireClickMode ? 'คลิกขาต้นทาง → ขาปลายทางบน 3D เพื่อต่อสายเอง' : 'คลิกเพื่อแสดงจุดขาบนบอร์ดและอุปกรณ์'}</small>
+              <span>
+                {labToolMode === 'wire' && wireClickMode
+                  ? '🔌 คลิกต่อสายบนฉาก 3D: เปิดอยู่'
+                  : '🔌 กดเพื่อเปิดโหมดคลิกขาต่อสาย 3D'}
+              </span>
+              <small>
+                {labToolMode === 'wire' && wireClickMode
+                  ? 'คลิกขาที่ 1 → คลิกขาที่ 2 บนบอร์ด 3D (เลือกสีไฟ/GND ให้อัตโนมัติ)'
+                  : 'ตอนนี้กำลังอยู่ในโหมด ✋ ย้ายอุปกรณ์'}
+              </small>
             </button>
 
             <div className="sandbox-colors" aria-label="Wire color">
@@ -537,7 +843,7 @@ export function SandboxPanel() {
 
             {liveEval && liveEval.connectedGpios.length === 0 ? (
               <p className="sandbox-empty-note">
-                ยังไม่มีขา GPIO ที่ต่อสายไว้ — ไปที่แท็บ <b>1. อุปกรณ์</b> เพื่อเรียก LED/ตัวต้านทาน แล้วต่อสายจากขา GPIO (เช่น 18, 19, 21) ในแท็บ <b>2. ต่อสาย</b> ได้เลย
+                ยังไม่มีขา GPIO ที่ต่อสายไว้ — ไปที่แท็บ <b>1. อุปกรณ์</b> เพื่อเรียกชุดไฟ LED แล้วต่อสายจากขา GPIO (เช่น 18, 19, 21) ในแท็บ <b>2. ต่อสาย</b> ได้เลย
               </p>
             ) : (
               <div className="sandbox-gpio-list">
@@ -585,9 +891,26 @@ export function SandboxPanel() {
           </div>
         )}
 
-        {/* TAB 4: REPOSITION / ROTATE PARTS + SAVE / LOAD CIRCUITS */}
+        {/* TAB 4: DRAG / REPOSITION / ROTATE PARTS + SAVE / LOAD CIRCUITS */}
         {panelTab === 'list' && (
           <div className="sandbox-tab-body">
+            <button
+              type="button"
+              className={`sandbox-move-mode-cta${labToolMode === 'move' ? ' is-on' : ''}`}
+              onClick={() => setLabToolMode(labToolMode === 'move' ? 'wire' : 'move')}
+            >
+              <span>
+                {labToolMode === 'move'
+                  ? '✋ โหมดลากย้ายบน 3D เปิดอยู่!'
+                  : '✋ เปิดโหมดลากย้ายอุปกรณ์บน 3D ด้วยเมาส์'}
+              </span>
+              <small>
+                {labToolMode === 'move'
+                  ? 'คลิกค้างที่อุปกรณ์หรือบอร์ดแล้วลากย้ายได้เลย (กดอีกครั้งเพื่อกลับไปต่อสาย)'
+                  : 'หรือใช้ปุ่มลูกศร ← → ↑ ↓ ด้านล่างเพื่อขยับทีละนิด'}
+              </small>
+            </button>
+
             <div className="sandbox-save-bar">
               <input
                 type="text"
@@ -636,24 +959,24 @@ export function SandboxPanel() {
               </div>
             )}
 
-            <span className="part-control-label">ย้ายตำแหน่ง / หมุนอุปกรณ์ ({components.length})</span>
+            <span className="part-control-label">ขยับตำแหน่ง / หมุนอุปกรณ์ ({components.length})</span>
             <div className="sandbox-wire-list">
               {components.map((c) => {
-                const movable = c.id !== 'esp32-1' && c.id !== 'bb-1'
+                const canRotate = c.id !== 'esp32-1' && c.id !== 'bb-1'
                 return (
                   <div key={c.id} className="sandbox-wire-item sandbox-part-manage">
                     <span className="wire-desc">
                       <strong>{componentRegistry.get(c.definitionId)?.shortLabel ?? c.definitionId}</strong> ({c.id})
                     </span>
-                    {movable && (
-                      <span className="sandbox-move-pad">
-                        <button type="button" title="ซ้าย" onClick={() => moveComponent(c.id, -0.45, 0)}>←</button>
-                        <button type="button" title="ขวา" onClick={() => moveComponent(c.id, 0.45, 0)}>→</button>
-                        <button type="button" title="ขึ้น" onClick={() => moveComponent(c.id, 0, -0.45)}>↑</button>
-                        <button type="button" title="ลง" onClick={() => moveComponent(c.id, 0, 0.45)}>↓</button>
-                        <button type="button" title="หมุน 90°" onClick={() => rotateComponent(c.id)}>↻</button>
-                      </span>
-                    )}
+                    <span className="sandbox-move-pad">
+                      <button type="button" title="ซ้าย" aria-label={`Move ${c.id} left`} onClick={() => moveComponent(c.id, -0.45, 0)}>←</button>
+                      <button type="button" title="ขวา" aria-label={`Move ${c.id} right`} onClick={() => moveComponent(c.id, 0.45, 0)}>→</button>
+                      <button type="button" title="ขึ้น" aria-label={`Move ${c.id} up`} onClick={() => moveComponent(c.id, 0, -0.45)}>↑</button>
+                      <button type="button" title="ลง" aria-label={`Move ${c.id} down`} onClick={() => moveComponent(c.id, 0, 0.45)}>↓</button>
+                      {canRotate && (
+                        <button type="button" title="หมุน 90°" aria-label={`Rotate ${c.id}`} onClick={() => rotateComponent(c.id)}>↻</button>
+                      )}
+                    </span>
                     {c.id !== 'esp32-1' && (
                       <button
                         type="button"

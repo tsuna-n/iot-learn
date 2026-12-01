@@ -59,6 +59,10 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
   const sandboxComponents = useSandboxStore((s) => s.components)
   const enterBlankBench = useSandboxStore((s) => s.enterBlankBench)
   const exitSandbox = useSandboxStore((s) => s.exitSandbox)
+  const moveComponent = useSandboxStore((s) => s.moveComponent)
+  const rotateComponent = useSandboxStore((s) => s.rotateComponent)
+  const removeComponent = useSandboxStore((s) => s.removeComponent)
+  const setLabToolMode = useSandboxStore((s) => s.setLabToolMode)
 
   const [hoveredCalloutId, setHoveredCalloutId] = useState(null)
   const [hoveredPinLabel, setHoveredPinLabel] = useState(null)
@@ -268,11 +272,38 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
                 </div>
               </div>
             )}
+            {sandboxMode && (
+              <div className="part-popover-controls lab-part-quick-actions">
+                <span className="part-control-label">ขยับ / จัดวางอุปกรณ์นี้บน 3D</span>
+                <div className="lab-quick-move-row">
+                  <button type="button" onClick={() => moveComponent(selectedInst.id, -0.45, 0)} title="ซ้าย">←</button>
+                  <button type="button" onClick={() => moveComponent(selectedInst.id, 0, -0.45)} title="ขึ้น">↑</button>
+                  <button type="button" onClick={() => moveComponent(selectedInst.id, 0, 0.45)} title="ลง">↓</button>
+                  <button type="button" onClick={() => moveComponent(selectedInst.id, 0.45, 0)} title="ขวา">→</button>
+                  {selectedInst.id !== 'esp32-1' && selectedInst.id !== 'bb-1' && (
+                    <button type="button" onClick={() => rotateComponent(selectedInst.id)} title="หมุน 90°">↻ หมุน</button>
+                  )}
+                  <button type="button" className="is-drag" onClick={() => setLabToolMode('move')}>✋ ลากบน 3D</button>
+                  {selectedInst.id !== 'esp32-1' && (
+                    <button
+                      type="button"
+                      className="is-del"
+                      onClick={() => {
+                        removeComponent(selectedInst.id, boardVariant)
+                        setSelected(null)
+                      }}
+                    >
+                      🗑 ลบ
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Sleek Interactive Bench Controls Floating Pill */}
-        <LessonControlsBar lesson={lesson} />
+        {/* Sleek Interactive Bench Controls Floating Pill (hidden in DIY Lab mode to keep stage clean) */}
+        {!sandboxMode && <LessonControlsBar lesson={lesson} />}
 
         {/* Bottom-Center Reference Viewbar */}
         <div className="viewbar" id="viewbar" role="toolbar" aria-label="3D view">
