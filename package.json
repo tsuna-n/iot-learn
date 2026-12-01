@@ -1,0 +1,12 @@
+{
+  "name": "learn-esp32-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --dir my-app dev",
+    "build": "pnpm --dir my-app build",
+    "preview": "pnpm --dir my-app preview",
+    "test": "pnpm --dir my-app test",
+    "lint": "pnpm --dir my-app lint",
+    "typecheck": "pnpm --dir my-app typecheck"
+  }
+}
