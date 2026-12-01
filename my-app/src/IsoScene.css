@@ -1,0 +1,25 @@
+.iso-scene { display: block; width: 100%; height: 100%; overflow: visible; }
+.iso-text { font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; letter-spacing: .02em; pointer-events: none; }
+.iso-callout text { fill: #2d3b4a; font: 600 11px 'Barlow Semi Condensed', 'Barlow', sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+.iso-callout rect { filter: drop-shadow(0 2px 3px rgba(80, 60, 30, .12)); }
+.iso-glow { opacity: .42; mix-blend-mode: screen; filter: blur(6px); pointer-events: none; animation: iso-pulse 1.6s ease-in-out infinite; }
+.iso-glow-solid { filter: drop-shadow(0 0 6px #e8692e); }
+.iso-wave path { opacity: 0; animation: iso-wave 1.4s ease-out infinite; }
+.iso-wave.speed-2 path { animation-duration: 1s; }
+.iso-wave.speed-3 path { animation-duration: .65s; }
+.iso-dash { animation: iso-dash 1s linear infinite; }
+.iso-drops circle { animation: iso-drop .9s ease-in infinite; }
+.iso-hit { cursor: grab; }
+.iso-hit:active { cursor: grabbing; }
+.lesson-thumb { display: block; width: 100%; height: 100%; overflow: visible; }
+.lesson-thumb .iso-glow { animation: none; }
+
+@keyframes iso-pulse { 50% { opacity: .22; } }
+@keyframes iso-wave { 0% { opacity: .9; transform: translateY(4px); } 100% { opacity: 0; transform: translateY(-10px); } }
+@keyframes iso-dash { to { stroke-dashoffset: -26; } }
+@keyframes iso-drop { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(26px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .iso-glow, .iso-wave path, .iso-dash, .iso-drops circle { animation: none; }
+  .iso-wave path { opacity: .7; }
+}

@@ -1,0 +1,226 @@
+/**
+ * CameraRig — Orthographic & Perspective camera controller with
+ * OrbitControls, WASD pan, Q/E rotate, +/- zoom, R reset, and toolbar command dispatch.
+ */
+
+import { type ComponentRef, useEffect, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
+import * as THREE from 'three'
+import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+
+const DEFAULT_POS = new THREE.Vector3(8.5, 9.2, 10.5)
+const DEFAULT_TARGET = new THREE.Vector3(0.1, 0.4, 0.2)
+const DEFAULT_ORTHO_ZOOM = 58
+
+export function CameraRig() {
+  const projection = useSimulatorStore((s) => s.cameraProjection)
+  const cameraCommand = useSimulatorStore((s) => s.cameraCommand)
+  const controlsRef = useRef<ComponentRef<typeof OrbitControls> | null>(null)
+  const keysRef = useRef<Set<string>>(new Set())
+  const { camera } = useThree()
+
+  const desiredTargetRef = useRef(DEFAULT_TARGET.clone())
+  const desiredOffsetRef = useRef(DEFAULT_POS.clone().sub(DEFAULT_TARGET))
+  const desiredZoomRef = useRef(DEFAULT_ORTHO_ZOOM)
+  const animatingRef = useRef(false)
+
+  // Keyboard bindings: WASD pan, Q/E rotate, +/- zoom, R reset
+  useEffect(() => {
+    const isTypingTarget = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false
+      const tag = el.tagName
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) return
+      const key = e.key.toLowerCase()
+      if (['w', 'a', 's', 'd', 'q', 'e'].includes(key)) {
+        keysRef.current.add(key)
+      } else if (key === 'r') {
+        useSimulatorStore.getState().dispatchCamera('reset')
+      } else if (key === '+' || key === '=') {
+        useSimulatorStore.getState().dispatchCamera('zoomIn')
+      } else if (key === '-' || key === '_') {
+        useSimulatorStore.getState().dispatchCamera('zoomOut')
+      }
+    }
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.key.toLowerCase())
+    }
+
+    const onBlur = () => {
+      keysRef.current.clear()
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [])
+
+  // Handle toolbar & focus camera commands
+  useEffect(() => {
+    const controls = controlsRef.current
+    if (!controls) return
+    const offset = camera.position.clone().sub(controls.target)
+
+    switch (cameraCommand.type) {
+      case 'reset':
+        desiredTargetRef.current.copy(DEFAULT_TARGET)
+        desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
+        desiredZoomRef.current = DEFAULT_ORTHO_ZOOM
+        animatingRef.current = true
+        break
+      case 'rotateLeft':
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 4)
+        desiredTargetRef.current.copy(controls.target)
+        desiredOffsetRef.current.copy(offset)
+        desiredZoomRef.current = camera instanceof THREE.OrthographicCamera ? camera.zoom : DEFAULT_ORTHO_ZOOM
+        animatingRef.current = true
+        break
+      case 'rotateRight':
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4)
+        desiredTargetRef.current.copy(controls.target)
+        desiredOffsetRef.current.copy(offset)
+        desiredZoomRef.current = camera instanceof THREE.OrthographicCamera ? camera.zoom : DEFAULT_ORTHO_ZOOM
+        animatingRef.current = true
+        break
+      case 'zoomIn':
+        if (camera instanceof THREE.OrthographicCamera) {
+          desiredZoomRef.current = Math.min(130, camera.zoom * 1.22)
+        } else {
+          offset.multiplyScalar(0.82)
+          if (offset.length() < 4.5) offset.setLength(4.5)
+        }
+        desiredTargetRef.current.copy(controls.target)
+        desiredOffsetRef.current.copy(offset)
+        animatingRef.current = true
+        break
+      case 'zoomOut':
+        if (camera instanceof THREE.OrthographicCamera) {
+          desiredZoomRef.current = Math.max(26, camera.zoom / 1.22)
+        } else {
+          offset.multiplyScalar(1.22)
+          if (offset.length() > 34) offset.setLength(34)
+        }
+        desiredTargetRef.current.copy(controls.target)
+        desiredOffsetRef.current.copy(offset)
+        animatingRef.current = true
+        break
+      case 'focus':
+        if (cameraCommand.target) {
+          desiredTargetRef.current.set(...cameraCommand.target)
+          desiredOffsetRef.current.copy(offset)
+          desiredZoomRef.current =
+            camera instanceof THREE.OrthographicCamera ? Math.max(camera.zoom, 68) : DEFAULT_ORTHO_ZOOM
+          animatingRef.current = true
+        }
+        break
+    }
+  }, [cameraCommand, camera])
+
+  useFrame((state, rawDelta) => {
+    const activeCam = state.camera
+    const dt = Math.min(rawDelta, 0.05)
+    const controls = controlsRef.current
+    if (!controls) return
+
+    const keys = keysRef.current
+    if (keys.size > 0) {
+      animatingRef.current = false
+      const panSpeed = 7.5 * dt
+      const rotSpeed = 1.6 * dt
+      const forward = new THREE.Vector3()
+      activeCam.getWorldDirection(forward)
+      forward.y = 0
+      if (forward.lengthSq() > 0.0001) forward.normalize()
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize()
+
+      const move = new THREE.Vector3()
+      if (keys.has('w')) move.addScaledVector(forward, panSpeed)
+      if (keys.has('s')) move.addScaledVector(forward, -panSpeed)
+      if (keys.has('d')) move.addScaledVector(right, panSpeed)
+      if (keys.has('a')) move.addScaledVector(right, -panSpeed)
+      if (move.lengthSq() > 0) {
+        activeCam.position.add(move)
+        controls.target.add(move)
+      }
+
+      if (keys.has('q') || keys.has('e')) {
+        const angle = (keys.has('q') ? -1 : 1) * rotSpeed
+        const offset = activeCam.position.clone().sub(controls.target)
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle)
+        activeCam.position.copy(controls.target).add(offset)
+      }
+      controls.update()
+      return
+    }
+
+    if (animatingRef.current) {
+      const lerpFactor = 1 - Math.exp(-8.5 * dt)
+      controls.target.lerp(desiredTargetRef.current, lerpFactor)
+      const desiredPos = desiredTargetRef.current.clone().add(desiredOffsetRef.current)
+      activeCam.position.lerp(desiredPos, lerpFactor)
+
+      if (activeCam instanceof THREE.OrthographicCamera) {
+        const nextZoom = THREE.MathUtils.lerp(activeCam.zoom, desiredZoomRef.current, lerpFactor)
+        Object.assign(activeCam, { zoom: nextZoom })
+        activeCam.updateProjectionMatrix()
+      }
+
+      const distPos = activeCam.position.distanceTo(desiredPos)
+      const distTgt = controls.target.distanceTo(desiredTargetRef.current)
+      const distZoom =
+        activeCam instanceof THREE.OrthographicCamera ? Math.abs(activeCam.zoom - desiredZoomRef.current) : 0
+      if (distPos < 0.02 && distTgt < 0.02 && distZoom < 0.15) {
+        animatingRef.current = false
+      }
+      controls.update()
+    }
+  })
+
+  return (
+    <>
+      {projection === 'orthographic' ? (
+        <OrthographicCamera
+          makeDefault
+          position={[DEFAULT_POS.x, DEFAULT_POS.y, DEFAULT_POS.z]}
+          zoom={DEFAULT_ORTHO_ZOOM}
+          near={-60}
+          far={120}
+        />
+      ) : (
+        <PerspectiveCamera
+          makeDefault
+          position={[DEFAULT_POS.x * 0.92, DEFAULT_POS.y * 0.85, DEFAULT_POS.z * 0.92]}
+          fov={34}
+          near={0.1}
+          far={120}
+        />
+      )}
+      <OrbitControls
+        ref={controlsRef}
+        makeDefault
+        target={[DEFAULT_TARGET.x, DEFAULT_TARGET.y, DEFAULT_TARGET.z]}
+        enableDamping
+        dampingFactor={0.08}
+        minPolarAngle={0.18}
+        maxPolarAngle={Math.PI / 2 - 0.06}
+        minZoom={24}
+        maxZoom={140}
+        minDistance={4.5}
+        maxDistance={34}
+        onStart={() => {
+          animatingRef.current = false
+        }}
+      />
+    </>
+  )
+}

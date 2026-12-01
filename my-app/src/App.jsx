@@ -1,139 +1,377 @@
-import { useEffect, useMemo, useState } from 'react'
+/**
+ * App.jsx — Learn ESP32 Interactive 3D Studio
+ * Warm studio layout modeled after learn-esp32.vercel.app:
+ * - Far-left vertical icon rail (Home, Lessons, Components, Reference, Settings, AI Tutor)
+ * - Top brand header + progress/clock card
+ * - Interactive Three.js 3D Workbench stage + overlay drawers
+ * - Right Lesson Information card (Overview, Pinout, Example, Specifications) + Try It Yourself Code & Serial Monitor
+ * - Bottom scrollable 20-lesson carousel
+ */
+
+import { useEffect, useState } from 'react'
 import { lessons } from './lessons.js'
 import Circuit from './Circuit.jsx'
-import Tutor from './Tutor.jsx'
+import { getLessonScene } from './engine/lessonScenes.ts'
+import { ESP32_VARIANTS } from './engine/esp32Pinout.ts'
+import { useSimulatorStore } from './store/useSimulatorStore.ts'
+import { ComponentsDrawer } from './components/ui/ComponentsDrawer.tsx'
+import { OverlayDrawers } from './components/ui/OverlayDrawers.tsx'
+import { PinoutTable } from './components/ui/PinoutTable.tsx'
+import { InteractiveCodePanel } from './components/ui/InteractiveCodePanel.tsx'
+import { SchematicPanel } from './components/ui/SchematicPanel.tsx'
+import { LessonCarousel } from './components/ui/LessonCarousel.tsx'
 import './App.css'
 
-const progressKey = 'esp32-workspace-completed-v1'
+const PROGRESS_STORAGE_KEY = 'esp32-learn-completed-v2'
 
-function readCompleted() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(progressKey) || '[]')
-    return Array.isArray(stored) ? stored.filter((id) => lessons.some((lesson) => lesson.id === id)) : []
-  } catch { return [] }
-}
+export default function App() {
+  const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
+  const completedIds = useSimulatorStore((s) => s.completedIds)
+  const running = useSimulatorStore((s) => s.running)
+  const elapsed = useSimulatorStore((s) => s.elapsed)
+  const activeTab = useSimulatorStore((s) => s.activeTab)
+  const activeDrawer = useSimulatorStore((s) => s.activeDrawer)
+  const boardVariant = useSimulatorStore((s) => s.boardVariant)
+  const setActiveTab = useSimulatorStore((s) => s.setActiveTab)
+  const setActiveDrawer = useSimulatorStore((s) => s.setActiveDrawer)
+  const selectLesson = useSimulatorStore((s) => s.selectLesson)
+  const toggleComplete = useSimulatorStore((s) => s.toggleComplete)
+  const tick = useSimulatorStore((s) => s.tick)
+  const hydrateCompleted = useSimulatorStore((s) => s.hydrateCompleted)
 
-function formatTime(milliseconds) {
-  const seconds = Math.floor(milliseconds / 1000)
-  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
-}
+  const [schematicModalOpen, setSchematicModalOpen] = useState(false)
 
-function Icon({ name }) {
-  const paths = {
-    play: <path d="m8 5 11 7-11 7z" />,
-    pause: <><path d="M8 5h3v14H8z" /><path d="M15 5h3v14h-3z" /></>,
-    reset: <><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8" /><path d="M3 3v5h5" /></>,
-    book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z" /><path d="M4 5.5v15M8 7h8" /></>,
-    chevron: <path d="m9 18 6-6-6-6" />,
-    check: <path d="m5 12 4 4L19 6" />,
-    bolt: <path d="m13 2-3 8h7l-6 12 2-9H6z" />,
-  }
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
-}
+  const activeLesson = lessons.find((l) => l.id === activeLessonId) ?? lessons[0]
+  const activeIndex = Math.max(0, lessons.findIndex((l) => l.id === activeLesson.id))
+  const scene = getLessonScene(activeLesson.id)
+  const isDone = completedIds.includes(activeLesson.id)
+  const variantSpec = ESP32_VARIANTS[boardVariant]
 
-function App() {
-  const [activeId, setActiveId] = useState(lessons[0]?.id)
-  const [completed, setCompleted] = useState(readCompleted)
-  const [startedAt, setStartedAt] = useState(null)
-  const running = startedAt !== null
-  const [elapsed, setElapsed] = useState(0)
-  const [input, setInput] = useState(0)
-  const [activeTab, setActiveTab] = useState('wiring')
-  const [category, setCategory] = useState('All lessons')
-  const lesson = lessons.find((item) => item.id === activeId) || lessons[0]
-  const categories = useMemo(() => ['All lessons', ...new Set(lessons.map((item) => item.category))], [])
-  const visibleLessons = category === 'All lessons' ? lessons : lessons.filter((item) => item.category === category)
-  const currentIndex = lessons.findIndex((item) => item.id === lesson.id)
-
+  // Hydrate completed progress from localStorage once
   useEffect(() => {
-    if (startedAt === null) return undefined
-    const timer = window.setInterval(() => setElapsed(performance.now() - startedAt), 100)
-    return () => window.clearInterval(timer)
-  }, [startedAt])
-
-  useEffect(() => {
-    try { localStorage.setItem(progressKey, JSON.stringify(completed)) } catch { /* Progress stays usable if storage is unavailable. */ }
-  }, [completed])
-
-  function toggleRunning() {
-    const now = performance.now()
-    if (startedAt === null) {
-      setStartedAt(now - elapsed)
-    } else {
-      setElapsed(now - startedAt)
-      setStartedAt(null)
+    try {
+      const saved = localStorage.getItem(PROGRESS_STORAGE_KEY)
+      if (!saved) return
+      const parsed = JSON.parse(saved)
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter((id) => lessons.some((l) => l.id === id))
+        hydrateCompleted(valid)
+      }
+    } catch {
+      // Ignore storage read issues
     }
-  }
+  }, [hydrateCompleted])
 
-  function chooseLesson(nextLesson) {
-    setActiveId(nextLesson.id)
-    setStartedAt(null)
-    setElapsed(0)
-    setInput(nextLesson.initialInput ?? 0)
-    setActiveTab('wiring')
-  }
+  // Persist completed progress to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(completedIds))
+    } catch {
+      // Ignore storage write issues
+    }
+  }, [completedIds])
 
-  function resetLesson() {
-    setStartedAt(null)
-    setElapsed(0)
-    setInput(lesson.initialInput ?? 0)
-  }
+  // Drive deterministic simulation loop via setInterval when running
+  useEffect(() => {
+    if (!running) return undefined
+    const timer = window.setInterval(() => {
+      tick(performance.now())
+    }, 90)
+    return () => window.clearInterval(timer)
+  }, [running, tick])
 
-  function markComplete() {
-    setCompleted((previous) => previous.includes(lesson.id) ? previous : [...previous, lesson.id])
+  // Respect lesson initialInput contract when switching lessons (handled cleanly in store)
+  const lessonInitialInput = activeLesson.initialInput ?? 0
+
+  function toggleDrawer(name) {
+    setActiveDrawer(activeDrawer === name ? 'none' : name)
   }
 
   return (
-    <div className="workspace-shell">
-      <header className="topbar">
-        <a className="brand" href="#workspace" aria-label="Circuit School home">
-          <span className="brand-mark"><Icon name="bolt" /></span>
-          <span>CIRCUIT<span className="brand-light"> SCHOOL</span></span>
-        </a>
-        <div className="topbar-center"><span className="live-dot" /> INTERACTIVE LAB <span className="topbar-divider">/</span> ESP32</div>
-        <div className="profile-chip"><span className="avatar">S</span><span>My workspace</span></div>
-      </header>
+    <div className="studio-shell" data-initial-input={lessonInitialInput} data-elapsed={Math.round(elapsed)}>
+      {/* Far-left vertical navigation rail */}
+      <nav className="icon-rail" aria-label="Studio navigation">
+        <button
+          type="button"
+          className={`rail-btn${activeDrawer === 'none' ? ' is-active' : ''}`}
+          aria-label="Home workbench"
+          title="Workbench"
+          onClick={() => setActiveDrawer('none')}
+        >
+          <span className="rail-icon" aria-hidden="true">⌂</span>
+          <span className="rail-label">Home</span>
+        </button>
 
-      <div className="workspace-layout" id="workspace">
-        <aside className="lesson-sidebar" aria-label="Lesson navigation">
-          <div className="sidebar-heading"><div><span className="eyebrow">YOUR CURRICULUM</span><h2>Learning path</h2></div><span className="lesson-count">{String(lessons.length).padStart(2, '0')}</span></div>
-          <label className="select-wrap" htmlFor="category-filter"><span className="sr-only">Filter lessons by category</span>
-            <select id="category-filter" value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((item) => <option key={item}>{item}</option>)}</select>
-          </label>
-          <nav className="lesson-list">
-            {visibleLessons.map((item) => {
-              const index = lessons.findIndex((entry) => entry.id === item.id)
-              const isActive = item.id === lesson.id
-              const isDone = completed.includes(item.id)
-              return <button key={item.id} className={`lesson-nav-item${isActive ? ' is-active' : ''}${isDone ? ' is-done' : ''}`} type="button" onClick={() => chooseLesson(item)} aria-current={isActive ? 'step' : undefined}>
-                <span className="lesson-step">{isDone ? <Icon name="check" /> : String(index + 1).padStart(2, '0')}</span>
-                <span className="lesson-nav-copy"><span className="lesson-nav-title">{item.title}</span><span className="lesson-nav-category">{item.category}</span></span>
-                {isActive && <span className="nav-chevron"><Icon name="chevron" /></span>}
-              </button>
-            })}
-          </nav>
-          <div className="progress-card"><div className="progress-card-top"><span>PATH PROGRESS</span><strong>{completed.length}/{lessons.length}</strong></div><div className="progress-track"><span style={{ width: `${(completed.length / lessons.length) * 100}%` }} /></div><p>{completed.length === lessons.length ? 'Every lesson complete. Brilliant work.' : 'Small experiments. Big ideas.'}</p></div>
-        </aside>
+        <button
+          type="button"
+          className={`rail-btn${activeDrawer === 'lessons' ? ' is-active' : ''}`}
+          aria-label="Lessons list"
+          title="All 20 Lessons"
+          onClick={() => toggleDrawer('lessons')}
+        >
+          <span className="rail-icon" aria-hidden="true">▤</span>
+          <span className="rail-label">Lessons</span>
+        </button>
 
-        <main className="lesson-main">
-          <div className="breadcrumb"><span>LEARNING PATH</span><Icon name="chevron" /><span>{lesson.category.toUpperCase()}</span><span className="breadcrumb-spacer" /><span className="lesson-index">LESSON {String(currentIndex + 1).padStart(2, '0')} <span>/ {String(lessons.length).padStart(2, '0')}</span></span></div>
-          <section className="lesson-intro"><div className="lesson-intro-copy"><span className="lesson-kicker"><span className="kicker-line" />{lesson.category}</span><h1>{lesson.title}</h1><p>{lesson.summary}</p></div><div className="lesson-badge"><span className="badge-icon"><Icon name="bolt" /></span><span>HANDS-ON<br /><strong>SIMULATION</strong></span></div></section>
-          <section className="simulator-panel" aria-label="Interactive circuit simulator">
-            <div className="simulator-header"><div className="simulator-title"><span className="panel-dot" /><div><h2>Live simulator</h2><span>ESP32 DEV MODULE · VIRTUAL BENCH</span></div></div><div className="simulator-tools"><span className={`run-status${running ? ' is-running' : ''}`}><i />{running ? 'RUNNING' : 'PAUSED'}</span><span className="sim-divider" /><span className="timer-readout" aria-label={`Elapsed time ${formatTime(elapsed)}`}>{formatTime(elapsed)}</span><button type="button" className="icon-button reset-button" onClick={resetLesson} aria-label="Reset simulation"><Icon name="reset" /></button><button type="button" className={`run-button${running ? ' pause-button' : ''}`} onClick={toggleRunning}><Icon name={running ? 'pause' : 'play'} />{running ? 'Pause' : 'Run lesson'}</button></div></div>
-            <div className="circuit-stage"><Circuit lesson={lesson} running={running} elapsed={elapsed} input={input} setInput={setInput} /></div>
-          </section>
+        <button
+          type="button"
+          className={`rail-btn${activeDrawer === 'components' ? ' is-active' : ''}`}
+          aria-label="Components explorer"
+          title="3D Components"
+          onClick={() => toggleDrawer('components')}
+        >
+          <span className="rail-icon" aria-hidden="true">⊞</span>
+          <span className="rail-label">Parts</span>
+        </button>
 
-          <div className="details-grid">
-            <section className="lesson-details card-surface"><div className="section-heading"><div><span className="eyebrow">GET SET UP</span><h2>Build the circuit</h2></div><span className="parts-count">{lesson.parts.length} PARTS</span></div><div className="parts-list">{lesson.parts.map((part) => <span className="part-chip" key={part}><span className="part-check"><Icon name="check" /></span>{part}</span>)}</div><div className="detail-tabs" role="tablist" aria-label="Lesson reference"><button type="button" role="tab" aria-selected={activeTab === 'wiring'} className={activeTab === 'wiring' ? 'selected' : ''} onClick={() => setActiveTab('wiring')}>Wiring guide</button><button type="button" role="tab" aria-selected={activeTab === 'sketch'} className={activeTab === 'sketch' ? 'selected' : ''} onClick={() => setActiveTab('sketch')}>Arduino sketch</button></div>
-              {activeTab === 'wiring' ? <div className="wiring-content" role="tabpanel"><ol className="wiring-list">{lesson.wiring.map((step, index) => <li key={`${index}-${step}`}><span>{String(index + 1).padStart(2, '0')}</span><p>{step}</p></li>)}</ol><div className="goal-note"><span className="goal-icon"><Icon name="bolt" /></span><p><strong>YOUR CHALLENGE</strong>{lesson.goal}</p></div></div> : <div className="code-content" role="tabpanel"><div className="code-toolbar"><span><i /> <i /> <i /></span><span>sketch.ino</span><span>ARDUINO C++</span></div><pre><code>{lesson.sketch}</code></pre></div>}
-            </section>
-            <div className="side-column"><section className="completion-card"><div className="completion-icon"><Icon name="check" /></div><div><span className="eyebrow">ONE STEP AT A TIME</span><h2>{completed.includes(lesson.id) ? 'Lesson complete' : 'Finished experimenting?'}</h2><p>{completed.includes(lesson.id) ? 'Your progress is saved on this device.' : 'Mark this lesson done and keep your momentum.'}</p></div><button type="button" onClick={markComplete} disabled={completed.includes(lesson.id)} aria-label={completed.includes(lesson.id) ? 'Lesson completed' : 'Mark lesson complete'}><Icon name="check" />{completed.includes(lesson.id) ? 'Completed' : 'Mark complete'}</button></section><Tutor key={lesson.id} lesson={lesson} /></div>
+        <button
+          type="button"
+          className={`rail-btn${activeDrawer === 'reference' ? ' is-active' : ''}`}
+          aria-label="Reference and shortcuts"
+          title="Shortcuts & Simulation Info"
+          onClick={() => toggleDrawer('reference')}
+        >
+          <span className="rail-icon" aria-hidden="true">?</span>
+          <span className="rail-label">Ref</span>
+        </button>
+
+        <button
+          type="button"
+          className={`rail-btn${activeDrawer === 'tutor' ? ' is-active' : ''}`}
+          aria-label="AI Tutor"
+          title="ESP32 AI Tutor"
+          onClick={() => toggleDrawer('tutor')}
+        >
+          <span className="rail-icon" aria-hidden="true">✦</span>
+          <span className="rail-label">Tutor</span>
+        </button>
+
+        <div className="rail-spacer" />
+
+        <button
+          type="button"
+          className={`rail-btn${activeDrawer === 'settings' ? ' is-active' : ''}`}
+          aria-label="Studio settings"
+          title="Settings & Board Variant"
+          onClick={() => toggleDrawer('settings')}
+        >
+          <span className="rail-icon" aria-hidden="true">⚙</span>
+          <span className="rail-label">Config</span>
+        </button>
+      </nav>
+
+      {/* Main content area right of the icon rail */}
+      <div className="studio-main">
+        {/* Top studio header */}
+        <header className="studio-header">
+          <div className="brand-lockup">
+            <div className="brand-chip-badge" aria-hidden="true">32</div>
+            <div>
+              <h1>LEARN ESP32</h1>
+              <p className="brand-tagline">EXPLORE · BUILD · CONNECT · CREATE</p>
+            </div>
           </div>
-          <footer className="lesson-footer"><span>LEARN BY MAKING. ONE CIRCUIT AT A TIME.</span><div><button type="button" disabled={currentIndex === 0} onClick={() => chooseLesson(lessons[currentIndex - 1])}>← Previous</button><button type="button" disabled={currentIndex === lessons.length - 1} onClick={() => chooseLesson(lessons[currentIndex + 1])}>Next lesson <Icon name="chevron" /></button></div></footer>
-        </main>
+
+          <div className="header-center-meta">
+            <span className="lesson-pill-badge">
+              LESSON {activeIndex + 1} OF {lessons.length}
+            </span>
+            <strong className="header-lesson-title">{scene.referenceTitle}</strong>
+          </div>
+
+          <div className="header-right-actions">
+            <button
+              type="button"
+              className="variant-pill-btn"
+              onClick={() => toggleDrawer('settings')}
+              title="Switch ESP32 target board variant"
+            >
+              <span className="variant-dot" />
+              {variantSpec.name}
+            </button>
+            <button
+              type="button"
+              className={`complete-pill-btn${isDone ? ' is-done' : ''}`}
+              aria-pressed={isDone}
+              onClick={() => toggleComplete(activeLesson.id)}
+            >
+              {isDone ? '✓ Completed' : 'Mark Done'}
+            </button>
+          </div>
+        </header>
+
+        {/* Middle Studio Split: Center 3D Canvas + Right Info & Code Panel */}
+        <div className="studio-workspace">
+          {/* Center 3D Canvas + Floating Drawers */}
+          <main className="stage-column">
+            <Circuit
+              lesson={activeLesson}
+              onOpenSchematic={() => setSchematicModalOpen(true)}
+            />
+
+            {activeDrawer === 'components' && <ComponentsDrawer scene={scene} />}
+            <OverlayDrawers activeLesson={activeLesson} />
+          </main>
+
+          {/* Right Panel: Lesson Info Card + Try It Yourself Code & Serial Monitor */}
+          <aside className="inspector-column" aria-label="Lesson information and code">
+            <section className="info-card">
+              <div className="info-card-tabs" role="tablist" aria-label="Lesson tabs">
+                {[
+                  { id: 'overview', label: 'OVERVIEW' },
+                  { id: 'pinout', label: 'PINOUT' },
+                  { id: 'example', label: 'EXAMPLE' },
+                  { id: 'specifications', label: 'SPECIFICATIONS' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.id}
+                    className={`info-tab-btn${activeTab === tab.id ? ' is-active' : ''}`}
+                    onClick={() => setActiveTab(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="info-card-body">
+                {activeTab === 'overview' && (
+                  <div className="tab-pane">
+                    <div className="lesson-heading-row">
+                      <h2>{scene.referenceTitle}</h2>
+                      <button
+                        type="button"
+                        className="schematic-open-btn"
+                        onClick={() => setSchematicModalOpen(true)}
+                      >
+                        Schematic
+                      </button>
+                    </div>
+                    <p className="lesson-lead">{activeLesson.summary}</p>
+                    <p className="lesson-goal-box">
+                      <strong>Lab Goal:</strong> {activeLesson.goal}
+                    </p>
+
+                    <h3>Wiring Steps</h3>
+                    <ol className="wiring-list">
+                      {activeLesson.wiring.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ol>
+
+                    <h3>Why It Matters</h3>
+                    <p className="lesson-why">{activeLesson.why}</p>
+                  </div>
+                )}
+
+                {activeTab === 'pinout' && (
+                  <div className="tab-pane">
+                    <PinoutTable scene={scene} />
+                  </div>
+                )}
+
+                {activeTab === 'example' && (
+                  <div className="tab-pane">
+                    <h2>{scene.exampleTitle}</h2>
+                    <p className="lesson-lead">{scene.exampleBody}</p>
+                    <div className="example-wiring-box">
+                      <h3>Bench Checklist</h3>
+                      <ul>
+                        {activeLesson.wiring.map((step, i) => (
+                          <li key={i}>{step}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="lesson-nav-mini">
+                      <button
+                        type="button"
+                        disabled={activeIndex === 0}
+                        onClick={() => selectLesson(lessons[activeIndex - 1].id)}
+                      >
+                        ← Previous Lesson
+                      </button>
+                      <button
+                        type="button"
+                        disabled={activeIndex === lessons.length - 1}
+                        onClick={() => selectLesson(lessons[activeIndex + 1].id)}
+                      >
+                        Next Lesson →
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'specifications' && (
+                  <div className="tab-pane">
+                    <h2>Hardware & Circuit Specifications</h2>
+                    <dl className="spec-dl">
+                      {scene.specifications.map((row) => (
+                        <div key={row.label} className="spec-row">
+                          <dt>{row.label}</dt>
+                          <dd>{row.value}</dd>
+                        </div>
+                      ))}
+                      <div className="spec-row">
+                        <dt>Target MCU</dt>
+                        <dd>{variantSpec.name} ({variantSpec.architecture})</dd>
+                      </div>
+                      <div className="spec-row">
+                        <dt>Flash / RAM</dt>
+                        <dd>{variantSpec.flashMb} MB Flash · {variantSpec.sramKb} KB SRAM</dd>
+                      </div>
+                      <div className="spec-row">
+                        <dt>Simulation Mode</dt>
+                        <dd>Behavioral 3D Digital Twin (non-SPICE)</dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Bottom Right Card: Interactive Code + Serial Monitor */}
+            <InteractiveCodePanel
+              lessonId={activeLesson.id}
+              sketch={activeLesson.sketch}
+              scene={scene}
+            />
+          </aside>
+        </div>
+
+        {/* Bottom Horizontal 20-Lesson Carousel */}
+        <LessonCarousel />
       </div>
+
+      {/* Expanded Vector Schematic Modal */}
+      {schematicModalOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Circuit schematic for ${scene.referenceTitle}`}
+          onClick={() => setSchematicModalOpen(false)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <div>
+                <span className="modal-kicker">CIRCUIT SCHEMATIC</span>
+                <h2>{scene.referenceTitle}</h2>
+              </div>
+              <button
+                type="button"
+                className="mini-close-btn"
+                onClick={() => setSchematicModalOpen(false)}
+                aria-label="Close schematic dialog"
+              >
+                ×
+              </button>
+            </div>
+            <SchematicPanel schematic={scene.schematic} />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
-
-export default App
