@@ -9,16 +9,16 @@ import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-thr
 import * as THREE from 'three'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 
-const DEFAULT_POS = new THREE.Vector3(8.5, 9.2, 10.5)
-const DEFAULT_TARGET = new THREE.Vector3(0.1, 0.4, 0.2)
-const DEFAULT_ORTHO_ZOOM = 58
+const DEFAULT_POS = new THREE.Vector3(9.5, 10.2, 11.2)
+const DEFAULT_TARGET = new THREE.Vector3(0.3, 0.35, 0.1)
+const DEFAULT_ORTHO_ZOOM = 54
 
 export function CameraRig() {
   const projection = useSimulatorStore((s) => s.cameraProjection)
   const cameraCommand = useSimulatorStore((s) => s.cameraCommand)
   const controlsRef = useRef<ComponentRef<typeof OrbitControls> | null>(null)
   const keysRef = useRef<Set<string>>(new Set())
-  const { camera } = useThree()
+  const { camera, size } = useThree()
 
   const desiredTargetRef = useRef(DEFAULT_TARGET.clone())
   const desiredOffsetRef = useRef(DEFAULT_POS.clone().sub(DEFAULT_TARGET))
@@ -191,6 +191,10 @@ export function CameraRig() {
       {projection === 'orthographic' ? (
         <OrthographicCamera
           makeDefault
+          left={-size.width / 2}
+          right={size.width / 2}
+          top={size.height / 2}
+          bottom={-size.height / 2}
           position={[DEFAULT_POS.x, DEFAULT_POS.y, DEFAULT_POS.z]}
           zoom={DEFAULT_ORTHO_ZOOM}
           near={-60}
@@ -199,10 +203,10 @@ export function CameraRig() {
       ) : (
         <PerspectiveCamera
           makeDefault
-          position={[DEFAULT_POS.x * 0.92, DEFAULT_POS.y * 0.85, DEFAULT_POS.z * 0.92]}
+          position={[DEFAULT_POS.x * 1.05, DEFAULT_POS.y * 0.98, DEFAULT_POS.z * 1.05]}
           fov={34}
           near={0.1}
-          far={120}
+          far={140}
         />
       )}
       <OrbitControls

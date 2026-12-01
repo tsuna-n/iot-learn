@@ -7,9 +7,9 @@
  * - Toggleable floating HTML callouts matching learn-esp32.vercel.app
  */
 
-import { useEffect, useMemo, useRef } from 'react'
+import { type MutableRefObject, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Grid, Html } from '@react-three/drei'
+import { Grid } from '@react-three/drei'
 import * as THREE from 'three'
 import { resolveSceneWires } from '../../engine/circuitGraph.ts'
 import { getLessonScene } from '../../engine/lessonScenes.ts'
@@ -69,7 +69,11 @@ function WirelessArc({
   )
 }
 
-export function Scene3D() {
+export function Scene3D({
+  calloutElementsRef,
+}: {
+  calloutElementsRef?: MutableRefObject<Map<string, HTMLButtonElement>>
+}) {
   const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
   const snapshot = useSimulatorStore((s) => s.snapshot)
   const showLabels = useSimulatorStore((s) => s.showLabels)
@@ -77,13 +81,30 @@ export function Scene3D() {
   const hoveredId = useSimulatorStore((s) => s.hoveredComponentId)
   const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
   const setHovered = useSimulatorStore((s) => s.setHoveredComponent)
-  const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
 
   const scene = useMemo(() => getLessonScene(activeLessonId), [activeLessonId])
   const { resolved: wires } = useMemo(
     () => resolveSceneWires(scene.components, scene.wires),
     [scene],
   )
+  const projVecRef = useRef(new THREE.Vector3())
+
+  // Zero-portal 3D-to-2D projection for floating callout buttons (immune to React 19 portal unmount errors)
+  useFrame(({ camera, size }) => {
+    const map = calloutElementsRef?.current
+    if (!map || !showLabels) return
+    const v = projVecRef.current
+    for (const c of scene.callouts) {
+      const el = map.get(c.id)
+      if (!el) continue
+      v.set(c.position.x, c.position.y + 0.45, c.position.z).project(camera)
+      const visible = v.z >= -1 && v.z <= 1
+      const x = (v.x * 0.5 + 0.5) * size.width
+      const y = (-v.y * 0.5 + 0.5) * size.height
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`
+      el.style.opacity = visible ? '1' : '0'
+    }
+  })
 
   // Night light lesson smoothly dims ambient studio light when room light drops
   const lightLevel = snapshot.kind === 'light' ? Math.max(0.28, snapshot.input / 100) : 1
@@ -189,38 +210,6 @@ export function Scene3D() {
           running={snapshot.running}
         />
       )}
-
-      {/* Floating toggleable 3D callout cards */}
-      {showLabels &&
-        scene.callouts.map((c) => {
-          const isSelected = Boolean(c.componentId && c.componentId === selectedId)
-          return (
-            <Html
-              key={c.id}
-              position={[c.position.x, c.position.y, c.position.z]}
-              center
-              distanceFactor={14}
-              zIndexRange={[10, 0]}
-            >
-              <button
-                type="button"
-                className={`scene-callout${isSelected ? ' is-selected' : ''}`}
-                onClick={() => {
-                  if (c.componentId) {
-                    setSelected(c.componentId)
-                    dispatchCamera('focus', [c.position.x, 0.4, c.position.z])
-                  }
-                }}
-              >
-                <span className="callout-dot" style={{ background: c.color }} />
-                <span className="callout-copy">
-                  <strong>{c.title}</strong>
-                  <small>{c.subtitle}</small>
-                </span>
-              </button>
-            </Html>
-          )
-        })}
     </group>
   )
 }

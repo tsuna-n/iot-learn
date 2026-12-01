@@ -261,8 +261,12 @@ export default function App() {
                       ))}
                     </ol>
 
-                    <h3>Why It Matters</h3>
-                    <p className="lesson-why">{activeLesson.why}</p>
+                    <h3>Parts on Bench</h3>
+                    <div className="parts-chip-list">
+                      {activeLesson.parts.map((part) => (
+                        <span key={part} className="part-pill">{part}</span>
+                      ))}
+                    </div>
                   </div>
                 )}
 

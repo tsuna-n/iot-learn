@@ -5,7 +5,7 @@
  * - ErrorBoundary & graceful fallback if WebGL is unavailable
  */
 
-import { Component, type ReactNode, useState } from 'react'
+import { Component, type MutableRefObject, type ReactNode, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { CameraRig } from './CameraRig.tsx'
@@ -37,7 +37,11 @@ class WebGLBoundary extends Component<{ children: ReactNode }, BoundaryState> {
   }
 }
 
-export function SceneCanvas() {
+export function SceneCanvas({
+  calloutElementsRef,
+}: {
+  calloutElementsRef?: MutableRefObject<Map<string, HTMLButtonElement>>
+}) {
   const [contextLost, setContextLost] = useState(false)
   const snapshot = useSimulatorStore((s) => s.snapshot)
   const bg = snapshot.kind === 'light' && snapshot.input < 30 ? '#e3dfd6' : '#f7f3eb'
@@ -76,7 +80,7 @@ export function SceneCanvas() {
           >
             <color attach="background" args={[bg]} />
             <CameraRig />
-            <Scene3D />
+            <Scene3D calloutElementsRef={calloutElementsRef} />
           </Canvas>
         )}
       </WebGLBoundary>

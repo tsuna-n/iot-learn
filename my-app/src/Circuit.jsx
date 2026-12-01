@@ -5,7 +5,7 @@
  * and interactive LessonControlsBar.
  */
 
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useRef } from 'react'
 import { componentRegistry } from './engine/componentRegistry.ts'
 import { getLessonScene } from './engine/lessonScenes.ts'
 import { useSimulatorStore } from './store/useSimulatorStore.ts'
@@ -27,6 +27,7 @@ export default function Circuit({ lesson, onOpenSchematic }) {
   const toggleSchematicMini = useSimulatorStore((s) => s.toggleSchematicMini)
   const selectedId = useSimulatorStore((s) => s.selectedComponentId)
   const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
+  const calloutElementsRef = useRef(new Map())
 
   const selectedInst = selectedId ? scene.components.find((c) => c.id === selectedId) : null
   const selectedDef = selectedInst ? componentRegistry.get(selectedInst.definitionId) : null
@@ -41,8 +42,40 @@ export default function Circuit({ lesson, onOpenSchematic }) {
             </div>
           }
         >
-          <SceneCanvas />
+          <SceneCanvas calloutElementsRef={calloutElementsRef} />
         </Suspense>
+
+        {/* Zero-portal projected 3D callout overlay */}
+        {showLabels && (
+          <div className="callout-overlay-layer" aria-label="3D component callouts">
+            {scene.callouts.map((c) => {
+              const isSelected = Boolean(c.componentId && c.componentId === selectedId)
+              return (
+                <button
+                  key={c.id}
+                  ref={(node) => {
+                    if (node) calloutElementsRef.current.set(c.id, node)
+                    else calloutElementsRef.current.delete(c.id)
+                  }}
+                  type="button"
+                  className={`scene-callout${isSelected ? ' is-selected' : ''}`}
+                  onClick={() => {
+                    if (c.componentId) {
+                      setSelected(c.componentId)
+                      dispatchCamera('focus', [c.position.x, 0.4, c.position.z])
+                    }
+                  }}
+                >
+                  <span className="callout-dot" style={{ background: c.color }} />
+                  <span className="callout-copy">
+                    <strong>{c.title}</strong>
+                    <small>{c.subtitle}</small>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         {/* Top-right board & interaction hint pill */}
         <div className="stage-top-hint" aria-hidden="true">

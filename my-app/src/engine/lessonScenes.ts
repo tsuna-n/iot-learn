@@ -271,7 +271,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       notes: ['Internal pull-up prevents a floating pin when the magnetic door switch opens.'],
     },
     editableParams: [
-      { key: 'alarmDelay', label: 'Alarm delay', tokenPattern: '20', defaultValue: 0, min: 0, max: 5000, step: 500, unit: 'ms' },
+      { key: 'alarmDelay', label: 'Alarm delay', tokenPattern: '20', defaultValue: 20, min: 0, max: 5000, step: 100, unit: 'ms' },
     ],
   },
 
