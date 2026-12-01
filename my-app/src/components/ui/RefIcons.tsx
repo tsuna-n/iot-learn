@@ -8,6 +8,7 @@ export type SideNavIconName =
   | 'home'
   | 'lessons'
   | 'parts'
+  | 'lab'
   | 'reference'
   | 'settings'
   | 'language'
@@ -88,6 +89,15 @@ export function SideNavIcon({ name }: { name: SideNavIconName }) {
           <rect x="8.5" y="8.5" width="15" height="15" rx="1.6" />
           <rect x="12.2" y="12.2" width="7.6" height="7.6" rx=".8" />
           <path d="M14.6 14.4v3.2h3M12.5 4v4.5M16 4v4.5M19.5 4v4.5M12.5 23.5V28M16 23.5V28M19.5 23.5V28M4 12.5h4.5M4 16h4.5M4 19.5h4.5M23.5 12.5H28M23.5 16H28M23.5 19.5H28" />
+        </svg>
+      )
+    case 'lab':
+      return (
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M12 5h8M13.5 5v6.8L7.2 22.8A3 3 0 0 0 9.8 27h12.4a3 3 0 0 0 2.6-4.2l-6.3-11V5" />
+          <path d="M10.2 19.5h11.6" />
+          <circle cx="14.5" cy="23" r="1.1" />
+          <circle cx="18.2" cy="22" r="0.9" />
         </svg>
       )
     case 'reference':

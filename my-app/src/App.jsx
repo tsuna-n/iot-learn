@@ -21,6 +21,7 @@ import { evaluateSandboxCircuit, generateSandboxSketch } from './engine/sandboxR
 import { useSimulatorStore } from './store/useSimulatorStore.ts'
 import { useSandboxStore } from './store/useSandboxStore.ts'
 import { ComponentsDrawer } from './components/ui/ComponentsDrawer.tsx'
+import { LabDrawer } from './components/ui/LabDrawer.tsx'
 import { OverlayDrawers } from './components/ui/OverlayDrawers.tsx'
 import { PinoutTable } from './components/ui/PinoutTable.tsx'
 import { InteractiveCodePanel } from './components/ui/InteractiveCodePanel.tsx'
@@ -266,6 +267,18 @@ export default function App() {
                 <span className="side-label">{t(language, 'Components')}</span>
               </button>
             </li>
+            <li className={activeDrawer === 'lab' || sandboxMode ? 'is-on' : undefined}>
+              <button
+                type="button"
+                className="side-lab-btn"
+                aria-label="IoT Lab catalog"
+                title="IoT LAB — เรียกอุปกรณ์ออกมาต่อเอง"
+                onClick={() => toggleDrawer('lab')}
+              >
+                <SideNavIcon name="lab" />
+                <span className="side-label">{t(language, 'Lab')}</span>
+              </button>
+            </li>
             <li className={activeDrawer === 'reference' ? 'is-on' : undefined}>
               <button
                 type="button"
@@ -333,6 +346,7 @@ export default function App() {
 
         {/* Floating Sidebar Flyouts */}
         {activeDrawer === 'components' && <ComponentsDrawer scene={scene} />}
+        {activeDrawer === 'lab' && <LabDrawer />}
         <OverlayDrawers activeLesson={activeLesson} />
 
         {/* Brand Lockup (Top Left) */}

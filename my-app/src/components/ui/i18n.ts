@@ -34,6 +34,7 @@ const THAI: Record<string, string> = {
   Home: 'หน้าแรก',
   Lessons: 'บทเรียน',
   Components: 'อุปกรณ์',
+  Lab: 'แล็บต่อเอง',
   Reference: 'คีย์ลัด',
   Settings: 'ตั้งค่า',
   Language: 'ภาษา',
