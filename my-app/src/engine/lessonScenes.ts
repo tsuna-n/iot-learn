@@ -138,10 +138,10 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       { pin: 'GND', dotColor: WIRE_COLORS.black, connectsTo: 'Common Ground (0 V)', whatItDoes: 'Reference return path for every circuit.', capability: 'ground', componentId: 'esp32-1' },
     ],
     callouts: [
-      { id: 'c-mcu', position: { x: 1.0, y: 0.9, z: 0 }, title: 'ESP32-WROOM-32', subtitle: 'Dual 240 MHz cores + Wi-Fi & BT', color: WIRE_COLORS.blue, componentId: 'esp32-1' },
-      { id: 'c-usb', position: { x: -2.6, y: 0.6, z: 0 }, title: 'USB-C Port', subtitle: '5 V power, flashing & Serial Monitor', color: WIRE_COLORS.orange, componentId: 'esp32-1' },
-      { id: 'c-led', position: { x: -1.4, y: 0.65, z: -0.6 }, title: 'Blue LED (GPIO 2)', subtitle: 'Pulses with the running sketch', color: WIRE_COLORS.blue, componentId: 'esp32-1' },
-      { id: 'c-pins', position: { x: 0.1, y: 0.5, z: 1.25 }, title: 'GPIO Headers', subtitle: '3.3 V digital, PWM, ADC & Touch', color: WIRE_COLORS.green, componentId: 'esp32-1' },
+      { id: 'c-mcu', position: { x: 1.5, y: 1.15, z: -2.0 }, title: 'ESP32-WROOM-32', subtitle: 'Dual 240 MHz cores + Wi-Fi & BT', color: WIRE_COLORS.blue, componentId: 'esp32-1' },
+      { id: 'c-usb', position: { x: -2.35, y: 0.35, z: 1.75 }, title: 'USB-C Port', subtitle: '5 V power, flashing & Serial Monitor', color: WIRE_COLORS.orange, componentId: 'esp32-1' },
+      { id: 'c-led', position: { x: -1.65, y: 0.9, z: -2.15 }, title: 'Blue LED (GPIO 2)', subtitle: 'Pulses with the running sketch', color: WIRE_COLORS.blue, componentId: 'esp32-1' },
+      { id: 'c-pins', position: { x: 1.35, y: 0.25, z: 2.15 }, title: 'GPIO Headers', subtitle: '3.3 V digital, PWM, ADC & Touch', color: WIRE_COLORS.green, componentId: 'esp32-1' },
     ],
     schematic: {
       boardLabel: 'ESP32 DevKit',

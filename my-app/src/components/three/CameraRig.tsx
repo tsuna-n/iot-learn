@@ -9,21 +9,35 @@ import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-thr
 import * as THREE from 'three'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 
-const DEFAULT_POS = new THREE.Vector3(9.5, 10.2, 11.2)
-const DEFAULT_TARGET = new THREE.Vector3(0.3, 0.35, 0.1)
-const DEFAULT_ORTHO_ZOOM = 54
+const DEFAULT_POS = new THREE.Vector3(9.2, 10.6, 10.8)
+const DEFAULT_TARGET = new THREE.Vector3(0.15, 0.35, 0.15)
+const DEFAULT_ORTHO_ZOOM = 64
+const SOLO_BOARD_ZOOM = 104
 
 export function CameraRig() {
+  const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
   const projection = useSimulatorStore((s) => s.cameraProjection)
   const cameraCommand = useSimulatorStore((s) => s.cameraCommand)
   const controlsRef = useRef<ComponentRef<typeof OrbitControls> | null>(null)
   const keysRef = useRef<Set<string>>(new Set())
   const { camera, size } = useThree()
 
-  const desiredTargetRef = useRef(DEFAULT_TARGET.clone())
+  const initialZoom = activeLessonId === 'meet-esp32' ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
+  const desiredTargetRef = useRef(
+    activeLessonId === 'meet-esp32' ? new THREE.Vector3(0, 0.35, 0) : DEFAULT_TARGET.clone(),
+  )
   const desiredOffsetRef = useRef(DEFAULT_POS.clone().sub(DEFAULT_TARGET))
-  const desiredZoomRef = useRef(DEFAULT_ORTHO_ZOOM)
+  const desiredZoomRef = useRef(initialZoom)
   const animatingRef = useRef(false)
+
+  // Smoothly frame solo-ESP32 Lesson 1 closer like the reference, and full bench for lessons 2..20
+  useEffect(() => {
+    const isSolo = activeLessonId === 'meet-esp32'
+    desiredTargetRef.current.set(isSolo ? 0 : DEFAULT_TARGET.x, 0.35, isSolo ? 0 : DEFAULT_TARGET.z)
+    desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
+    desiredZoomRef.current = isSolo ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
+    animatingRef.current = true
+  }, [activeLessonId])
 
   // Keyboard bindings: WASD pan, Q/E rotate, +/- zoom, R reset
   useEffect(() => {
@@ -72,12 +86,14 @@ export function CameraRig() {
     const offset = camera.position.clone().sub(controls.target)
 
     switch (cameraCommand.type) {
-      case 'reset':
-        desiredTargetRef.current.copy(DEFAULT_TARGET)
+      case 'reset': {
+        const isSolo = useSimulatorStore.getState().activeLessonId === 'meet-esp32'
+        desiredTargetRef.current.set(isSolo ? 0 : DEFAULT_TARGET.x, 0.35, isSolo ? 0 : DEFAULT_TARGET.z)
         desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
-        desiredZoomRef.current = DEFAULT_ORTHO_ZOOM
+        desiredZoomRef.current = isSolo ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
         animatingRef.current = true
         break
+      }
       case 'rotateLeft':
         offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 4)
         desiredTargetRef.current.copy(controls.target)
@@ -196,7 +212,7 @@ export function CameraRig() {
           top={size.height / 2}
           bottom={-size.height / 2}
           position={[DEFAULT_POS.x, DEFAULT_POS.y, DEFAULT_POS.z]}
-          zoom={DEFAULT_ORTHO_ZOOM}
+          zoom={initialZoom}
           near={-60}
           far={120}
         />

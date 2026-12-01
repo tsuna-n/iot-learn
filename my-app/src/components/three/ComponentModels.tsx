@@ -7,10 +7,11 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
-import { getBreadboardHoleLocal } from '../../engine/componentRegistry.ts'
 import type { SimulationSnapshot } from '../../engine/simulationEngine.ts'
 import type { ComponentInstance } from '../../engine/types.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { GlbModel } from './GlbModel.tsx'
+import { MODEL_PATHS } from './modelPaths.ts'
 
 export interface ModelRenderProps {
   instance: ComponentInstance
@@ -29,108 +30,28 @@ function SelectionHalo({ radius = 1.1, visible }: { radius?: number; visible: bo
   )
 }
 
-/** 1. ESP32-WROOM-32 DevKit */
+/** 1. ESP32-WROOM-32 DevKit (Blender CAD GLB + dynamic GPIO 2 blue LED) */
 function Esp32Model({ instance, snapshot, selected, hovered }: ModelRenderProps) {
   const isReceiver = instance.properties.role === 'receiver'
   const ledLit = isReceiver ? Boolean(snapshot.running && snapshot.active) : snapshot.onboardLed
-  const pinsMeshRef = useRef<THREE.InstancedMesh | null>(null)
-
-  useEffect(() => {
-    const mesh = pinsMeshRef.current
-    if (!mesh) return
-    const dummy = new THREE.Object3D()
-    let idx = 0
-    for (let row = 0; row < 15; row++) {
-      const x = -1.95 + row * 0.278
-      for (const z of [-1.12, 1.12]) {
-        dummy.position.set(x, 0.26, z)
-        dummy.updateMatrix()
-        mesh.setMatrixAt(idx++, dummy.matrix)
-      }
-    }
-    mesh.instanceMatrix.needsUpdate = true
-  }, [])
 
   return (
     <group>
-      {/* Main matte dark PCB */}
-      <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
-        <boxGeometry args={[5.5, 0.16, 2.72]} />
-        <meshStandardMaterial color="#1f2930" roughness={0.52} metalness={0.12} />
-      </mesh>
-      {/* Black pin header rails */}
-      <mesh position={[0, 0.24, 1.12]} castShadow>
-        <boxGeometry args={[4.25, 0.18, 0.24]} />
-        <meshStandardMaterial color="#15181d" roughness={0.6} />
-      </mesh>
-      <mesh position={[0, 0.24, -1.12]} castShadow>
-        <boxGeometry args={[4.25, 0.18, 0.24]} />
-        <meshStandardMaterial color="#15181d" roughness={0.6} />
-      </mesh>
-      {/* 30 Gold Header Pins (InstancedMesh) */}
-      <instancedMesh ref={pinsMeshRef} args={[undefined, undefined, 30]} castShadow>
-        <boxGeometry args={[0.075, 0.36, 0.075]} />
-        <meshStandardMaterial color="#d8b25a" metalness={0.82} roughness={0.26} />
-      </instancedMesh>
-      {/* ESP32-WROOM-32 Brushed Aluminum RF Shield */}
-      <mesh position={[0.92, 0.36, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1.95, 0.28, 1.72]} />
-        <meshStandardMaterial color="#cfd5da" metalness={0.78} roughness={0.28} />
-      </mesh>
-      {/* PCB Meander Wi-Fi / BT Antenna Area */}
-      <mesh position={[2.28, 0.23, 0]} castShadow>
-        <boxGeometry args={[0.76, 0.05, 1.72]} />
-        <meshStandardMaterial color="#171f24" roughness={0.55} />
-      </mesh>
-      <mesh position={[2.32, 0.265, 0]}>
-        <boxGeometry args={[0.48, 0.02, 1.24]} />
-        <meshStandardMaterial color="#c89e46" metalness={0.85} roughness={0.25} />
-      </mesh>
-      {/* USB-C Metallic Port */}
-      <mesh position={[-2.58, 0.31, 0]} castShadow>
-        <boxGeometry args={[0.68, 0.26, 0.86]} />
-        <meshStandardMaterial color="#bfc6cc" metalness={0.82} roughness={0.22} />
-      </mesh>
-      <mesh position={[-2.92, 0.31, 0]}>
-        <boxGeometry args={[0.04, 0.14, 0.62]} />
-        <meshStandardMaterial color="#14171c" roughness={0.8} />
-      </mesh>
-      {/* CP2102 USB-UART IC & AMS1117 Regulator */}
-      <mesh position={[-1.45, 0.26, 0]} castShadow>
-        <boxGeometry args={[0.52, 0.1, 0.52]} />
-        <meshStandardMaterial color="#111418" roughness={0.45} />
-      </mesh>
-      <mesh position={[-1.78, 0.26, 0.55]} castShadow>
-        <boxGeometry args={[0.38, 0.12, 0.26]} />
-        <meshStandardMaterial color="#111418" roughness={0.45} />
-      </mesh>
-      {/* EN & BOOT Tactile Buttons */}
-      <mesh position={[-2.08, 0.28, 0.68]} castShadow>
-        <boxGeometry args={[0.32, 0.14, 0.32]} />
-        <meshStandardMaterial color="#e8e3d6" roughness={0.45} />
-      </mesh>
-      <mesh position={[-2.08, 0.28, -0.68]} castShadow>
-        <boxGeometry args={[0.32, 0.14, 0.32]} />
-        <meshStandardMaterial color="#e8e3d6" roughness={0.45} />
-      </mesh>
-      {/* Power Red SMD LED */}
-      <mesh position={[-1.95, 0.25, 0.24]}>
-        <boxGeometry args={[0.14, 0.08, 0.1]} />
-        <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={1.2} />
-      </mesh>
-      {/* Onboard GPIO 2 Blue LED */}
-      <mesh position={[-1.35, 0.26, -0.58]}>
-        <boxGeometry args={[0.16, 0.1, 0.12]} />
+      <GlbModel url={MODEL_PATHS.esp32} />
+      {/* Dynamic Onboard GPIO 2 Blue SMD LED */}
+      <mesh position={[-1.35, 0.258, -0.58]}>
+        <boxGeometry args={[0.14, 0.08, 0.10]} />
         <meshStandardMaterial
-          color={ledLit ? '#38bdf8' : '#334e5e'}
+          color={ledLit ? '#38bdf8' : '#263a48'}
           emissive={ledLit ? '#38bdf8' : '#000000'}
-          emissiveIntensity={ledLit ? 2.6 : 0}
+          emissiveIntensity={ledLit ? 3.0 : 0}
+          roughness={0.2}
         />
       </mesh>
       {ledLit && (
-        <mesh position={[-1.35, 0.34, -0.58]}>
-          <sphereGeometry args={[0.24, 16, 16]} />
-          <meshBasicMaterial color="#60d5ff" transparent opacity={0.28} />
+        <mesh position={[-1.35, 0.32, -0.58]}>
+          <sphereGeometry args={[0.22, 16, 16]} />
+          <meshBasicMaterial color="#60d5ff" transparent opacity={0.32} depthWrite={false} />
         </mesh>
       )}
       <SelectionHalo radius={3.1} visible={selected || hovered} />
@@ -138,68 +59,17 @@ function Esp32Model({ instance, snapshot, selected, hovered }: ModelRenderProps)
   )
 }
 
-/** 2. Solderless Breadboard with InstancedMesh holes */
+/** 2. Solderless Breadboard (Blender CAD GLB with crisp rails, row/col silkscreen & sockets) */
 function BreadboardModel({ selected, hovered }: ModelRenderProps) {
-  const holesRef = useRef<THREE.InstancedMesh | null>(null)
-  const holeCount = 30 * 14
-
-  useEffect(() => {
-    const mesh = holesRef.current
-    if (!mesh) return
-    const dummy = new THREE.Object3D()
-    const rows = ['top_neg', 'top_pos', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'bot_pos', 'bot_neg']
-    let idx = 0
-    for (let col = 1; col <= 30; col++) {
-      for (const r of rows) {
-        const pos = getBreadboardHoleLocal(col, r)
-        dummy.position.set(pos.x, 0.462, pos.z)
-        dummy.updateMatrix()
-        mesh.setMatrixAt(idx++, dummy.matrix)
-      }
-    }
-    mesh.instanceMatrix.needsUpdate = true
-  }, [])
-
   return (
     <group>
-      {/* Main ivory body */}
-      <mesh position={[0, 0.23, 0]} castShadow receiveShadow>
-        <boxGeometry args={[8.2, 0.46, 4.4]} />
-        <meshStandardMaterial color="#f5efe2" roughness={0.62} metalness={0.02} />
-      </mesh>
-      {/* Center DIP channel trench */}
-      <mesh position={[0, 0.455, 0.16]} receiveShadow>
-        <boxGeometry args={[7.9, 0.04, 0.24]} />
-        <meshStandardMaterial color="#e0d6c4" roughness={0.75} />
-      </mesh>
-      {/* Power rail red (+) and blue (-) stripes */}
-      <mesh position={[0, 0.463, -1.96]}>
-        <boxGeometry args={[7.6, 0.01, 0.045]} />
-        <meshStandardMaterial color="#2f6eb5" roughness={0.5} />
-      </mesh>
-      <mesh position={[0, 0.463, -1.34]}>
-        <boxGeometry args={[7.6, 0.01, 0.045]} />
-        <meshStandardMaterial color="#d84638" roughness={0.5} />
-      </mesh>
-      <mesh position={[0, 0.463, 1.56]}>
-        <boxGeometry args={[7.6, 0.01, 0.045]} />
-        <meshStandardMaterial color="#d84638" roughness={0.5} />
-      </mesh>
-      <mesh position={[0, 0.463, 2.13]}>
-        <boxGeometry args={[7.6, 0.01, 0.045]} />
-        <meshStandardMaterial color="#2f6eb5" roughness={0.5} />
-      </mesh>
-      {/* 420 Tie-point holes in 1 draw call */}
-      <instancedMesh ref={holesRef} args={[undefined, undefined, holeCount]}>
-        <boxGeometry args={[0.09, 0.012, 0.09]} />
-        <meshStandardMaterial color="#4e493e" roughness={0.85} />
-      </instancedMesh>
+      <GlbModel url={MODEL_PATHS.breadboard} />
       <SelectionHalo radius={4.5} visible={selected || hovered} />
     </group>
   )
 }
 
-/** 3. 5mm LED */
+/** 3. 5mm LED (Realistic internal anode/cathode lead-frame + glossy translucent dome) */
 function LedModel({ instance, snapshot, selected, hovered }: ModelRenderProps) {
   const color = String(instance.properties.color ?? '#ef4444')
   const ledIndex = Number(instance.properties.ledIndex ?? 0)
@@ -207,33 +77,71 @@ function LedModel({ instance, snapshot, selected, hovered }: ModelRenderProps) {
 
   return (
     <group>
-      {/* Metallic leads */}
-      <mesh position={[-0.12, 0.22, 0]} castShadow>
-        <cylinderGeometry args={[0.025, 0.025, 0.44, 8]} />
-        <meshStandardMaterial color="#b9c0c7" metalness={0.85} roughness={0.25} />
+      {/* Metallic leads aligned to exact componentRegistry pins (-0.13 / +0.13) */}
+      <mesh position={[-0.13, 0.22, 0]} castShadow>
+        <cylinderGeometry args={[0.024, 0.024, 0.44, 10]} />
+        <meshStandardMaterial color="#c8cfd6" metalness={0.92} roughness={0.18} />
       </mesh>
-      <mesh position={[0.12, 0.2, 0]} castShadow>
-        <cylinderGeometry args={[0.025, 0.025, 0.4, 8]} />
-        <meshStandardMaterial color="#b9c0c7" metalness={0.85} roughness={0.25} />
+      <mesh position={[0.13, 0.2, 0]} castShadow>
+        <cylinderGeometry args={[0.024, 0.024, 0.4, 10]} />
+        <meshStandardMaterial color="#c8cfd6" metalness={0.92} roughness={0.18} />
       </mesh>
-      {/* Rim & Cylindrical Body */}
+      {/* Internal metal lead-frame (anode post & cathode reflector cup) visible inside epoxy */}
+      <mesh position={[-0.06, 0.62, 0]}>
+        <boxGeometry args={[0.04, 0.26, 0.04]} />
+        <meshStandardMaterial color="#d4dbe2" metalness={0.9} roughness={0.2} />
+      </mesh>
+      <mesh position={[0.05, 0.60, 0]}>
+        <boxGeometry args={[0.08, 0.22, 0.05]} />
+        <meshStandardMaterial color="#d4dbe2" metalness={0.9} roughness={0.2} />
+      </mesh>
+      {/* Flared base rim */}
       <mesh position={[0, 0.46, 0]} castShadow>
-        <cylinderGeometry args={[0.26, 0.27, 0.08, 20]} />
-        <meshStandardMaterial color={color} transparent opacity={lit ? 0.96 : 0.72} roughness={0.2} emissive={lit ? color : '#000'} emissiveIntensity={lit ? 1.5 : 0} />
+        <cylinderGeometry args={[0.26, 0.28, 0.08, 28]} />
+        <meshPhysicalMaterial
+          color={color}
+          transparent
+          opacity={lit ? 0.96 : 0.78}
+          roughness={0.16}
+          clearcoat={0.85}
+          clearcoatRoughness={0.1}
+          emissive={lit ? color : '#000000'}
+          emissiveIntensity={lit ? 1.6 : 0}
+        />
       </mesh>
+      {/* Cylindrical epoxy body */}
       <mesh position={[0, 0.68, 0]} castShadow>
-        <cylinderGeometry args={[0.23, 0.23, 0.38, 20]} />
-        <meshStandardMaterial color={color} transparent opacity={lit ? 0.96 : 0.65} roughness={0.18} emissive={lit ? color : '#000'} emissiveIntensity={lit ? 2.1 : 0} />
+        <cylinderGeometry args={[0.23, 0.23, 0.38, 28]} />
+        <meshPhysicalMaterial
+          color={color}
+          transparent
+          opacity={lit ? 0.96 : 0.68}
+          roughness={0.14}
+          clearcoat={0.9}
+          clearcoatRoughness={0.08}
+          emissive={lit ? color : '#000000'}
+          emissiveIntensity={lit ? 2.2 : 0}
+        />
       </mesh>
+      {/* Hemispherical top lens */}
       <mesh position={[0, 0.87, 0]} castShadow>
-        <sphereGeometry args={[0.23, 20, 14]} />
-        <meshStandardMaterial color={color} transparent opacity={lit ? 0.98 : 0.68} roughness={0.15} emissive={lit ? color : '#000'} emissiveIntensity={lit ? 2.4 : 0} />
+        <sphereGeometry args={[0.23, 28, 18]} />
+        <meshPhysicalMaterial
+          color={color}
+          transparent
+          opacity={lit ? 0.98 : 0.72}
+          roughness={0.12}
+          clearcoat={0.95}
+          clearcoatRoughness={0.06}
+          emissive={lit ? color : '#000000'}
+          emissiveIntensity={lit ? 2.6 : 0}
+        />
       </mesh>
       {/* Soft emissive halo when energized */}
       {lit && (
         <mesh position={[0, 0.78, 0]}>
-          <sphereGeometry args={[0.46, 16, 16]} />
-          <meshBasicMaterial color={color} transparent opacity={0.22} />
+          <sphereGeometry args={[0.48, 20, 16]} />
+          <meshBasicMaterial color={color} transparent opacity={0.24} depthWrite={false} />
         </mesh>
       )}
       <SelectionHalo radius={0.45} visible={selected || hovered} />
@@ -273,49 +181,25 @@ function RgbLedModel({ snapshot, selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 5. Axial Color-Banded Resistor */
+/** 5. Axial Color-Banded Resistor (Blender CAD dogbone lathe GLB) */
 function ResistorModel({ instance, selected, hovered }: ModelRenderProps) {
   const ohms = Number(instance.properties.ohms ?? 330)
-  const bands =
+  const url =
     ohms === 220
-      ? ['#dc2626', '#dc2626', '#92400e', '#d4af37']
+      ? MODEL_PATHS.resistor220
       : ohms >= 10000
-        ? ['#92400e', '#171717', '#ea580c', '#d4af37']
-        : ['#ea580c', '#ea580c', '#92400e', '#d4af37']
+        ? MODEL_PATHS.resistor10k
+        : MODEL_PATHS.resistor330
 
   return (
     <group>
-      {/* Bent wire legs */}
-      <mesh position={[-0.52, 0.12, 0]} castShadow>
-        <cylinderGeometry args={[0.022, 0.022, 0.24, 8]} />
-        <meshStandardMaterial color="#aeb6be" metalness={0.85} roughness={0.25} />
-      </mesh>
-      <mesh position={[0.52, 0.12, 0]} castShadow>
-        <cylinderGeometry args={[0.022, 0.022, 0.24, 8]} />
-        <meshStandardMaterial color="#aeb6be" metalness={0.85} roughness={0.25} />
-      </mesh>
-      <mesh position={[0, 0.22, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.022, 0.022, 1.04, 8]} />
-        <meshStandardMaterial color="#aeb6be" metalness={0.85} roughness={0.25} />
-      </mesh>
-      {/* Ceramic body */}
-      <mesh position={[0, 0.22, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.11, 0.11, 0.62, 16]} />
-        <meshStandardMaterial color="#e7c691" roughness={0.5} />
-      </mesh>
-      {/* 4 Color bands */}
-      {bands.map((b, i) => (
-        <mesh key={`${b}-${i}`} position={[-0.18 + i * 0.12, 0.22, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.114, 0.114, 0.055, 16]} />
-          <meshStandardMaterial color={b} roughness={0.45} />
-        </mesh>
-      ))}
+      <GlbModel url={url} />
       <SelectionHalo radius={0.6} visible={selected || hovered} />
     </group>
   )
 }
 
-/** 6. Interactive Rotary Potentiometer */
+/** 6. Interactive Rotary Potentiometer (Blender CAD base + animated knurled knob) */
 function PotentiometerModel({ snapshot, selected, hovered }: ModelRenderProps) {
   const knobRef = useRef<THREE.Group | null>(null)
   const setInput = useSimulatorStore((s) => s.setInput)
@@ -334,18 +218,19 @@ function PotentiometerModel({ snapshot, selected, hovered }: ModelRenderProps) {
 
   return (
     <group onClick={onClick}>
-      <mesh position={[0, 0.18, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.92, 0.36, 0.92]} />
-        <meshStandardMaterial color="#2f66b0" roughness={0.48} />
-      </mesh>
-      <group ref={knobRef} position={[0, 0.36, 0]}>
-        <mesh position={[0, 0.34, 0]} castShadow>
-          <cylinderGeometry args={[0.36, 0.4, 0.68, 24]} />
-          <meshStandardMaterial color="#272c33" roughness={0.42} />
+      <GlbModel url={MODEL_PATHS.potentiometerBody} />
+      <group ref={knobRef} position={[0, 0.46, 0]}>
+        <mesh position={[0, 0.30, 0]} castShadow>
+          <cylinderGeometry args={[0.34, 0.38, 0.58, 28]} />
+          <meshStandardMaterial color="#1f242b" roughness={0.38} metalness={0.12} />
         </mesh>
-        <mesh position={[0, 0.69, -0.15]}>
-          <boxGeometry args={[0.07, 0.03, 0.3]} />
-          <meshStandardMaterial color="#f8f2e4" roughness={0.3} />
+        <mesh position={[0, 0.60, 0]} castShadow>
+          <cylinderGeometry args={[0.28, 0.32, 0.04, 28]} />
+          <meshStandardMaterial color="#d2d7dc" metalness={0.85} roughness={0.22} />
+        </mesh>
+        <mesh position={[0, 0.625, -0.13]}>
+          <boxGeometry args={[0.065, 0.025, 0.28]} />
+          <meshStandardMaterial color="#e8621a" roughness={0.3} />
         </mesh>
       </group>
       <SelectionHalo radius={0.75} visible={selected || hovered} />
@@ -353,36 +238,17 @@ function PotentiometerModel({ snapshot, selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 7. Photoresistor (LDR) */
+/** 7. Photoresistor (LDR) (Blender CAD GLB) */
 function LdrModel({ selected, hovered }: ModelRenderProps) {
   return (
     <group>
-      <mesh position={[-0.14, 0.22, 0]}>
-        <cylinderGeometry args={[0.022, 0.022, 0.44, 8]} />
-        <meshStandardMaterial color="#b8c0c8" metalness={0.85} roughness={0.25} />
-      </mesh>
-      <mesh position={[0.14, 0.22, 0]}>
-        <cylinderGeometry args={[0.022, 0.022, 0.44, 8]} />
-        <meshStandardMaterial color="#b8c0c8" metalness={0.85} roughness={0.25} />
-      </mesh>
-      <mesh position={[0, 0.48, 0]} castShadow>
-        <cylinderGeometry args={[0.3, 0.3, 0.14, 24]} />
-        <meshStandardMaterial color="#d8a258" roughness={0.45} />
-      </mesh>
-      <mesh position={[0, 0.56, 0]}>
-        <boxGeometry args={[0.38, 0.02, 0.07]} />
-        <meshStandardMaterial color="#8f3f21" roughness={0.5} />
-      </mesh>
-      <mesh position={[0, 0.56, 0.12]}>
-        <boxGeometry args={[0.32, 0.02, 0.06]} />
-        <meshStandardMaterial color="#8f3f21" roughness={0.5} />
-      </mesh>
+      <GlbModel url={MODEL_PATHS.ldr} />
       <SelectionHalo radius={0.45} visible={selected || hovered} />
     </group>
   )
 }
 
-/** 8. HC-SR04 Ultrasonic Sensor */
+/** 8. HC-SR04 Ultrasonic Sensor (Blender CAD GLB + animated sonar wave) */
 function UltrasonicModel({ instance, snapshot, selected, hovered }: ModelRenderProps) {
   const waveRef = useRef<THREE.Mesh | null>(null)
   const headRef = useRef<THREE.Group | null>(null)
@@ -391,7 +257,7 @@ function UltrasonicModel({ instance, snapshot, selected, hovered }: ModelRenderP
   useFrame(({ clock }) => {
     if (waveRef.current && snapshot.running) {
       const p = (clock.elapsedTime * 1.4) % 1
-      waveRef.current.position.z = 0.4 + p * 1.65
+      waveRef.current.position.z = 0.55 + p * 1.65
       const s = 0.45 + p * 1.15
       waveRef.current.scale.set(s, s, 1)
       const mat = waveRef.current.material as THREE.MeshBasicMaterial
@@ -405,24 +271,9 @@ function UltrasonicModel({ instance, snapshot, selected, hovered }: ModelRenderP
 
   return (
     <group ref={headRef}>
-      <mesh position={[0, 0.52, 0]} castShadow receiveShadow>
-        <boxGeometry args={[2.15, 0.92, 0.18]} />
-        <meshStandardMaterial color="#2a64a8" roughness={0.48} />
-      </mesh>
-      {[-0.58, 0.58].map((x) => (
-        <group key={x} position={[x, 0.54, 0.25]} rotation={[Math.PI / 2, 0, 0]}>
-          <mesh castShadow>
-            <cylinderGeometry args={[0.37, 0.37, 0.46, 24]} />
-            <meshStandardMaterial color="#c9cfd5" metalness={0.82} roughness={0.24} />
-          </mesh>
-          <mesh position={[0, 0.235, 0]}>
-            <cylinderGeometry args={[0.28, 0.28, 0.02, 20]} />
-            <meshStandardMaterial color="#252c34" roughness={0.7} />
-          </mesh>
-        </group>
-      ))}
+      <GlbModel url={MODEL_PATHS.ultrasonic} />
       {snapshot.running && (
-        <mesh ref={waveRef} position={[0, 0.54, 0.7]}>
+        <mesh ref={waveRef} position={[0, 0.54, 0.75]}>
           <ringGeometry args={[0.35, 0.42, 28]} />
           <meshBasicMaterial color={snapshot.detected || snapshot.radarHit ? '#ef682e' : '#38bdf8'} transparent opacity={0.45} side={THREE.DoubleSide} />
         </mesh>
@@ -571,19 +422,8 @@ function ServoModel({ instance, snapshot, selected, hovered }: ModelRenderProps)
 
   return (
     <group>
-      {/* SG90 Blue Body */}
-      <mesh position={[0, 0.45, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.92, 0.88, 0.56]} />
-        <meshStandardMaterial color="#2a68b8" roughness={0.44} />
-      </mesh>
-      <mesh position={[0, 0.72, 0]} castShadow>
-        <boxGeometry args={[1.28, 0.1, 0.56]} />
-        <meshStandardMaterial color="#2a68b8" roughness={0.44} />
-      </mesh>
-      <mesh position={[0.2, 0.96, 0]} castShadow>
-        <cylinderGeometry args={[0.14, 0.14, 0.2, 16]} />
-        <meshStandardMaterial color="#f1ede2" roughness={0.35} />
-      </mesh>
+      {/* SG90 CAD Body GLB */}
+      <GlbModel url={MODEL_PATHS.servoSg90} />
 
       {mode === 'gate' && (
         <group ref={armRef} position={[0.2, 0.88, 0.34]}>
@@ -639,24 +479,17 @@ function ServoModel({ instance, snapshot, selected, hovered }: ModelRenderProps)
   )
 }
 
-/** 12. 28BYJ-48 Stepper Motor */
+/** 12. 28BYJ-48 Stepper Motor (Blender CAD GLB) */
 function StepperModel({ selected, hovered }: ModelRenderProps) {
   return (
     <group>
-      <mesh position={[0, 0.42, 0]} castShadow>
-        <cylinderGeometry args={[0.56, 0.56, 0.72, 24]} />
-        <meshStandardMaterial color="#b8c2cc" metalness={0.72} roughness={0.3} />
-      </mesh>
-      <mesh position={[0, 0.86, 0]}>
-        <cylinderGeometry args={[0.12, 0.12, 0.24, 16]} />
-        <meshStandardMaterial color="#d4af37" metalness={0.8} roughness={0.25} />
-      </mesh>
+      <GlbModel url={MODEL_PATHS.stepper} />
       <SelectionHalo radius={0.8} visible={selected || hovered} />
     </group>
   )
 }
 
-/** 13. DC Gearmotor & Spinning Wheel */
+/** 13. DC Gearmotor & Spinning Wheel (Blender CAD TT gearmotor + animated wheel) */
 function DcMotorModel({ snapshot, selected, hovered }: ModelRenderProps) {
   const wheelRef = useRef<THREE.Group | null>(null)
 
@@ -668,30 +501,21 @@ function DcMotorModel({ snapshot, selected, hovered }: ModelRenderProps) {
 
   return (
     <group>
-      {/* Yellow Gearbox */}
-      <mesh position={[-0.25, 0.55, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1.45, 0.68, 0.56]} />
-        <meshStandardMaterial color="#eab308" roughness={0.42} />
-      </mesh>
-      {/* Silver DC Can */}
-      <mesh position={[-1.15, 0.55, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.28, 0.28, 0.62, 20]} />
-        <meshStandardMaterial color="#c4cbd2" metalness={0.78} roughness={0.28} />
-      </mesh>
+      <GlbModel url={MODEL_PATHS.dcMotor} />
       {/* Rubber Tire + Rim + Orange Spokes */}
       <group ref={wheelRef} position={[0.15, 0.72, 0.52]}>
         <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.72, 0.72, 0.34, 28]} />
-          <meshStandardMaterial color="#23272c" roughness={0.82} />
+          <cylinderGeometry args={[0.72, 0.72, 0.34, 32]} />
+          <meshStandardMaterial color="#202429" roughness={0.84} />
         </mesh>
         <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.02]}>
-          <cylinderGeometry args={[0.48, 0.48, 0.35, 24]} />
-          <meshStandardMaterial color="#efeae0" roughness={0.4} />
+          <cylinderGeometry args={[0.48, 0.48, 0.35, 28]} />
+          <meshStandardMaterial color="#efeae0" roughness={0.38} />
         </mesh>
         {[0, 1, 2, 3].map((i) => (
           <mesh key={i} rotation={[0, 0, (i * Math.PI) / 4]} position={[0, 0, 0.19]}>
             <boxGeometry args={[0.88, 0.1, 0.04]} />
-            <meshStandardMaterial color="#e8621a" roughness={0.4} />
+            <meshStandardMaterial color="#e8621a" roughness={0.38} />
           </mesh>
         ))}
       </group>
@@ -700,24 +524,11 @@ function DcMotorModel({ snapshot, selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 14. L298N H-Bridge Driver */
+/** 14. L298N H-Bridge Driver (Blender CAD GLB with multi-fin heatsink & silkscreen) */
 function HBridgeModel({ selected, hovered }: ModelRenderProps) {
   return (
     <group>
-      <mesh position={[0, 0.1, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1.65, 0.18, 1.55]} />
-        <meshStandardMaterial color="#c83e32" roughness={0.48} />
-      </mesh>
-      {/* Aluminum Finned Heatsink */}
-      <mesh position={[0, 0.52, -0.15]} castShadow>
-        <boxGeometry args={[0.88, 0.72, 0.52]} />
-        <meshStandardMaterial color="#272c33" metalness={0.68} roughness={0.35} />
-      </mesh>
-      {/* Blue Screw Terminals */}
-      <mesh position={[0.65, 0.3, 0]} castShadow>
-        <boxGeometry args={[0.3, 0.28, 0.65]} />
-        <meshStandardMaterial color="#2563eb" roughness={0.45} />
-      </mesh>
+      <GlbModel url={MODEL_PATHS.hBridge} />
       <SelectionHalo radius={1.15} visible={selected || hovered} />
     </group>
   )
@@ -767,25 +578,18 @@ function IrSensorModel({ snapshot, selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 16. Relay / MOSFET Driver Module */
+/** 16. Relay / MOSFET Driver Module (Blender CAD GLB + live green status LED) */
 function RelayModel({ snapshot, selected, hovered }: ModelRenderProps) {
   const energized = snapshot.running && snapshot.active
   return (
     <group>
-      <mesh position={[0, 0.09, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1.22, 0.16, 0.96]} />
-        <meshStandardMaterial color="#1f4e5f" roughness={0.5} />
-      </mesh>
-      <mesh position={[0.1, 0.42, 0]} castShadow>
-        <boxGeometry args={[0.68, 0.52, 0.56]} />
-        <meshStandardMaterial color="#2563eb" roughness={0.4} />
-      </mesh>
-      <mesh position={[-0.38, 0.22, -0.22]}>
-        <sphereGeometry args={[0.07, 12, 12]} />
+      <GlbModel url={MODEL_PATHS.relay} />
+      <mesh position={[-0.38, 0.21, -0.24]}>
+        <sphereGeometry args={[0.065, 14, 14]} />
         <meshStandardMaterial
           color={energized ? '#22c55e' : '#365242'}
-          emissive={energized ? '#22c55e' : '#000'}
-          emissiveIntensity={energized ? 2 : 0}
+          emissive={energized ? '#22c55e' : '#000000'}
+          emissiveIntensity={energized ? 2.4 : 0}
         />
       </mesh>
       <SelectionHalo radius={0.85} visible={selected || hovered} />
@@ -948,14 +752,7 @@ function BuzzerModel({ snapshot, selected, hovered }: ModelRenderProps) {
 
   return (
     <group>
-      <mesh position={[0, 0.25, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.54, 0.54, 0.5, 28]} />
-        <meshStandardMaterial color="#252930" roughness={0.48} />
-      </mesh>
-      <mesh position={[0, 0.51, 0]}>
-        <cylinderGeometry args={[0.14, 0.14, 0.02, 16]} />
-        <meshStandardMaterial color="#0b0d10" roughness={0.9} />
-      </mesh>
+      <GlbModel url={MODEL_PATHS.buzzer} />
       {sounding && (
         <group ref={wavesRef}>
           {[0, 1, 2].map((i) => (

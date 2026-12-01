@@ -7,6 +7,7 @@
 
 import { Component, type MutableRefObject, type ReactNode, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
+import * as THREE from 'three'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { CameraRig } from './CameraRig.tsx'
 import { Scene3D } from './Scene3D.tsx'
@@ -44,7 +45,7 @@ export function SceneCanvas({
 }) {
   const [contextLost, setContextLost] = useState(false)
   const snapshot = useSimulatorStore((s) => s.snapshot)
-  const bg = snapshot.kind === 'light' && snapshot.input < 30 ? '#e3dfd6' : '#f7f3eb'
+  const bg = snapshot.kind === 'light' && snapshot.input < 30 ? '#e3dfd6' : '#fbf8f1'
 
   return (
     <div
@@ -60,12 +61,14 @@ export function SceneCanvas({
           </div>
         ) : (
           <Canvas
-            shadows
+            shadows="percentage"
             dpr={[1, 2]}
             gl={{
               antialias: true,
               alpha: false,
               powerPreference: 'high-performance',
+              toneMapping: THREE.ACESFilmicToneMapping,
+              toneMappingExposure: 1.06,
             }}
             onCreated={({ gl }) => {
               const canvas = gl.domElement

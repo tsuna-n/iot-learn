@@ -3,3 +3,5 @@
 .env.*
 !.env.example
 .playwright-mcp/
+my-app/scripts/blender/_textures/
+__pycache__/

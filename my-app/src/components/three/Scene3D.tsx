@@ -9,7 +9,7 @@
 
 import { type MutableRefObject, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Grid } from '@react-three/drei'
+import { Environment, Grid, Lightformer } from '@react-three/drei'
 import * as THREE from 'three'
 import { resolveSceneWires } from '../../engine/circuitGraph.ts'
 import { getLessonScene } from '../../engine/lessonScenes.ts'
@@ -117,28 +117,57 @@ export function Scene3D({
         setSelected(null)
       }}
     >
+      {/* Offline procedural studio softbox environment for realistic metallic/clearcoat PBR reflections */}
+      <Environment resolution={256} frames={1}>
+        <Lightformer
+          form="rect"
+          intensity={2.2}
+          color="#fffaf0"
+          position={[0, 12, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          scale={[18, 12, 1]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={1.5}
+          color="#fff5e4"
+          position={[10, 6, 8]}
+          rotation={[0, -Math.PI / 4, 0]}
+          scale={[10, 8, 1]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={1.1}
+          color="#dbeafe"
+          position={[-10, 5, -6]}
+          rotation={[0, (Math.PI * 3) / 4, 0]}
+          scale={[10, 8, 1]}
+        />
+      </Environment>
+
       {/* Warm architectural studio lighting */}
-      <ambientLight intensity={ambientIntensity} color="#fffcf5" />
-      <hemisphereLight args={['#fffaf0', '#dfd6c5', 0.65 * lightLevel + 0.15]} />
+      <ambientLight intensity={ambientIntensity * 0.72} color="#fffcf5" />
+      <hemisphereLight args={['#fffaf0', '#dfd6c5', 0.55 * lightLevel + 0.15]} />
       <directionalLight
         position={[9, 16, 10]}
-        intensity={keyIntensity}
+        intensity={keyIntensity * 1.15}
         color="#fff9ed"
         castShadow
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
         shadow-camera-left={-11}
         shadow-camera-right={11}
         shadow-camera-top={11}
         shadow-camera-bottom={-11}
-        shadow-bias={-0.0004}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.02}
       />
-      <directionalLight position={[-8, 6, -6]} intensity={0.35} color="#dbeafe" />
+      <directionalLight position={[-8, 6, -6]} intensity={0.42} color="#dbeafe" />
 
       {/* Ground shadow catcher + subtle warm drafting grid */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow>
         <planeGeometry args={[50, 50]} />
-        <shadowMaterial opacity={0.14} color="#574734" />
+        <shadowMaterial opacity={0.16} color="#4d3f2e" />
       </mesh>
       <Grid
         position={[0, 0.001, 0]}

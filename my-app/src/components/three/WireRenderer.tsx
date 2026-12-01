@@ -13,25 +13,54 @@ interface WireItemProps {
   highlighted: boolean
 }
 
+function DupontConnector({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Gold contact pin tip */}
+      <mesh position={[0, -0.04, 0]}>
+        <cylinderGeometry args={[0.022, 0.022, 0.1, 8]} />
+        <meshStandardMaterial color="#d8b25a" metalness={0.92} roughness={0.2} />
+      </mesh>
+      {/* Matte black plastic Dupont housing */}
+      <mesh position={[0, 0.11, 0]} castShadow>
+        <boxGeometry args={[0.135, 0.26, 0.135]} />
+        <meshStandardMaterial color="#181b20" roughness={0.48} metalness={0.05} />
+      </mesh>
+      {/* Tiny metallic crimp latch window */}
+      <mesh position={[0.068, 0.11, 0]}>
+        <boxGeometry args={[0.01, 0.08, 0.06]} />
+        <meshStandardMaterial color="#b4bcc4" metalness={0.88} roughness={0.22} />
+      </mesh>
+      {/* Tapered strain-relief boot */}
+      <mesh position={[0, 0.27, 0]} castShadow>
+        <cylinderGeometry args={[0.045, 0.062, 0.08, 10]} />
+        <meshStandardMaterial color="#20242b" roughness={0.55} />
+      </mesh>
+    </group>
+  )
+}
+
 function SingleWire({ wire, highlighted }: WireItemProps) {
   const geometry = useMemo(() => {
-    const start = new THREE.Vector3(wire.from.x, wire.from.y + 0.12, wire.from.z)
-    const end = new THREE.Vector3(wire.to.x, wire.to.y + 0.12, wire.to.z)
+    const start = new THREE.Vector3(wire.from.x, wire.from.y + 0.28, wire.from.z)
+    const end = new THREE.Vector3(wire.to.x, wire.to.y + 0.28, wire.to.z)
     const peakY = Math.max(start.y, end.y) + wire.lift
 
+    const rise1 = new THREE.Vector3(start.x, start.y + Math.min(0.45, wire.lift * 0.45), start.z)
+    const rise2 = new THREE.Vector3(end.x, end.y + Math.min(0.45, wire.lift * 0.45), end.z)
     const mid1 = new THREE.Vector3(
-      THREE.MathUtils.lerp(start.x, end.x, 0.18),
+      THREE.MathUtils.lerp(start.x, end.x, 0.26),
       peakY,
-      THREE.MathUtils.lerp(start.z, end.z, 0.18),
+      THREE.MathUtils.lerp(start.z, end.z, 0.26),
     )
     const mid2 = new THREE.Vector3(
-      THREE.MathUtils.lerp(start.x, end.x, 0.82),
+      THREE.MathUtils.lerp(start.x, end.x, 0.74),
       peakY,
-      THREE.MathUtils.lerp(start.z, end.z, 0.82),
+      THREE.MathUtils.lerp(start.z, end.z, 0.74),
     )
 
-    const curve = new THREE.CatmullRomCurve3([start, mid1, mid2, end])
-    return new THREE.TubeGeometry(curve, 24, highlighted ? 0.056 : 0.044, 8, false)
+    const curve = new THREE.CatmullRomCurve3([start, rise1, mid1, mid2, rise2, end])
+    return new THREE.TubeGeometry(curve, 36, highlighted ? 0.058 : 0.046, 10, false)
   }, [wire.from.x, wire.from.y, wire.from.z, wire.to.x, wire.to.y, wire.to.z, wire.lift, highlighted])
 
   useEffect(() => {
@@ -43,23 +72,18 @@ function SingleWire({ wire, highlighted }: WireItemProps) {
   return (
     <group>
       <mesh geometry={geometry} castShadow>
-        <meshStandardMaterial
+        <meshPhysicalMaterial
           color={wire.color}
-          roughness={0.42}
-          metalness={0.08}
+          roughness={0.36}
+          metalness={0.04}
+          clearcoat={0.32}
+          clearcoatRoughness={0.28}
           emissive={highlighted ? wire.color : '#000000'}
           emissiveIntensity={highlighted ? 0.35 : 0}
         />
       </mesh>
-      {/* Dupont connector housings at both ends */}
-      <mesh position={[wire.from.x, wire.from.y + 0.08, wire.from.z]} castShadow>
-        <boxGeometry args={[0.14, 0.22, 0.14]} />
-        <meshStandardMaterial color="#1f2329" roughness={0.55} />
-      </mesh>
-      <mesh position={[wire.to.x, wire.to.y + 0.08, wire.to.z]} castShadow>
-        <boxGeometry args={[0.14, 0.22, 0.14]} />
-        <meshStandardMaterial color="#1f2329" roughness={0.55} />
-      </mesh>
+      <DupontConnector position={[wire.from.x, wire.from.y, wire.from.z]} />
+      <DupontConnector position={[wire.to.x, wire.to.y, wire.to.z]} />
     </group>
   )
 }
