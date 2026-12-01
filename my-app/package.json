@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "lint": "eslint .",
     "test": "node --test src/*.test.js src/engine/*.test.ts",
+    "test:e2e": "node e2e/verify-all.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

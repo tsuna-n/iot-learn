@@ -9,9 +9,9 @@ All quality gates passed with **exit code 0** on the final build:
 | TypeScript Typecheck | `pnpm --dir my-app typecheck` | **PASS** | `tsc --noEmit` — 0 errors |
 | ESLint Static Analysis | `pnpm --dir my-app lint` | **PASS** | `eslint .` — 0 errors, 0 warnings |
 | Frontend Unit & Engine Tests | `pnpm --dir my-app test` | **PASS** | **17 / 17 passed** (`app.test.js`, `lessons.test.js`, `simulation.test.js`, `engine.test.ts`) |
-| Production Bundle Build | `pnpm --dir my-app build` | **PASS** | Built in `343 ms`; initial JS `47.18 kB` gzip (`SceneCanvas` + `r3f-vendor` lazy-loaded) |
-| Rust Axum Backend Tests | `cargo test --manifest-path backend-axum/Cargo.toml` | **PASS** | **4 / 4 passed** (health, validation, rate limiting, model requests) |
-| Live Browser E2E (Playwright) | Headless Chromium + WebGL SwiftShader (`1440×900` & `390×844`) | **PASS** | **20 / 20 lessons verified**, **0 console errors**, **0 page errors** |
+| Production Bundle Build | `pnpm --dir my-app build` | **PASS** | Built in `325 ms`, zero warnings; initial JS `47.54 kB` gzip (`SceneCanvas` + `r3f-vendor` `237.79 kB` gzip lazy-loaded) |
+| Rust Axum Backend Tests | `cargo test --manifest-path backend-axum/Cargo.toml --locked` | **PASS** | **4 / 4 passed** (health, validation, rate limiting, model requests) |
+| Full-Stack Live E2E (`pnpm test:e2e`) | `my-app/e2e/verify-all.mjs` (Rust Axum + Vite Preview + Chromium WebGL) | **PASS** | **15 / 15 suites passed (100%)**: all 20 lessons × 4 tabs, 5 drawers, 5 live editable params, ESP32-C3 checks, persistence, mobile `390×844`, **0 console/page errors** |
 
 ## 2. Production Bundle Breakdown
 

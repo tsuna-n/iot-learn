@@ -271,7 +271,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       notes: ['Internal pull-up prevents a floating pin when the magnetic door switch opens.'],
     },
     editableParams: [
-      { key: 'alarmDelay', label: 'Alarm delay', tokenPattern: '20', defaultValue: 20, min: 0, max: 5000, step: 100, unit: 'ms' },
+      { key: 'alarmDelay', label: 'Alarm delay', tokenPattern: '20', defaultValue: 20, min: 0, max: 5000, step: 20, unit: 'ms' },
     ],
   },
 
@@ -606,7 +606,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       notes: ['Higher room brightness lowers LDR resistance, raising voltage at GPIO 34.'],
     },
     editableParams: [
-      { key: 'darkThreshold', label: 'DARK threshold', tokenPattern: '1500', defaultValue: 1230, min: 400, max: 3500, step: 150, unit: 'ADC' },
+      { key: 'darkThreshold', label: 'DARK threshold', tokenPattern: '1500', defaultValue: 1500, min: 500, max: 3500, step: 100, unit: 'ADC' },
     ],
   },
 
@@ -981,7 +981,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       notes: ['Never power a water pump directly from an ESP32 pin — inductive kickback can damage the chip.'],
     },
     editableParams: [
-      { key: 'dryThreshold', label: 'Dry cutoff', tokenPattern: '35', defaultValue: 35, min: 15, max: 75, step: 5, unit: '%' },
+      { key: 'dryThreshold', label: 'Dry ADC cutoff', tokenPattern: '2800', defaultValue: 2800, min: 1400, max: 3600, step: 100, unit: 'ADC' },
     ],
   },
 

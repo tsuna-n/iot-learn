@@ -99,8 +99,15 @@ export function InteractiveCodePanel({ lessonId, sketch, scene }: InteractiveCod
   const lines = sketch.split('\n')
 
   async function handleCopy() {
+    let effectiveSketch = sketch
+    for (const p of scene.editableParams) {
+      const val = sketchParams[p.key]
+      if (val !== undefined && String(val) !== p.tokenPattern) {
+        effectiveSketch = effectiveSketch.replace(new RegExp(`\\b${p.tokenPattern}\\b`, 'g'), String(val))
+      }
+    }
     try {
-      await navigator.clipboard.writeText(sketch)
+      await navigator.clipboard.writeText(effectiveSketch)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1600)
     } catch {

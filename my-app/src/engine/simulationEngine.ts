@@ -134,7 +134,7 @@ export function computeSimulationSnapshot(
 
   // Night light threshold override (ADC 0..4095)
   const adcRaw = Math.round((val / 100) * 4095)
-  const darkThreshold = Math.max(200, Math.min(3800, params.darkThreshold ?? 1230))
+  const darkThreshold = Math.max(200, Math.min(3800, params.darkThreshold ?? 1500))
   if (kind === 'light') {
     const isDark = adcRaw < darkThreshold
     active = isDark
@@ -161,12 +161,15 @@ export function computeSimulationSnapshot(
   // Solar tracker angle
   const solarAngle = kind === 'solar' ? Math.round(10 + (val / 100) * 160) : Number(base.angle ?? 0)
 
-  // Pump threshold override
-  const dryPercent = Math.max(10, Math.min(80, params.dryThreshold ?? 35))
+  // Pump threshold override: supports either ADC cutoff (1400..3600, higher=drier) or legacy percent (10..80)
+  const rawDryParam = params.dryThreshold ?? 2800
+  const dryPercent = rawDryParam > 100
+    ? Math.max(10, Math.min(85, Math.round(((4095 - rawDryParam) / 4095) * 100)))
+    : Math.max(10, Math.min(80, rawDryParam))
   if (kind === 'pump') {
     active = val < dryPercent
     leds = [Boolean(running && active), Boolean(running && !active)]
-    status = `${Math.round(val)}% moisture · ${active ? 'pump watering' : 'soil hydrated'}`
+    status = `${Math.round(val)}% moisture · ${active ? 'pump watering' : 'soil hydrated'} (cutoff <${dryPercent}%)`
   }
 
   // Build authoritative GPIO pin states

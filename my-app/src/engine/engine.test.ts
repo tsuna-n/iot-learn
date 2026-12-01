@@ -83,6 +83,30 @@ test('all 20 lessons have matching 3D scenes with 100% valid wire endpoints on c
 
     const report = validateCircuit(scene.components, scene.wires, scene.pinout, 'esp32-wroom-32', Boolean(scene.requiresWifi))
     assert.equal(report.valid, true, `${lesson.id} should validate cleanly on Classic ESP32: ${JSON.stringify(report.pinChecks.filter((p) => !p.valid))}`)
+
+    assert.ok(scene.overviewBullets.length > 0, `${lesson.id} needs overviewBullets`)
+    assert.ok(scene.exampleNotes.length > 0, `${lesson.id} needs exampleNotes`)
+    assert.ok(scene.specifications.length > 0, `${lesson.id} needs specifications`)
+    assert.ok(scene.callouts.length > 0, `${lesson.id} needs 3D callouts`)
+
+    for (const param of scene.editableParams) {
+      const tokenRegex = new RegExp(`\\b${param.tokenPattern}\\b`)
+      assert.match(
+        lesson.sketch,
+        tokenRegex,
+        `${lesson.id} editableParam "${param.key}" token "${param.tokenPattern}" must appear in sketch`,
+      )
+      assert.equal(
+        (param.max - param.min) % param.step,
+        0,
+        `${lesson.id} editableParam "${param.key}" range (${param.min}..${param.max}) must align with step ${param.step}`,
+      )
+      assert.equal(
+        (param.defaultValue - param.min) % param.step,
+        0,
+        `${lesson.id} editableParam "${param.key}" defaultValue ${param.defaultValue} must align with min ${param.min} and step ${param.step}`,
+      )
+    }
   }
 })
 
@@ -100,6 +124,23 @@ test('simulation engine supports live sketch parameter overrides and serial tele
   const triggered = computeSimulationSnapshot({ simulation: 'switch' }, true, 3500, 100, { doorOpenedAt: 0 }, { alarmDelay: 3000 })
   assert.equal(early.alarmTriggered, false)
   assert.equal(triggered.alarmTriggered, true)
+
+  // Night light darkThreshold parameter (at 50% input => ADC 2048)
+  const brightAt1500 = computeSimulationSnapshot({ simulation: 'light' }, true, 500, 50, {}, { darkThreshold: 1500 })
+  const darkAt2500 = computeSimulationSnapshot({ simulation: 'light' }, true, 500, 50, {}, { darkThreshold: 2500 })
+  assert.equal(brightAt1500.active, false)
+  assert.equal(darkAt2500.active, true)
+
+  // Automatic pump dryThreshold ADC cutoff parameter (at 45% moisture: 2800 -> ~32% cutoff hydrated; 1600 -> ~61% cutoff watering)
+  const hydrated = computeSimulationSnapshot({ simulation: 'pump' }, true, 500, 45, {}, { dryThreshold: 2800 })
+  const watering = computeSimulationSnapshot({ simulation: 'pump' }, true, 500, 45, {}, { dryThreshold: 1600 })
+  assert.equal(hydrated.active, false)
+  assert.equal(watering.active, true)
+
+  // Ultrasonic radar sweepDelay parameter changes sweep angle at same elapsed time
+  const slowSweep = computeSimulationSnapshot({ simulation: 'radar' }, true, 1200, 50, {}, { sweepDelay: 180 })
+  const fastSweep = computeSimulationSnapshot({ simulation: 'radar' }, true, 1200, 50, {}, { sweepDelay: 40 })
+  assert.notEqual(slowSweep.radarSweep, fastSweep.radarSweep)
 
   // Serial monitor lines for all 20 lessons
   for (const lesson of lessons) {

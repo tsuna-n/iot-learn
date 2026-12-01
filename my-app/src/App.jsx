@@ -254,6 +254,17 @@ export default function App() {
                       <strong>Lab Goal:</strong> {activeLesson.goal}
                     </p>
 
+                    {scene.overviewBullets.length > 0 && (
+                      <>
+                        <h3>Key Concepts</h3>
+                        <ul className="concept-list">
+                          {scene.overviewBullets.map((bullet, i) => (
+                            <li key={i}>{bullet}</li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+
                     <h3>Wiring Steps</h3>
                     <ol className="wiring-list">
                       {activeLesson.wiring.map((step, i) => (
@@ -278,8 +289,15 @@ export default function App() {
 
                 {activeTab === 'example' && (
                   <div className="tab-pane">
-                    <h2>{scene.exampleTitle}</h2>
-                    <p className="lesson-lead">{scene.exampleBody}</p>
+                    <h2>{scene.referenceTitle} — Experiment Notes</h2>
+                    <div className="example-notes-stack">
+                      {scene.exampleNotes.map((note, i) => (
+                        <p key={i} className="lesson-lead">{note}</p>
+                      ))}
+                      {scene.schematic.notes.map((note, i) => (
+                        <p key={`s-${i}`} className="example-circuit-note">{note}</p>
+                      ))}
+                    </div>
                     <div className="example-wiring-box">
                       <h3>Bench Checklist</h3>
                       <ul>
