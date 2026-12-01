@@ -1,6 +1,6 @@
 /**
  * Scene3D — Composes the active lesson's declarative 3D scene:
- * - Warm studio lighting + soft PCF shadows + architectural grid floor
+ * - Diffuse light and a faint drafting grid behind inked components
  * - Reusable 3D components with raycast hover/click selection & focus
  * - 3D CatmullRom jumper wires
  * - Animated wireless packet arcs (Wi-Fi, Bluetooth, ESP-NOW)
@@ -9,7 +9,7 @@
 
 import { type MutableRefObject, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Environment, Grid, Lightformer } from '@react-three/drei'
+import { Grid } from '@react-three/drei'
 import * as THREE from 'three'
 import { resolveSceneWires } from '../../engine/circuitGraph.ts'
 import { getLessonScene } from '../../engine/lessonScenes.ts'
@@ -122,8 +122,6 @@ export function Scene3D({
 
   // Night light lesson smoothly dims ambient studio light when room light drops
   const lightLevel = snapshot.kind === 'light' ? Math.max(0.28, snapshot.input / 100) : 1
-  const ambientIntensity = 0.85 * lightLevel + 0.18
-  const keyIntensity = 1.45 * lightLevel + 0.25
 
   return (
     <group
@@ -131,58 +129,10 @@ export function Scene3D({
         setSelected(null)
       }}
     >
-      {/* Offline procedural studio softbox environment for realistic metallic/clearcoat PBR reflections */}
-      <Environment resolution={256} frames={1}>
-        <Lightformer
-          form="rect"
-          intensity={2.2}
-          color="#fffaf0"
-          position={[0, 12, 0]}
-          rotation={[Math.PI / 2, 0, 0]}
-          scale={[18, 12, 1]}
-        />
-        <Lightformer
-          form="rect"
-          intensity={1.5}
-          color="#fff5e4"
-          position={[10, 6, 8]}
-          rotation={[0, -Math.PI / 4, 0]}
-          scale={[10, 8, 1]}
-        />
-        <Lightformer
-          form="rect"
-          intensity={1.1}
-          color="#dbeafe"
-          position={[-10, 5, -6]}
-          rotation={[0, (Math.PI * 3) / 4, 0]}
-          scale={[10, 8, 1]}
-        />
-      </Environment>
+      {/* Broad diffuse light separates planes without metallic reflections or cast shadows. */}
+      <ambientLight intensity={1.45 * lightLevel + 0.3} color="#fff9ed" />
+      <directionalLight position={[4, 9, 5]} intensity={1.15 * lightLevel + 0.2} color="#fffbef" />
 
-      {/* Warm architectural studio lighting */}
-      <ambientLight intensity={ambientIntensity * 0.72} color="#fffcf5" />
-      <hemisphereLight args={['#fffaf0', '#dfd6c5', 0.55 * lightLevel + 0.15]} />
-      <directionalLight
-        position={[9, 16, 10]}
-        intensity={keyIntensity * 1.15}
-        color="#fff9ed"
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-left={-11}
-        shadow-camera-right={11}
-        shadow-camera-top={11}
-        shadow-camera-bottom={-11}
-        shadow-bias={-0.0003}
-        shadow-normalBias={0.02}
-      />
-      <directionalLight position={[-8, 6, -6]} intensity={0.42} color="#dbeafe" />
-
-      {/* Ground shadow catcher + subtle warm drafting grid */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow>
-        <planeGeometry args={[50, 50]} />
-        <shadowMaterial opacity={0.16} color="#4d3f2e" />
-      </mesh>
       <Grid
         position={[0, 0.001, 0]}
         args={[36, 36]}

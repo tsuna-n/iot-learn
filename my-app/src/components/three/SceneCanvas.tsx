@@ -7,7 +7,6 @@
 
 import { Component, type MutableRefObject, type ReactNode, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
-import * as THREE from 'three'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { CameraRig } from './CameraRig.tsx'
 import { Scene3D } from './Scene3D.tsx'
@@ -61,14 +60,12 @@ export function SceneCanvas({
           </div>
         ) : (
           <Canvas
-            shadows="percentage"
+            flat
             dpr={[1, 2]}
             gl={{
               antialias: true,
               alpha: false,
               powerPreference: 'high-performance',
-              toneMapping: THREE.ACESFilmicToneMapping,
-              toneMappingExposure: 1.06,
             }}
             onCreated={({ gl }) => {
               const canvas = gl.domElement
