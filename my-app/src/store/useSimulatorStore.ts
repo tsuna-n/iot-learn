@@ -66,6 +66,8 @@ interface SimulatorStoreState {
   selectedComponentId: string | null
   hoveredComponentId: string | null
   layoutVersion: number
+  ledColorOverrides: Record<string, string>
+  resistorOhms: number
 
   // UI navigation & settings
   activeTab: InfoTab
@@ -105,6 +107,8 @@ interface SimulatorStoreState {
   setSchematicExpanded: (open: boolean) => void
   setSelectedComponent: (id: string | null) => void
   setHoveredComponent: (id: string | null) => void
+  setLedColor: (componentId: string, color: string) => void
+  setResistorOhms: (ohms: number) => void
   setActiveTab: (tab: InfoTab) => void
   setActiveDrawer: (drawer: DrawerView) => void
   toggleDrawer: (drawer: DrawerView) => void
@@ -213,6 +217,8 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
   selectedComponentId: null,
   hoveredComponentId: null,
   layoutVersion: 0,
+  ledColorOverrides: {},
+  resistorOhms: 220,
 
   activeTab: 'overview',
   activeDrawer: 'none',
@@ -599,6 +605,16 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       showSchematicMini: true,
       cameraCommand: { seq: s.cameraCommand.seq + 1, type: 'reset' },
     }))
+  },
+
+  setLedColor(componentId, color) {
+    set((s) => ({
+      ledColorOverrides: { ...s.ledColorOverrides, [componentId]: color },
+    }))
+  },
+
+  setResistorOhms(ohms) {
+    set({ resistorOhms: ohms })
   },
 
   clearSerial() {

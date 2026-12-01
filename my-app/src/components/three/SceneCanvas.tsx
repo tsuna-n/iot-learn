@@ -1,12 +1,13 @@
 /**
  * SceneCanvas — React Three Fiber WebGL Canvas wrapper with:
  * - Seamless transparent clear (alpha: true) over the warm radial parchment artboard
- * - Clamped DPR [1, 2] for smooth 60 FPS on integrated GPUs
- * - ErrorBoundary & graceful fallback if WebGL is unavailable
+ * - Soft PCF shadow mapping + Studio PBR tone mapping paired with InkOutlinePostProcess
+ * - Clamped DPR [1, 2] and graceful WebGL ErrorBoundary
  */
 
 import { Component, type MutableRefObject, type ReactNode, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
+import * as THREE from 'three'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { CameraRig } from './CameraRig.tsx'
 import { Scene3D, type CalloutOverlayHandles } from './Scene3D.tsx'
@@ -63,15 +64,18 @@ export function SceneCanvas({
           </div>
         ) : (
           <Canvas
-            flat
+            shadows="percentage"
             dpr={[1, 2]}
             gl={{
-              antialias: true,
+              antialias: false,
               alpha: true,
+              premultipliedAlpha: true,
               powerPreference: 'high-performance',
             }}
             onCreated={({ gl }) => {
               gl.setClearColor(0x000000, 0)
+              gl.outputColorSpace = THREE.SRGBColorSpace
+              gl.toneMapping = THREE.NoToneMapping
               const canvas = gl.domElement
               canvas.addEventListener('webglcontextlost', (e) => {
                 e.preventDefault()

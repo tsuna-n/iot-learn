@@ -1,7 +1,8 @@
 /**
- * 3D Jumper Wire Renderer
- * Generates smooth arched CatmullRom TubeGeometry jumper wires with Dupont connector housings
- * and disposes WebGL buffers cleanly on unmount or topology change.
+ * 3D Jumper Wire Renderer — Studio PBR + Dupont Connector Housings
+ * Smooth arched CatmullRom TubeGeometry jumper wires with realistic matte Dupont housings,
+ * brushed silver crimp windows, and gold pin tips. Clean silhouette ink outlines are rendered
+ * automatically by InkOutlinePostProcess.
  */
 
 import { useMemo } from 'react'
@@ -20,23 +21,23 @@ function DupontConnector({ position }: { position: [number, number, number] }) {
     <group position={position}>
       {/* Gold contact pin tip */}
       <mesh position={[0, -0.04, 0]}>
-        <cylinderGeometry args={[0.022, 0.022, 0.1, 8]} />
-        <meshBasicMaterial color="#c49950" />
+        <cylinderGeometry args={[0.022, 0.022, 0.1, 10]} />
+        <meshStandardMaterial color="#d4a84f" metalness={0.78} roughness={0.28} />
       </mesh>
-      {/* Matte black plastic Dupont housing */}
-      <mesh position={[0, 0.11, 0]} castShadow>
-        <boxGeometry args={[0.135, 0.26, 0.135]} />
-        <meshLambertMaterial color="#293c48" />
+      {/* Matte charcoal plastic Dupont housing */}
+      <mesh position={[0, 0.12, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.135, 0.27, 0.135]} />
+        <meshStandardMaterial color="#242a38" roughness={0.58} metalness={0.05} />
       </mesh>
-      {/* Tiny metallic crimp latch window */}
-      <mesh position={[0.068, 0.11, 0]}>
-        <boxGeometry args={[0.01, 0.08, 0.06]} />
-        <meshBasicMaterial color="#e0ceb0" />
+      {/* Brushed metallic crimp latch window */}
+      <mesh position={[0.069, 0.12, 0]}>
+        <boxGeometry args={[0.01, 0.08, 0.055]} />
+        <meshStandardMaterial color="#d6d2c8" metalness={0.72} roughness={0.3} />
       </mesh>
-      {/* Tapered strain-relief boot */}
-      <mesh position={[0, 0.27, 0]} castShadow>
-        <cylinderGeometry args={[0.045, 0.062, 0.08, 10]} />
-        <meshBasicMaterial color="#1c3342" />
+      {/* Tapered strain-relief collar */}
+      <mesh position={[0, 0.28, 0]} castShadow>
+        <cylinderGeometry args={[0.044, 0.062, 0.08, 12]} />
+        <meshStandardMaterial color="#1d2330" roughness={0.55} metalness={0.05} />
       </mesh>
     </group>
   )
@@ -45,8 +46,8 @@ function DupontConnector({ position }: { position: [number, number, number] }) {
 function SingleWire({ wire, highlighted, faulty = false }: WireItemProps) {
   const pen = wirePen(wire.color, highlighted, faulty)
   const curve = useMemo(() => {
-    const start = new THREE.Vector3(wire.from.x, wire.from.y + 0.28, wire.from.z)
-    const end = new THREE.Vector3(wire.to.x, wire.to.y + 0.28, wire.to.z)
+    const start = new THREE.Vector3(wire.from.x, wire.from.y + 0.29, wire.from.z)
+    const end = new THREE.Vector3(wire.to.x, wire.to.y + 0.29, wire.to.z)
     const peakY = Math.max(start.y, end.y) + wire.lift
 
     const rise1 = new THREE.Vector3(start.x, start.y + Math.min(0.45, wire.lift * 0.45), start.z)
@@ -67,13 +68,15 @@ function SingleWire({ wire, highlighted, faulty = false }: WireItemProps) {
 
   return (
     <group>
-      <mesh>
-        <tubeGeometry args={[curve, 36, pen.outerRadius, 10, false]} />
-        <meshBasicMaterial color="#192f40" side={THREE.BackSide} />
-      </mesh>
-      <mesh>
-        <tubeGeometry args={[curve, 36, pen.radius, 10, false]} />
-        <meshBasicMaterial color={pen.fill} />
+      <mesh castShadow>
+        <tubeGeometry args={[curve, 44, pen.radius * 1.24, 14, false]} />
+        <meshStandardMaterial
+          color={pen.fill}
+          roughness={0.44}
+          metalness={0.04}
+          emissive={faulty ? '#e0352b' : highlighted ? pen.fill : '#000000'}
+          emissiveIntensity={faulty ? 0.55 : highlighted ? 0.22 : 0}
+        />
       </mesh>
       <DupontConnector position={[wire.from.x, wire.from.y, wire.from.z]} />
       <DupontConnector position={[wire.to.x, wire.to.y, wire.to.z]} />

@@ -23,17 +23,74 @@ export interface ModelRenderProps {
   hovered: boolean
 }
 
+let sharedGlowTexture: THREE.CanvasTexture | null = null
+function getGlowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  if (sharedGlowTexture) return sharedGlowTexture
+  const c = document.createElement('canvas')
+  c.width = 128
+  c.height = 128
+  const ctx = c.getContext('2d')
+  if (!ctx) return null
+  const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 63)
+  grad.addColorStop(0, 'rgba(255,255,255,1)')
+  grad.addColorStop(0.28, 'rgba(255,255,255,0.52)')
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 128, 128)
+  sharedGlowTexture = new THREE.CanvasTexture(c)
+  return sharedGlowTexture
+}
+
+/** Layer-1 soft glow sprite so emissive LED halos never trigger black ink outlines */
+function GlowSprite({
+  color,
+  position,
+  scale = 1.25,
+  opacity = 0.72,
+}: {
+  color: string
+  position: [number, number, number]
+  scale?: number
+  opacity?: number
+}) {
+  const spriteRef = useRef<THREE.Sprite | null>(null)
+  const tex = useMemo(() => getGlowTexture(), [])
+
+  useEffect(() => {
+    spriteRef.current?.layers.set(1)
+  }, [])
+
+  if (!tex || opacity <= 0.01) return null
+  return (
+    <sprite ref={spriteRef} position={position} scale={[scale, scale, 1]}>
+      <spriteMaterial
+        map={tex}
+        color={color}
+        transparent
+        opacity={opacity}
+        depthWrite={false}
+      />
+    </sprite>
+  )
+}
+
 function SelectionHalo({ radius = 1.1, visible }: { radius?: number; visible: boolean }) {
+  const ringRef = useRef<THREE.Mesh | null>(null)
+  useEffect(() => {
+    ringRef.current?.layers.set(1)
+  }, [visible])
+
   if (!visible) return null
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
-      <ringGeometry args={[radius * 0.88, radius, 36]} />
-      <meshBasicMaterial color="#e8621a" transparent opacity={0.75} side={THREE.DoubleSide} />
+    <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+      <ringGeometry args={[radius * 0.88, radius, 40]} />
+      <meshBasicMaterial color="#f86b1d" transparent opacity={0.82} side={THREE.DoubleSide} />
     </mesh>
   )
 }
 
-/** 1. ESP32-WROOM-32 DevKit (Blender CAD GLB + dynamic GPIO 2 blue LED) */
+/** 1. ESP32-WROOM-32 DevKit (Studio PBR GLB + dynamic PWR red & GPIO 2 blue SMD LEDs with Layer-1 glow) */
 function Esp32Model({ instance, snapshot, selected, hovered }: ModelRenderProps) {
   const isReceiver = instance.properties.role === 'receiver'
   const ledLit = isReceiver ? Boolean(snapshot.running && snapshot.active) : snapshot.onboardLed
@@ -41,27 +98,37 @@ function Esp32Model({ instance, snapshot, selected, hovered }: ModelRenderProps)
   return (
     <group>
       <GlbModel url={MODEL_PATHS.esp32} />
+      {/* Onboard Red PWR SMD LED */}
+      <mesh position={[-1.35, 0.258, 0.52]}>
+        <boxGeometry args={[0.13, 0.075, 0.095]} />
+        <InkSurface
+          color="#e8392e"
+          emissive="#e8392e"
+          emissiveIntensity={1.2}
+          roughness={0.25}
+        />
+      </mesh>
+      <GlowSprite color="#ff5442" position={[-1.35, 0.34, 0.52]} scale={0.62} opacity={0.34} />
+
       {/* Dynamic Onboard GPIO 2 Blue SMD LED */}
       <mesh position={[-1.35, 0.258, -0.58]}>
-        <boxGeometry args={[0.14, 0.08, 0.10]} />
+        <boxGeometry args={[0.14, 0.08, 0.1]} />
         <InkSurface
           color={ledLit ? '#38bdf8' : '#263a48'}
           emissive={ledLit ? '#38bdf8' : '#000000'}
-          emissiveIntensity={ledLit ? 3.0 : 0}
+          emissiveIntensity={ledLit ? 2.6 : 0}
+          roughness={0.22}
         />
       </mesh>
       {ledLit && (
-        <mesh position={[-1.35, 0.32, -0.58]}>
-          <sphereGeometry args={[0.22, 16, 16]} />
-          <meshBasicMaterial color="#60d5ff" transparent opacity={0.32} depthWrite={false} />
-        </mesh>
+        <GlowSprite color="#4fd1ff" position={[-1.35, 0.36, -0.58]} scale={0.95} opacity={0.68} />
       )}
       <SelectionHalo radius={3.1} visible={selected || hovered} />
     </group>
   )
 }
 
-/** 2. Solderless Breadboard (Blender CAD GLB with crisp rails, row/col silkscreen & sockets) */
+/** 2. Solderless Breadboard (Studio PBR GLB with crisp rails, row/col silkscreen & sockets) */
 function BreadboardModel({ selected, hovered }: ModelRenderProps) {
   return (
     <group>
@@ -71,73 +138,66 @@ function BreadboardModel({ selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 3. 5mm LED (Realistic internal anode/cathode lead-frame + glossy translucent dome) */
+/** 3. 5mm LED — Lathed studio-grade epoxy profile matching learn-esp32.vercel.app
+ * Supports live color customization and Ohm's-law brightness driven by resistorOhms! */
 function LedModel({ instance, snapshot, selected, hovered }: ModelRenderProps) {
-  const color = String(instance.properties.color ?? '#ef4444')
+  const colorOverride = useSimulatorStore((s) => s.ledColorOverrides[instance.id])
+  const resistorOhms = useSimulatorStore((s) => s.resistorOhms)
+  const color = colorOverride ?? String(instance.properties.color ?? '#e8392e')
   const ledIndex = Number(instance.properties.ledIndex ?? 0)
   const lit = Boolean(snapshot.running && snapshot.leds[ledIndex])
 
+  // Ohm's law brightness factor: 220 Ω (~6mA) = 1.0, 1 kΩ (~1.3mA) = 0.42, 10 kΩ (~0.13mA) = 0.14
+  const currentFactor = resistorOhms <= 330 ? 1 : resistorOhms <= 2000 ? 0.42 : 0.14
+
+  const domeGeometry = useMemo(() => {
+    const pts: THREE.Vector2[] = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.285, 0),
+      new THREE.Vector2(0.285, 0.105),
+      new THREE.Vector2(0.242, 0.105),
+      new THREE.Vector2(0.242, 0.54),
+    ]
+    for (let i = 1; i <= 14; i++) {
+      const a = (i / 14) * (Math.PI / 2)
+      pts.push(new THREE.Vector2(Math.cos(a) * 0.242, 0.54 + Math.sin(a) * 0.242))
+    }
+    return new THREE.LatheGeometry(pts, 40)
+  }, [])
+
+  useEffect(() => () => domeGeometry.dispose(), [domeGeometry])
+
   return (
     <group>
-      {/* Metallic leads aligned to exact componentRegistry pins (-0.13 / +0.13) */}
+      {/* Metallic square-section anode & cathode leads aligned to exact componentRegistry pins (-0.13 / +0.13) */}
       <mesh position={[-0.13, 0.22, 0]} castShadow>
-        <cylinderGeometry args={[0.024, 0.024, 0.44, 10]} />
-        <InkSurface color="#c8cfd6" />
+        <boxGeometry args={[0.048, 0.44, 0.048]} />
+        <InkSurface color="#d2cfc8" roughness={0.34} metalness={0.62} />
       </mesh>
       <mesh position={[0.13, 0.2, 0]} castShadow>
-        <cylinderGeometry args={[0.024, 0.024, 0.4, 10]} />
-        <InkSurface color="#c8cfd6" />
+        <boxGeometry args={[0.048, 0.4, 0.048]} />
+        <InkSurface color="#d2cfc8" roughness={0.34} metalness={0.62} />
       </mesh>
-      {/* Internal metal lead-frame (anode post & cathode reflector cup) visible inside epoxy */}
-      <mesh position={[-0.06, 0.62, 0]}>
-        <boxGeometry args={[0.04, 0.26, 0.04]} />
-        <InkSurface color="#d4dbe2" />
-      </mesh>
-      <mesh position={[0.05, 0.60, 0]}>
-        <boxGeometry args={[0.08, 0.22, 0.05]} />
-        <InkSurface color="#d4dbe2" />
-      </mesh>
-      {/* Flared base rim */}
-      <mesh position={[0, 0.46, 0]} castShadow>
-        <cylinderGeometry args={[0.26, 0.28, 0.08, 28]} />
+      {/* Lathed 5mm translucent epoxy lens */}
+      <mesh position={[0, 0.42, 0]} geometry={domeGeometry} castShadow>
         <InkSurface
           color={color}
-          transparent
-          opacity={lit ? 0.96 : 0.78}
-          emissive={lit ? color : '#000000'}
-          emissiveIntensity={lit ? 1.6 : 0}
+          roughness={0.22}
+          metalness={0.0}
+          emissive={color}
+          emissiveIntensity={lit ? 2.1 * currentFactor : 0.06}
         />
       </mesh>
-      {/* Cylindrical epoxy body */}
-      <mesh position={[0, 0.68, 0]} castShadow>
-        <cylinderGeometry args={[0.23, 0.23, 0.38, 28]} />
-        <InkSurface
-          color={color}
-          transparent
-          opacity={lit ? 0.96 : 0.68}
-          emissive={lit ? color : '#000000'}
-          emissiveIntensity={lit ? 2.2 : 0}
-        />
-      </mesh>
-      {/* Hemispherical top lens */}
-      <mesh position={[0, 0.87, 0]} castShadow>
-        <sphereGeometry args={[0.23, 28, 18]} />
-        <InkSurface crease={false}
-          color={color}
-          transparent
-          opacity={lit ? 0.98 : 0.72}
-          emissive={lit ? color : '#000000'}
-          emissiveIntensity={lit ? 2.6 : 0}
-        />
-      </mesh>
-      {/* Soft emissive halo when energized */}
+      {/* Layer-1 radial glow sprite (no ink outline around glow!) */}
       {lit && (
-        <mesh position={[0, 0.78, 0]}>
-          <sphereGeometry args={[0.48, 20, 16]} />
-          <meshBasicMaterial color={color} transparent opacity={0.24} depthWrite={false} />
-        </mesh>
+        <GlowSprite
+          color={color}
+          position={[0, 0.88, 0]}
+          scale={1.55 * (0.65 + 0.35 * currentFactor)}
+          opacity={0.78 * currentFactor}
+        />
       )}
-      <SelectionHalo radius={0.45} visible={selected || hovered} />
+      <SelectionHalo radius={0.48} visible={selected || hovered} />
     </group>
   )
 }
@@ -150,42 +210,119 @@ function RgbLedModel({ snapshot, selected, hovered }: ModelRenderProps) {
     <group>
       <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.05, 0.28, 1.05]} />
-        <InkSurface color="#c8945e" />
+        <InkSurface color="#c8945e" roughness={0.68} />
       </mesh>
       <mesh position={[0, 0.82, 0]} castShadow>
-        <sphereGeometry args={[0.56, 28, 24]} />
-        <InkSurface crease={false}
+        <sphereGeometry args={[0.56, 32, 24]} />
+        <InkSurface
           color={col}
+          roughness={0.26}
+          metalness={0.0}
           emissive={lit ? col : '#000000'}
-          emissiveIntensity={lit ? 1.7 : 0}
-          transparent
-          opacity={0.95}
+          emissiveIntensity={lit ? 1.5 : 0}
         />
       </mesh>
-      {lit && (
-        <mesh position={[0, 0.82, 0]}>
-          <sphereGeometry args={[0.88, 20, 18]} />
-          <meshBasicMaterial color={col} transparent opacity={0.18} />
-        </mesh>
-      )}
+      {lit && <GlowSprite color={col} position={[0, 0.85, 0]} scale={2.4} opacity={0.55} />}
       <SelectionHalo radius={0.85} visible={selected || hovered} />
     </group>
   )
 }
 
-/** 5. Axial Color-Banded Resistor (Blender CAD dogbone lathe GLB) */
+const BAND_COLORS: Record<string, string> = {
+  black: '#2b2b2b',
+  brown: '#7a4a2a',
+  red: '#d0412f',
+  orange: '#e8892f',
+  yellow: '#efc540',
+  gold: '#c9a54a',
+}
+
+function bandsForOhms(ohms: number): [string, string, string, string] {
+  if (ohms >= 10000) return ['brown', 'black', 'orange', 'gold']
+  if (ohms >= 1000) return ['brown', 'black', 'red', 'gold']
+  if (ohms === 330) return ['orange', 'orange', 'brown', 'gold']
+  return ['red', 'red', 'brown', 'gold']
+}
+
+/** 5. Axial Color-Banded Resistor — Lathed dogbone ceramic body with live 4-band color code */
 function ResistorModel({ instance, selected, hovered }: ModelRenderProps) {
-  const ohms = Number(instance.properties.ohms ?? 330)
-  const url =
-    ohms === 220
-      ? MODEL_PATHS.resistor220
-      : ohms >= 10000
-        ? MODEL_PATHS.resistor10k
-        : MODEL_PATHS.resistor330
+  const storeOhms = useSimulatorStore((s) => s.resistorOhms)
+  const baseOhms = Number(instance.properties.ohms ?? 220)
+  // For standard LED current-limiting resistors (220/330 Ω), reflect the interactive storeOhms selection live
+  const effectiveOhms = baseOhms <= 470 ? storeOhms : baseOhms
+  const bands = bandsForOhms(effectiveOhms)
+
+  const { bodyGeo, leadLeftGeo, leadRightGeo } = useMemo(() => {
+    const profile = [
+      [0, -0.34],
+      [0.075, -0.335],
+      [0.125, -0.3],
+      [0.13, -0.2],
+      [0.106, -0.15],
+      [0.106, 0.15],
+      [0.13, 0.2],
+      [0.125, 0.3],
+      [0.075, 0.335],
+      [0, 0.34],
+    ].map(([x, y]) => new THREE.Vector2(x, y))
+    const body = new THREE.LatheGeometry(profile, 32)
+
+    const makeLead = (sign: -1 | 1) => {
+      const path = new THREE.CurvePath<THREE.Vector3>()
+      const lift = 0.28
+      const span = 0.56
+      const p0 = new THREE.Vector3(sign * 0.31, lift, 0)
+      const p1 = new THREE.Vector3(sign * (span - 0.07), lift, 0)
+      const pCorner = new THREE.Vector3(sign * span, lift, 0)
+      const p2 = new THREE.Vector3(sign * span, lift - 0.07, 0)
+      const p3 = new THREE.Vector3(sign * span, -0.02, 0)
+      path.add(new THREE.LineCurve3(p0, p1))
+      path.add(new THREE.QuadraticBezierCurve3(p1, pCorner, p2))
+      path.add(new THREE.LineCurve3(p2, p3))
+      return new THREE.TubeGeometry(path, 20, 0.026, 8, false)
+    }
+
+    return { bodyGeo: body, leadLeftGeo: makeLead(-1), leadRightGeo: makeLead(1) }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      bodyGeo.dispose()
+      leadLeftGeo.dispose()
+      leadRightGeo.dispose()
+    }
+  }, [bodyGeo, leadLeftGeo, leadRightGeo])
+
+  const bandOffsets = [-0.2, -0.1, 0, 0.19]
 
   return (
     <group>
-      <GlbModel url={url} />
+      {/* Dogbone tan ceramic body */}
+      <mesh position={[0, 0.28, 0]} rotation={[0, 0, Math.PI / 2]} geometry={bodyGeo} castShadow>
+        <InkSurface color="#e6cfa4" roughness={0.54} metalness={0.02} />
+      </mesh>
+      {/* 4 Live Resistor Color-Code Bands */}
+      {bands.map((bandName, idx) => {
+        const x = bandOffsets[idx]
+        const r = Math.abs(x) > 0.16 ? 0.132 : 0.111
+        return (
+          <mesh key={idx} position={[x, 0.28, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[r, r, 0.048, 28, 1, true]} />
+            <InkSurface
+              color={BAND_COLORS[bandName] ?? '#2b2b2b'}
+              roughness={bandName === 'gold' ? 0.34 : 0.48}
+              metalness={bandName === 'gold' ? 0.65 : 0.04}
+            />
+          </mesh>
+        )
+      })}
+      {/* Bent axial tinned-copper leads */}
+      <mesh geometry={leadLeftGeo} castShadow>
+        <InkSurface color="#d4d0c8" roughness={0.32} metalness={0.68} />
+      </mesh>
+      <mesh geometry={leadRightGeo} castShadow>
+        <InkSurface color="#d4d0c8" roughness={0.32} metalness={0.68} />
+      </mesh>
       <SelectionHalo radius={0.6} visible={selected || hovered} />
     </group>
   )

@@ -22,6 +22,21 @@ const SceneCanvas = lazy(() =>
 
 const CALLOUT_PALETTE = ['#8f45b8', '#eeb12e', '#f86b1d', '#e0463c', '#2f78c4', '#26a586']
 
+const LED_SWATCHES = [
+  { name: 'Red', hex: '#e8392e' },
+  { name: 'Amber', hex: '#f59e0b' },
+  { name: 'Green', hex: '#22c55e' },
+  { name: 'Blue', hex: '#2b7de9' },
+  { name: 'Purple', hex: '#8b5cf6' },
+  { name: 'White', hex: '#f8fafc' },
+]
+
+const RESISTOR_CHOICES = [
+  { ohms: 220, label: '220 Ω', note: 'About 6 mA: bright and safe.' },
+  { ohms: 1000, label: '1 kΩ', note: 'About 1.3 mA: noticeably dimmer.' },
+  { ohms: 10000, label: '10 kΩ', note: 'About 0.13 mA: barely glowing.' },
+]
+
 export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher = false }) {
   const scene = getLessonScene(lesson.id)
   const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
@@ -34,6 +49,12 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
   const selectedId = useSimulatorStore((s) => s.selectedComponentId)
   const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
+  const ledColorOverrides = useSimulatorStore((s) => s.ledColorOverrides)
+  const setLedColor = useSimulatorStore((s) => s.setLedColor)
+  const resistorOhms = useSimulatorStore((s) => s.resistorOhms)
+  const setResistorOhms = useSimulatorStore((s) => s.setResistorOhms)
+  const sketchParams = useSimulatorStore((s) => s.sketchParams[lesson.id] ?? {})
+  const setSketchParam = useSimulatorStore((s) => s.setSketchParam)
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const sandboxComponents = useSandboxStore((s) => s.components)
   const cloneFromLesson = useSandboxStore((s) => s.cloneFromLesson)
@@ -153,21 +174,90 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
         {/* Free IoT Wiring Sandbox Builder & Real-time Fault Alerts */}
         <SandboxPanel />
 
-        {/* Selected Component floating inspector pill */}
+        {/* Selected Component floating inspector & live 3D parameter popover (LED color/rate, Resistor Ω) */}
         {selectedDef && selectedInst && (
           <div className="selected-part-pill" role="status" aria-live="polite">
-            <div>
-              <strong>{selectedDef.name}</strong>
-              <span>{selectedDef.description}</span>
+            <div className="selected-part-head">
+              <div>
+                <strong>{selectedDef.name}</strong>
+                <span>{selectedDef.description}</span>
+              </div>
+              <button
+                type="button"
+                className="mini-close-btn"
+                onClick={() => setSelected(null)}
+                aria-label="Clear component selection"
+              >
+                ×
+              </button>
             </div>
-            <button
-              type="button"
-              className="mini-close-btn"
-              onClick={() => setSelected(null)}
-              aria-label="Clear component selection"
-            >
-              ×
-            </button>
+
+            {selectedInst.definitionId === 'led' && (
+              <div className="part-popover-controls">
+                <div className="part-control-row">
+                  <span className="part-control-label">LED colour</span>
+                  <div className="led-swatches" role="radiogroup" aria-label="LED colour">
+                    {LED_SWATCHES.map((sw) => {
+                      const activeHex = ledColorOverrides[selectedInst.id] ?? String(selectedInst.properties.color ?? '#e8392e')
+                      const isCurrent = activeHex.toLowerCase() === sw.hex.toLowerCase()
+                      return (
+                        <button
+                          key={sw.name}
+                          type="button"
+                          className={`led-swatch${isCurrent ? ' is-active' : ''}`}
+                          style={{ background: sw.hex }}
+                          title={sw.name}
+                          aria-label={`LED colour ${sw.name}`}
+                          aria-checked={isCurrent}
+                          role="radio"
+                          onClick={() => setLedColor(selectedInst.id, sw.hex)}
+                        />
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {scene.editableParams.some((p) => p.key === 'blinkDelay') && (
+                  <label className="part-rate-row">
+                    <span>
+                      Each lamp lit for <b>{sketchParams.blinkDelay ?? 500} ms</b>
+                    </span>
+                    <input
+                      type="range"
+                      min={100}
+                      max={1500}
+                      step={50}
+                      value={sketchParams.blinkDelay ?? 500}
+                      onChange={(e) => setSketchParam(lesson.id, 'blinkDelay', Number(e.target.value))}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+
+            {selectedInst.definitionId === 'resistor' && (
+              <div className="part-popover-controls">
+                <span className="part-control-label">Resistance (changes 3D bands &amp; LED brightness)</span>
+                <div className="resistor-choices" role="radiogroup" aria-label="Resistance value">
+                  {RESISTOR_CHOICES.map((ch) => {
+                    const isCurrent = resistorOhms === ch.ohms
+                    return (
+                      <button
+                        key={ch.ohms}
+                        type="button"
+                        role="radio"
+                        aria-checked={isCurrent}
+                        className={`resistor-choice${isCurrent ? ' is-active' : ''}`}
+                        onClick={() => setResistorOhms(ch.ohms)}
+                      >
+                        <strong>{ch.label}</strong>
+                        <small>{ch.note}</small>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

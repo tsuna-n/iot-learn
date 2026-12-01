@@ -1,10 +1,16 @@
-import { Edges } from '@react-three/drei'
 import type { ThreeElements } from '@react-three/fiber'
 
-/** Crease lines sit on the mesh, so they follow moving doors, motors and buttons. */
-export function InkSurface({ crease = true, ...paint }: ThreeElements['meshToonMaterial'] & { crease?: boolean }) {
-  return <>
-    <meshToonMaterial {...paint} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
-    {crease && <Edges color="#203746" threshold={35} lineWidth={0.95} />}
-  </>
+/**
+ * Studio PBR surface material for procedural 3D IoT parts.
+ * Clean silhouette & crease ink lines are rendered automatically by InkOutlinePostProcess,
+ * keeping curved domes, cables, and metal parts smooth and crisp without wireframe noise.
+ */
+export function InkSurface({
+  crease: _crease = true,
+  roughness = 0.5,
+  metalness = 0.08,
+  ...paint
+}: ThreeElements['meshStandardMaterial'] & { crease?: boolean }) {
+  void _crease
+  return <meshStandardMaterial roughness={roughness} metalness={metalness} {...paint} />
 }

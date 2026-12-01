@@ -1,20 +1,49 @@
+/**
+ * Studio PBR Finish Processor for glTF / GLB IoT Hardware Models
+ * Preserves authentic PCB silkscreen maps while upgrading finishes to warm studio PBR
+ * (satin brushed RF shields, warm gold headers, deep charcoal matte PCB, warm cream breadboard)
+ * with shadow casting enabled. Clean silhouette & crease ink lines are rendered by
+ * InkOutlinePostProcess (no jagged EdgesGeometry wireframes).
+ */
+
 import * as THREE from 'three'
 
-/** Keep the original silkscreen maps (including pin names, rail colors and sockets).
- * Replace the CAD finish, not the geometry or the information printed on it. */
-function paint(source: THREE.MeshStandardMaterial) {
-  let color = source.color
+function tuneMaterial(source: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const mat = source.clone()
+
   if (!source.map) {
-    const swatch = /gold|brass|copper/i.test(source.name) ? '#be924d'
-      : /alum|steel|solder|chrome|tin\b/i.test(source.name) ? '#cbc6b7'
-      : /plastic|epoxy|header|PCB_Body/i.test(source.name) ? '#344751'
-      : /ivory/i.test(source.name) ? '#ede2cd' : null
-    if (swatch) color = new THREE.Color(swatch)
+    if (/gold|brass|copper/i.test(source.name)) {
+      mat.color = new THREE.Color('#cfa352')
+      mat.metalness = 0.72
+      mat.roughness = 0.3
+    } else if (/alum|steel|solder|chrome|tin|shield|metal/i.test(source.name)) {
+      mat.color = new THREE.Color('#d2d4d8')
+      mat.metalness = 0.62
+      mat.roughness = 0.36
+    } else if (/pcb|board/i.test(source.name)) {
+      mat.color = new THREE.Color('#232936')
+      mat.metalness = 0.08
+      mat.roughness = 0.62
+    } else if (/plastic|epoxy|header|body/i.test(source.name)) {
+      mat.color = new THREE.Color('#272e3c')
+      mat.metalness = 0.05
+      mat.roughness = 0.56
+    } else if (/ivory|cream|bread/i.test(source.name)) {
+      mat.color = new THREE.Color('#f4ede1')
+      mat.metalness = 0.0
+      mat.roughness = 0.68
+    } else {
+      mat.roughness = Math.max(0.32, mat.roughness)
+    }
+  } else {
+    // Silkscreened PCB & breadboard tops: keep crisp readable print with warm matte finish
+    mat.roughness = Math.max(0.55, mat.roughness)
+    mat.metalness = Math.min(0.18, mat.metalness)
   }
-  return new THREE.MeshToonMaterial({ color, map: source.map, side: source.side,
-    vertexColors: source.vertexColors, alphaMap: source.alphaMap, alphaTest: source.alphaTest,
-    transparent: source.transparent, opacity: source.opacity, depthWrite: source.depthWrite,
-    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+
+  mat.envMapIntensity = 0.9
+  mat.needsUpdate = true
+  return mat
 }
 
 export function inkModel(source: THREE.Object3D) {
@@ -22,36 +51,29 @@ export function inkModel(source: THREE.Object3D) {
   const model = source.clone(true)
   root.add(model)
   root.updateMatrixWorld(true)
-  const paints = new Map<THREE.Material, THREE.MeshToonMaterial>()
-  const points: number[] = []
-  const a = new THREE.Vector3(), b = new THREE.Vector3()
-  function material(m: THREE.Material) {
+
+  const paints = new Map<THREE.Material, THREE.MeshStandardMaterial>()
+
+  function getMaterial(m: THREE.Material) {
     if (!(m instanceof THREE.MeshStandardMaterial)) return m
-    if (!paints.has(m)) paints.set(m, paint(m))
+    if (!paints.has(m)) paints.set(m, tuneMaterial(m))
     return paints.get(m)!
   }
-  model.traverse(obj => {
+
+  model.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return
-    obj.material = Array.isArray(obj.material) ? obj.material.map(material) : material(obj.material)
-    const edges = new THREE.EdgesGeometry(obj.geometry, 28)
-    const pos = edges.getAttribute('position')
-    for (let i = 0; i < pos.count; i += 2) {
-      a.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld)
-      b.fromBufferAttribute(pos, i + 1).applyMatrix4(obj.matrixWorld)
-      // Suppress sub-pixel bevel marks while retaining long pin and package contours.
-      if (a.distanceToSquared(b) > 0.0025) points.push(a.x, a.y, a.z, b.x, b.y, b.z)
-    }
-    edges.dispose()
+    obj.castShadow = true
+    obj.receiveShadow = true
+    obj.layers.set(0)
+    obj.material = Array.isArray(obj.material)
+      ? obj.material.map(getMaterial)
+      : getMaterial(obj.material)
   })
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
-  const ink = new THREE.LineBasicMaterial({ color: '#223948' })
-  const contours = new THREE.LineSegments(geometry, ink)
-  contours.raycast = () => {}
-  root.add(contours)
-  return { root, dispose() {
-    geometry.dispose()
-    ink.dispose()
-    paints.forEach(m => m.dispose())
-  } }
+
+  return {
+    root,
+    dispose() {
+      paints.forEach((m) => m.dispose())
+    },
+  }
 }

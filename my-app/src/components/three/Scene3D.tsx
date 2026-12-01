@@ -9,13 +9,14 @@
 
 import { type MutableRefObject, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Grid } from '@react-three/drei'
 import * as THREE from 'three'
 import { resolveSceneWires } from '../../engine/circuitGraph.ts'
 import { getLessonScene } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
 import { Component3D } from './ComponentModels.tsx'
+import { DraftingFloor, StudioEnvironment } from './DraftingFloor.tsx'
+import { InkOutlinePostProcess } from './InkOutlinePostProcess.tsx'
 import { WireRenderer } from './WireRenderer.tsx'
 
 export interface CalloutOverlayHandles {
@@ -89,6 +90,7 @@ function WirelessArc({
   running: boolean
 }) {
   const packetRef = useRef<THREE.Mesh | null>(null)
+  const arcRef = useRef<THREE.LineSegments | null>(null)
 
   const { curve, lineGeom } = useMemo(() => {
     const p0 = new THREE.Vector3(...from)
@@ -103,6 +105,11 @@ function WirelessArc({
 
   useEffect(() => () => lineGeom.dispose(), [lineGeom])
 
+  useEffect(() => {
+    arcRef.current?.layers.set(1)
+    packetRef.current?.layers.set(1)
+  }, [running, active])
+
   useFrame(({ clock }) => {
     if (!packetRef.current || !running || !active) return
     const t = (clock.elapsedTime * 0.75) % 1
@@ -114,7 +121,7 @@ function WirelessArc({
 
   return (
     <group>
-      <lineSegments geometry={lineGeom}>
+      <lineSegments ref={arcRef} geometry={lineGeom}>
         <lineBasicMaterial color={color} transparent opacity={0.55} />
       </lineSegments>
       {active && (
@@ -242,24 +249,30 @@ export function Scene3D({
         setSelected(null)
       }}
     >
-      <ambientLight intensity={1.45 * lightLevel + 0.3} color="#fff9ed" />
-      <directionalLight position={[4, 9, 5]} intensity={1.15 * lightLevel + 0.2} color="#fffbef" />
+      <StudioEnvironment />
+      <InkOutlinePostProcess lineColor="#141a2c" thickness={1.15} opacity={0.96} />
 
-      {showGrid && (
-        <Grid
-          position={[0, 0.001, 0]}
-          args={[36, 36]}
-          cellSize={1}
-          cellThickness={0.5}
-          cellColor="#e7dcc9"
-          sectionSize={5}
-          sectionThickness={0.85}
-          sectionColor="#dacbb4"
-          fadeDistance={24}
-          fadeStrength={1.35}
-          infiniteGrid
-        />
-      )}
+      {/* Warm studio 3-point PBR lighting matching learn-esp32.vercel.app */}
+      <hemisphereLight args={['#fffaf3', '#c2ae90', 0.65 * lightLevel + 0.18]} />
+      <directionalLight
+        position={[-6.5, 12.5, 7.5]}
+        intensity={1.32 * lightLevel + 0.22}
+        color="#fff6ea"
+        castShadow
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-left={-11}
+        shadow-camera-right={11}
+        shadow-camera-top={11}
+        shadow-camera-bottom={-11}
+        shadow-camera-near={1}
+        shadow-camera-far={34}
+        shadow-bias={-0.0004}
+        shadow-radius={5}
+      />
+      <directionalLight position={[8, 6, -7]} intensity={0.32 * lightLevel} color="#e7eefc" />
+
+      <DraftingFloor showGrid={showGrid} />
 
       {activeComponents.map((comp) => (
         <group

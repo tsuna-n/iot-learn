@@ -778,22 +778,29 @@
   line-height: 18px;
 }
 
-/* Selected Component Inspector Pill */
+/* Selected Component Inspector & Live 3D Parameter Popover */
 .selected-part-pill {
   position: absolute;
-  top: 116px;
+  top: 118px;
   left: 50%;
   transform: translateX(-50%);
-  max-width: 340px;
+  width: min(350px, calc(100% - 40px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  box-shadow: 0 18px 36px -18px #6e4e268c, 0 0 0 1px #ffffffc0 inset;
+  z-index: 16;
+}
+
+.selected-part-head {
   display: flex;
   align-items: flex-start;
+  justify-content: space-between;
   gap: 10px;
-  padding: 11px 14px;
-  border-radius: 13px;
-  background: var(--card-soft);
-  border: 1.5px solid var(--accent);
-  box-shadow: 0 14px 32px -18px #6e4e268c;
-  z-index: 16;
 }
 
 .selected-part-pill strong {
@@ -812,6 +819,116 @@
   font-size: 13px;
   color: var(--ink);
   line-height: 1.38;
+}
+
+.part-popover-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.part-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.part-control-label {
+  font-family: var(--cond);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.led-swatches {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.led-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1.5px var(--line);
+  cursor: pointer;
+  transition: transform 0.14s, box-shadow 0.14s;
+}
+
+.led-swatch:hover {
+  transform: scale(1.12);
+}
+
+.led-swatch.is-active {
+  box-shadow: 0 0 0 2.5px var(--accent);
+  transform: scale(1.1);
+}
+
+.part-rate-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.part-rate-row b {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--accent-deep);
+}
+
+.part-rate-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.resistor-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.resistor-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: var(--card-soft);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.resistor-choice:hover {
+  border-color: var(--accent);
+}
+
+.resistor-choice.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.resistor-choice strong {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  text-transform: none;
+  color: var(--navy);
+}
+
+.resistor-choice small {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--muted);
 }
 
 .mini-close-btn {
