@@ -898,7 +898,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       inst('led-occ', 'led', -0.4, BB_Y, -0.15, 0, { color: '#ef4444', ledIndex: 0 }),
       inst('led-clr', 'led', 0.35, BB_Y, -0.15, 0, { color: '#22c55e', ledIndex: 1 }),
       inst('sonar-1', 'ultrasonic', 3.0, BB_Y, -1.15, 0),
-      inst('car-1', 'obstacle', 3.0, BB_Y, 0.95, 0, { variant: 'car' }),
+      inst('car-1', 'obstacle', 3.0, 0, 3.65, 0, { variant: 'car' }),
     ],
     wires: [
       { id: 'w-trig', fromComponentId: 'esp32-1', fromPinId: '26', toComponentId: 'sonar-1', toPinId: 'trig', color: WIRE_COLORS.yellow, lift: 1.95 },
@@ -914,7 +914,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       { pin: 'GPIO 19', dotColor: WIRE_COLORS.green, connectsTo: '330 Ω → Green LED', whatItDoes: 'HIGH when bay clear (>= 30 cm).', capability: 'digital-out', componentId: 'led-clr' },
     ],
     callouts: [
-      { id: 'c-car', position: { x: 3.0, y: 1.35, z: 0.95 }, title: 'Smart Parking Bay', subtitle: '< 30 cm switches Red / Green', color: WIRE_COLORS.blue, componentId: 'car-1' },
+      { id: 'c-car', position: { x: 3.0, y: 1.0, z: 3.65 }, title: 'Smart Parking Bay', subtitle: '< 30 cm switches Red / Green', color: WIRE_COLORS.blue, componentId: 'car-1' },
       { id: 'c-st', position: { x: 0.0, y: 1.45, z: -0.15 }, title: 'Occupancy LEDs', subtitle: 'Red = Occupied · Green = Clear', color: WIRE_COLORS.red, componentId: 'led-occ' },
     ],
     schematic: {

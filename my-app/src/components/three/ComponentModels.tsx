@@ -10,6 +10,9 @@ import * as THREE from 'three'
 import type { SimulationSnapshot } from '../../engine/simulationEngine.ts'
 import type { ComponentInstance } from '../../engine/types.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { InkSurface } from './InkSurface.tsx'
+import { ParkingCar } from './ParkingCar.tsx'
+import { SonarGrilles } from './SonarGrilles.tsx'
 import { GlbModel } from './GlbModel.tsx'
 import { MODEL_PATHS } from './modelPaths.ts'
 
@@ -41,11 +44,10 @@ function Esp32Model({ instance, snapshot, selected, hovered }: ModelRenderProps)
       {/* Dynamic Onboard GPIO 2 Blue SMD LED */}
       <mesh position={[-1.35, 0.258, -0.58]}>
         <boxGeometry args={[0.14, 0.08, 0.10]} />
-        <meshStandardMaterial
+        <InkSurface
           color={ledLit ? '#38bdf8' : '#263a48'}
           emissive={ledLit ? '#38bdf8' : '#000000'}
           emissiveIntensity={ledLit ? 3.0 : 0}
-          roughness={0.2}
         />
       </mesh>
       {ledLit && (
@@ -80,31 +82,28 @@ function LedModel({ instance, snapshot, selected, hovered }: ModelRenderProps) {
       {/* Metallic leads aligned to exact componentRegistry pins (-0.13 / +0.13) */}
       <mesh position={[-0.13, 0.22, 0]} castShadow>
         <cylinderGeometry args={[0.024, 0.024, 0.44, 10]} />
-        <meshStandardMaterial color="#c8cfd6" metalness={0.92} roughness={0.18} />
+        <InkSurface color="#c8cfd6" />
       </mesh>
       <mesh position={[0.13, 0.2, 0]} castShadow>
         <cylinderGeometry args={[0.024, 0.024, 0.4, 10]} />
-        <meshStandardMaterial color="#c8cfd6" metalness={0.92} roughness={0.18} />
+        <InkSurface color="#c8cfd6" />
       </mesh>
       {/* Internal metal lead-frame (anode post & cathode reflector cup) visible inside epoxy */}
       <mesh position={[-0.06, 0.62, 0]}>
         <boxGeometry args={[0.04, 0.26, 0.04]} />
-        <meshStandardMaterial color="#d4dbe2" metalness={0.9} roughness={0.2} />
+        <InkSurface color="#d4dbe2" />
       </mesh>
       <mesh position={[0.05, 0.60, 0]}>
         <boxGeometry args={[0.08, 0.22, 0.05]} />
-        <meshStandardMaterial color="#d4dbe2" metalness={0.9} roughness={0.2} />
+        <InkSurface color="#d4dbe2" />
       </mesh>
       {/* Flared base rim */}
       <mesh position={[0, 0.46, 0]} castShadow>
         <cylinderGeometry args={[0.26, 0.28, 0.08, 28]} />
-        <meshPhysicalMaterial
+        <InkSurface
           color={color}
           transparent
           opacity={lit ? 0.96 : 0.78}
-          roughness={0.16}
-          clearcoat={0.85}
-          clearcoatRoughness={0.1}
           emissive={lit ? color : '#000000'}
           emissiveIntensity={lit ? 1.6 : 0}
         />
@@ -112,13 +111,10 @@ function LedModel({ instance, snapshot, selected, hovered }: ModelRenderProps) {
       {/* Cylindrical epoxy body */}
       <mesh position={[0, 0.68, 0]} castShadow>
         <cylinderGeometry args={[0.23, 0.23, 0.38, 28]} />
-        <meshPhysicalMaterial
+        <InkSurface
           color={color}
           transparent
           opacity={lit ? 0.96 : 0.68}
-          roughness={0.14}
-          clearcoat={0.9}
-          clearcoatRoughness={0.08}
           emissive={lit ? color : '#000000'}
           emissiveIntensity={lit ? 2.2 : 0}
         />
@@ -126,13 +122,10 @@ function LedModel({ instance, snapshot, selected, hovered }: ModelRenderProps) {
       {/* Hemispherical top lens */}
       <mesh position={[0, 0.87, 0]} castShadow>
         <sphereGeometry args={[0.23, 28, 18]} />
-        <meshPhysicalMaterial
+        <InkSurface crease={false}
           color={color}
           transparent
           opacity={lit ? 0.98 : 0.72}
-          roughness={0.12}
-          clearcoat={0.95}
-          clearcoatRoughness={0.06}
           emissive={lit ? color : '#000000'}
           emissiveIntensity={lit ? 2.6 : 0}
         />
@@ -157,15 +150,14 @@ function RgbLedModel({ snapshot, selected, hovered }: ModelRenderProps) {
     <group>
       <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.05, 0.28, 1.05]} />
-        <meshStandardMaterial color="#c8945e" roughness={0.55} />
+        <InkSurface color="#c8945e" />
       </mesh>
       <mesh position={[0, 0.82, 0]} castShadow>
         <sphereGeometry args={[0.56, 28, 24]} />
-        <meshStandardMaterial
+        <InkSurface crease={false}
           color={col}
           emissive={lit ? col : '#000000'}
           emissiveIntensity={lit ? 1.7 : 0}
-          roughness={0.22}
           transparent
           opacity={0.95}
         />
@@ -222,15 +214,15 @@ function PotentiometerModel({ snapshot, selected, hovered }: ModelRenderProps) {
       <group ref={knobRef} position={[0, 0.46, 0]}>
         <mesh position={[0, 0.30, 0]} castShadow>
           <cylinderGeometry args={[0.34, 0.38, 0.58, 28]} />
-          <meshStandardMaterial color="#1f242b" roughness={0.38} metalness={0.12} />
+          <InkSurface color="#1f242b" />
         </mesh>
         <mesh position={[0, 0.60, 0]} castShadow>
           <cylinderGeometry args={[0.28, 0.32, 0.04, 28]} />
-          <meshStandardMaterial color="#d2d7dc" metalness={0.85} roughness={0.22} />
+          <InkSurface color="#d2d7dc" />
         </mesh>
         <mesh position={[0, 0.625, -0.13]}>
           <boxGeometry args={[0.065, 0.025, 0.28]} />
-          <meshStandardMaterial color="#e8621a" roughness={0.3} />
+          <InkSurface color="#e8621a" />
         </mesh>
       </group>
       <SelectionHalo radius={0.75} visible={selected || hovered} />
@@ -272,6 +264,7 @@ function UltrasonicModel({ instance, snapshot, selected, hovered }: ModelRenderP
   return (
     <group ref={headRef}>
       <GlbModel url={MODEL_PATHS.ultrasonic} />
+      <SonarGrilles />
       {snapshot.running && (
         <mesh ref={waveRef} position={[0, 0.54, 0.75]}>
           <ringGeometry args={[0.35, 0.42, 28]} />
@@ -331,7 +324,7 @@ function OledModel({ snapshot, selected, hovered }: ModelRenderProps) {
     <group>
       <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.85, 0.24, 1.42]} />
-        <meshStandardMaterial color="#1b2638" roughness={0.5} />
+        <InkSurface color="#1b2638" />
       </mesh>
       <mesh position={[0, 0.27, 0.08]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[1.54, 0.96]} />
@@ -386,7 +379,7 @@ function LcdModel({ snapshot, selected, hovered }: ModelRenderProps) {
     <group>
       <mesh position={[0, 0.16, 0]} castShadow receiveShadow>
         <boxGeometry args={[2.7, 0.28, 1.38]} />
-        <meshStandardMaterial color="#245d44" roughness={0.52} />
+        <InkSurface color="#245d44" />
       </mesh>
       <mesh position={[0, 0.31, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[2.28, 0.96]} />
@@ -430,7 +423,7 @@ function ServoModel({ instance, snapshot, selected, hovered }: ModelRenderProps)
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <mesh key={i} position={[0.22 + i * 0.42, 0, 0]} castShadow>
               <boxGeometry args={[0.42, 0.14, 0.12]} />
-              <meshStandardMaterial color={i % 2 === 0 ? '#dc3e2e' : '#faf6ee'} roughness={0.4} />
+              <InkSurface color={i % 2 === 0 ? '#dc3e2e' : '#faf6ee'} />
             </mesh>
           ))}
         </group>
@@ -440,7 +433,7 @@ function ServoModel({ instance, snapshot, selected, hovered }: ModelRenderProps)
         <group ref={armRef} position={[0, 0.56, 0]}>
           <mesh position={[0.72, 0, 0]} castShadow>
             <boxGeometry args={[1.15, 0.24, 0.26]} />
-            <meshStandardMaterial color="#cbd2d9" metalness={0.78} roughness={0.25} />
+            <InkSurface color="#cbd2d9" />
           </mesh>
         </group>
       )}
@@ -466,7 +459,7 @@ function ServoModel({ instance, snapshot, selected, hovered }: ModelRenderProps)
           {/* Target blip */}
           <mesh position={[blipX, 0.22, blipZ]} castShadow>
             <sphereGeometry args={[snapshot.radarHit ? 0.26 : 0.16, 16, 16]} />
-            <meshStandardMaterial
+            <InkSurface crease={false}
               color="#ea580c"
               emissive={snapshot.radarHit ? '#f97316' : '#000'}
               emissiveIntensity={snapshot.radarHit ? 2.2 : 0}
@@ -506,16 +499,16 @@ function DcMotorModel({ snapshot, selected, hovered }: ModelRenderProps) {
       <group ref={wheelRef} position={[0.15, 0.72, 0.52]}>
         <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
           <cylinderGeometry args={[0.72, 0.72, 0.34, 32]} />
-          <meshStandardMaterial color="#202429" roughness={0.84} />
+          <InkSurface color="#202429" />
         </mesh>
         <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.02]}>
           <cylinderGeometry args={[0.48, 0.48, 0.35, 28]} />
-          <meshStandardMaterial color="#efeae0" roughness={0.38} />
+          <InkSurface color="#efeae0" />
         </mesh>
         {[0, 1, 2, 3].map((i) => (
           <mesh key={i} rotation={[0, 0, (i * Math.PI) / 4]} position={[0, 0, 0.19]}>
             <boxGeometry args={[0.88, 0.1, 0.04]} />
-            <meshStandardMaterial color="#e8621a" roughness={0.38} />
+            <InkSurface color="#e8621a" />
           </mesh>
         ))}
       </group>
@@ -550,7 +543,7 @@ function IrSensorModel({ snapshot, selected, hovered }: ModelRenderProps) {
       {[-0.95, 0.95].map((z) => (
         <mesh key={z} position={[0, 0.48, z]} castShadow>
           <boxGeometry args={[0.32, 0.96, 0.32]} />
-          <meshStandardMaterial color="#232830" roughness={0.5} />
+          <InkSurface color="#232830" />
         </mesh>
       ))}
       {/* Red IR/Laser Beam (hidden when blocked) */}
@@ -562,16 +555,7 @@ function IrSensorModel({ snapshot, selected, hovered }: ModelRenderProps) {
       )}
       {/* Miniature red car interrupting beam */}
       {blocked && (
-        <group position={[0, 0.26, 0]}>
-          <mesh castShadow>
-            <boxGeometry args={[1.15, 0.38, 0.68]} />
-            <meshStandardMaterial color="#dc3e2e" roughness={0.4} />
-          </mesh>
-          <mesh position={[0, 0.28, 0]} castShadow>
-            <boxGeometry args={[0.62, 0.28, 0.56]} />
-            <meshStandardMaterial color="#e0effa" roughness={0.25} />
-          </mesh>
-        </group>
+        <group rotation-y={Math.PI / 2} scale={0.78}><ParkingCar /></group>
       )}
       <SelectionHalo radius={1.25} visible={selected || hovered} />
     </group>
@@ -586,7 +570,7 @@ function RelayModel({ snapshot, selected, hovered }: ModelRenderProps) {
       <GlbModel url={MODEL_PATHS.relay} />
       <mesh position={[-0.38, 0.21, -0.24]}>
         <sphereGeometry args={[0.065, 14, 14]} />
-        <meshStandardMaterial
+        <InkSurface crease={false}
           color={energized ? '#22c55e' : '#365242'}
           emissive={energized ? '#22c55e' : '#000000'}
           emissiveIntensity={energized ? 2.4 : 0}
@@ -626,17 +610,17 @@ function WaterPumpModel({ snapshot, selected, hovered }: ModelRenderProps) {
     <group>
       <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.48, 0.5, 0.84, 24]} />
-        <meshStandardMaterial color="#2d6eb8" roughness={0.42} />
+        <InkSurface color="#2d6eb8" />
       </mesh>
       <mesh geometry={tubeGeom} castShadow>
-        <meshStandardMaterial color={pumping ? '#7dd3fc' : '#d5e6ef'} transparent opacity={0.78} roughness={0.25} />
+        <InkSurface color={pumping ? '#7dd3fc' : '#d5e6ef'} transparent opacity={0.78} />
       </mesh>
       {pumping && (
         <group ref={dropsRef} position={[1.62, 0, -0.95]}>
           {[0, 1, 2].map((i) => (
             <mesh key={i} position={[(i - 1) * 0.08, 1.2, 0]}>
               <sphereGeometry args={[0.075, 10, 10]} />
-              <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={0.6} />
+              <InkSurface crease={false} color="#38bdf8" emissive="#38bdf8" emissiveIntensity={0.6} />
             </mesh>
           ))}
         </group>
@@ -655,7 +639,7 @@ function KeypadModel({ snapshot, selected, hovered }: ModelRenderProps) {
     <group>
       <mesh position={[0, 0.1, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.85, 0.18, 2.25]} />
-        <meshStandardMaterial color="#232830" roughness={0.55} />
+        <InkSurface color="#232830" />
       </mesh>
       {keys.map((k, idx) => {
         const col = idx % 3
@@ -672,7 +656,7 @@ function KeypadModel({ snapshot, selected, hovered }: ModelRenderProps) {
             }}
           >
             <boxGeometry args={[0.38, 0.12, 0.38]} />
-            <meshStandardMaterial color={pressed ? '#f08238' : '#f0eadc'} roughness={0.42} />
+            <InkSurface color={pressed ? '#f08238' : '#f0eadc'} />
           </mesh>
         )
       })}
@@ -699,33 +683,33 @@ function SolarPanelModel({ snapshot, selected, hovered }: ModelRenderProps) {
       {/* Servo Pedestal */}
       <mesh position={[0, 0.35, 0]} castShadow>
         <boxGeometry args={[0.78, 0.7, 0.58]} />
-        <meshStandardMaterial color="#2a68b8" roughness={0.45} />
+        <InkSurface color="#2a68b8" />
       </mesh>
       <mesh position={[0, 0.96, 0]} castShadow>
         <cylinderGeometry args={[0.1, 0.1, 0.65, 16]} />
-        <meshStandardMaterial color="#a6aeb5" metalness={0.75} roughness={0.28} />
+        <InkSurface color="#a6aeb5" />
       </mesh>
       {/* Tilting PV Panel */}
       <group ref={panelRef} position={[0, 1.32, 0]}>
         <mesh castShadow receiveShadow>
           <boxGeometry args={[2.1, 0.1, 1.42]} />
-          <meshStandardMaterial color="#d2dae2" metalness={0.5} roughness={0.35} />
+          <InkSurface color="#d2dae2" />
         </mesh>
         <mesh position={[0, 0.055, 0]}>
           <boxGeometry args={[1.94, 0.02, 1.26]} />
-          <meshStandardMaterial color="#1d3d78" metalness={0.35} roughness={0.22} />
+          <InkSurface color="#1d3d78" />
         </mesh>
         {[-0.48, 0, 0.48].map((x) => (
           <mesh key={x} position={[x, 0.07, 0]}>
             <boxGeometry args={[0.025, 0.01, 1.26]} />
-            <meshStandardMaterial color="#8eb2e6" />
+            <InkSurface color="#8eb2e6" />
           </mesh>
         ))}
       </group>
       {/* Glowing Sun Orb */}
       <mesh position={[sunX, sunY, -1.5]}>
         <sphereGeometry args={[0.42, 20, 20]} />
-        <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={1.6} />
+        <InkSurface crease={false} color="#fbbf24" emissive="#f59e0b" emissiveIntensity={1.6} />
       </mesh>
       <SelectionHalo radius={1.2} visible={selected || hovered} />
     </group>
@@ -790,34 +774,34 @@ function ReedSwitchModel({ snapshot, selected, hovered }: ModelRenderProps) {
       {/* Fridge Cabinet Body */}
       <mesh position={[0, 0.95, -0.22]} castShadow receiveShadow>
         <boxGeometry args={[1.55, 1.9, 1.05]} />
-        <meshStandardMaterial color="#f2eee4" roughness={0.42} />
+        <InkSurface color="#f2eee4" />
       </mesh>
       {/* Cool inner recess */}
       <mesh position={[0, 0.95, 0.31]}>
         <boxGeometry args={[1.3, 1.62, 0.06]} />
-        <meshStandardMaterial color="#cfe7f5" roughness={0.3} />
+        <InkSurface color="#cfe7f5" />
       </mesh>
       {/* Hinged Door with Red Magnet */}
       <group ref={doorPivotRef} position={[-0.76, 0.95, 0.34]}>
         <mesh position={[0.76, 0, 0.08]} castShadow>
           <boxGeometry args={[1.54, 1.88, 0.16]} />
-          <meshStandardMaterial color="#faf7f0" roughness={0.36} />
+          <InkSurface color="#faf7f0" />
         </mesh>
         {/* Handle */}
         <mesh position={[1.38, 0.15, 0.21]} castShadow>
           <boxGeometry args={[0.09, 0.56, 0.1]} />
-          <meshStandardMaterial color="#4b5563" metalness={0.6} roughness={0.35} />
+          <InkSurface color="#4b5563" />
         </mesh>
         {/* Red Bar Magnet on top of door */}
         <mesh position={[0.76, 0.98, 0.06]} castShadow>
           <boxGeometry args={[0.36, 0.14, 0.18]} />
-          <meshStandardMaterial color="#dc3e2e" roughness={0.35} />
+          <InkSurface color="#dc3e2e" />
         </mesh>
       </group>
       {/* Glass Reed Switch Capsule on top of cabinet */}
       <mesh position={[0, 1.96, 0.16]} rotation={[0, 0, Math.PI / 2]} castShadow>
         <cylinderGeometry args={[0.085, 0.085, 0.65, 14]} />
-        <meshStandardMaterial color="#bae6fd" transparent opacity={0.78} roughness={0.15} />
+        <InkSurface color="#bae6fd" transparent opacity={0.78} />
       </mesh>
       <SelectionHalo radius={1.25} visible={selected || hovered} />
     </group>
@@ -832,12 +816,12 @@ function NeoPixelRingModel({ snapshot, selected, hovered }: ModelRenderProps) {
       {/* Stand */}
       <mesh position={[0, 0.16, 0]} castShadow>
         <boxGeometry args={[0.92, 0.32, 0.45]} />
-        <meshStandardMaterial color="#232830" roughness={0.5} />
+        <InkSurface color="#232830" />
       </mesh>
       {/* Ring PCB */}
       <mesh position={[0, 1.32, 0]} castShadow>
         <torusGeometry args={[0.94, 0.16, 12, 36]} />
-        <meshStandardMaterial color="#1f252c" roughness={0.5} />
+        <InkSurface crease={false} color="#1f252c" />
       </mesh>
       {/* 12 Individually Addressable Pixels */}
       {Array.from({ length: 12 }, (_, i) => {
@@ -850,7 +834,7 @@ function NeoPixelRingModel({ snapshot, selected, hovered }: ModelRenderProps) {
         return (
           <mesh key={i} position={[px, py, 0.15]}>
             <boxGeometry args={[0.2, 0.2, 0.09]} />
-            <meshStandardMaterial
+            <InkSurface
               color={isLit ? col : '#e5e0d4'}
               emissive={isLit ? col : '#000'}
               emissiveIntensity={isLit ? 2.2 : 0}
@@ -884,10 +868,8 @@ function TouchPadModel({ snapshot, selected, hovered }: ModelRenderProps) {
             }}
           >
             <boxGeometry args={[0.64, 0.12, 0.72]} />
-            <meshStandardMaterial
+            <InkSurface
               color={lit ? '#fbbf24' : '#d48a4c'}
-              metalness={0.62}
-              roughness={0.32}
               emissive={lit ? '#f59e0b' : '#000'}
               emissiveIntensity={lit ? 1.1 : 0}
             />
@@ -914,11 +896,19 @@ function PhoneModel({ instance, snapshot, selected, hovered }: ModelRenderProps)
     <group onClick={onClick}>
       <mesh position={[0, 0.1, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.18, 0.16, 2.08]} />
-        <meshStandardMaterial color="#1f252d" roughness={0.35} metalness={0.35} />
+        <InkSurface color="#1f252d" />
+      </mesh>
+      <mesh position={[0, 0.203, -0.82]}>
+        <boxGeometry args={[0.28, 0.012, 0.035]} />
+        <meshBasicMaterial color="#283e49" />
+      </mesh>
+      <mesh position={[0, 0.204, 0.8]}>
+        <boxGeometry args={[0.34, 0.012, 0.028]} />
+        <meshBasicMaterial color="#425961" />
       </mesh>
       <mesh position={[0, 0.19, 0]}>
         <boxGeometry args={[1.02, 0.02, 1.82]} />
-        <meshStandardMaterial
+        <InkSurface
           color={on ? '#dbeafe' : '#cbd5e1'}
           emissive={on ? '#60a5fa' : '#000'}
           emissiveIntensity={on ? 0.35 : 0}
@@ -926,7 +916,7 @@ function PhoneModel({ instance, snapshot, selected, hovered }: ModelRenderProps)
       </mesh>
       <mesh position={[0, 0.22, 0.1]}>
         <cylinderGeometry args={[0.32, 0.32, 0.04, 24]} />
-        <meshStandardMaterial
+        <InkSurface
           color={on ? '#22c55e' : mode === 'bluetooth' ? '#3b82f6' : '#e8621a'}
           emissive={on ? '#22c55e' : '#000'}
           emissiveIntensity={on ? 1.4 : 0}
@@ -953,50 +943,50 @@ function RobotArmModel({ snapshot, selected, hovered }: ModelRenderProps) {
       {/* Heavy Turret Base */}
       <mesh position={[0, 0.28, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.68, 0.78, 0.56, 24]} />
-        <meshStandardMaterial color="#2c3a4a" roughness={0.45} />
+        <InkSurface color="#2c3a4a" />
       </mesh>
       {/* Drop Tray */}
       <mesh position={[-1.45, 0.08, 0.85]} castShadow receiveShadow>
         <boxGeometry args={[0.95, 0.16, 0.95]} />
-        <meshStandardMaterial color="#c9935a" roughness={0.55} />
+        <InkSurface color="#c9935a" />
       </mesh>
       {/* Pickup Cube (when not carried) */}
       {!carrying && (
         <mesh position={[1.4, 0.26, 0.85]} castShadow>
           <boxGeometry args={[0.48, 0.48, 0.48]} />
-          <meshStandardMaterial color="#e8621a" roughness={0.4} />
+          <InkSurface color="#e8621a" />
         </mesh>
       )}
       {/* Rotating Arm Assembly */}
       <group ref={turretRef} position={[0, 0.56, 0]}>
         <mesh position={[0, 0.5, 0]} castShadow>
           <cylinderGeometry args={[0.2, 0.24, 1.0, 16]} />
-          <meshStandardMaterial color="#eab308" roughness={0.4} />
+          <InkSurface color="#eab308" />
         </mesh>
         {/* Upper Arm */}
         <mesh position={[0, 1.18, 0.52]} rotation={[0.55, 0, 0]} castShadow>
           <boxGeometry args={[0.24, 0.22, 1.25]} />
-          <meshStandardMaterial color="#eab308" roughness={0.4} />
+          <InkSurface color="#eab308" />
         </mesh>
         {/* Forearm */}
         <mesh position={[0, 0.95, 1.38]} rotation={[-0.6, 0, 0]} castShadow>
           <boxGeometry args={[0.2, 0.18, 1.15]} />
-          <meshStandardMaterial color="#facc15" roughness={0.4} />
+          <InkSurface color="#facc15" />
         </mesh>
         {/* Gripper Claws */}
         <group position={[0, 0.48, 1.72]}>
           <mesh position={[-0.18, 0, 0]} castShadow>
             <boxGeometry args={[0.08, 0.34, 0.14]} />
-            <meshStandardMaterial color="#2c3a4a" roughness={0.45} />
+            <InkSurface color="#2c3a4a" />
           </mesh>
           <mesh position={[0.18, 0, 0]} castShadow>
             <boxGeometry args={[0.08, 0.34, 0.14]} />
-            <meshStandardMaterial color="#2c3a4a" roughness={0.45} />
+            <InkSurface color="#2c3a4a" />
           </mesh>
           {carrying && (
             <mesh position={[0, -0.05, 0]} castShadow>
               <boxGeometry args={[0.42, 0.42, 0.42]} />
-              <meshStandardMaterial color="#e8621a" roughness={0.4} />
+              <InkSurface color="#e8621a" />
             </mesh>
           )}
         </group>
@@ -1021,17 +1011,17 @@ function PlantPotModel({ snapshot, selected, hovered }: ModelRenderProps) {
       {/* Terracotta Pot */}
       <mesh position={[0, 0.56, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.74, 0.54, 1.12, 24]} />
-        <meshStandardMaterial color="#c4663c" roughness={0.68} />
+        <InkSurface color="#c4663c" />
       </mesh>
       {/* Moisture-reactive Soil */}
       <mesh position={[0, 1.11, 0]} receiveShadow>
         <cylinderGeometry args={[0.68, 0.68, 0.06, 24]} />
-        <meshStandardMaterial color={soilColor} roughness={0.92} />
+        <InkSurface color={soilColor} />
       </mesh>
       {/* Capacitive Moisture Probe */}
       <mesh position={[-0.32, 1.38, 0.2]} castShadow>
         <boxGeometry args={[0.26, 0.72, 0.06]} />
-        <meshStandardMaterial color="#1f6f46" roughness={0.45} />
+        <InkSurface color="#1f6f46" />
       </mesh>
       {/* Lush Plant Leaves */}
       {[
@@ -1041,7 +1031,7 @@ function PlantPotModel({ snapshot, selected, hovered }: ModelRenderProps) {
       ].map((leaf, i) => (
         <mesh key={i} position={[leaf.pos[0], leaf.pos[1], leaf.pos[2]]} rotation={[leaf.rot[0], leaf.rot[1], leaf.rot[2]]} castShadow>
           <sphereGeometry args={[0.32, 14, 14]} />
-          <meshStandardMaterial color="#3fa362" roughness={0.55} />
+          <InkSurface crease={false} color="#3fa362" />
         </mesh>
       ))}
       <SelectionHalo radius={1.0} visible={selected || hovered} />
@@ -1065,34 +1055,32 @@ function ObstacleModel({ instance, snapshot, selected, hovered }: ModelRenderPro
   return (
     <group>
       {variant === 'car' && (
-        <group position={[0, 0.02, 0]}>
-          {/* Painted White Parking Stall Lines */}
+        <group position={[0, 0.035, 0]}>
+          <mesh position={[0, -0.012, 0]}>
+            <boxGeometry args={[1.72, 0.045, 3.7]} />
+            <InkSurface color="#46616a" />
+          </mesh>
           <mesh position={[-0.78, 0, 0]}>
-            <boxGeometry args={[0.07, 0.015, 2.5]} />
-            <meshBasicMaterial color="#ffffff" />
+            <boxGeometry args={[0.035, 0.028, 3.5]} />
+            <meshBasicMaterial color="#fff0cd" />
           </mesh>
           <mesh position={[0.78, 0, 0]}>
-            <boxGeometry args={[0.07, 0.015, 2.5]} />
-            <meshBasicMaterial color="#ffffff" />
+            <boxGeometry args={[0.035, 0.028, 3.5]} />
+            <meshBasicMaterial color="#fff0cd" />
+          </mesh>
+          <mesh position={[0, 0, -1.73]}>
+            <boxGeometry args={[1.56, 0.028, 0.035]} />
+            <meshBasicMaterial color="#fff0cd" />
           </mesh>
         </group>
       )}
-      <group ref={groupRef}>
+      <group ref={groupRef} position-y={variant === 'car' ? 0.05 : 0}>
         {variant === 'car' ? (
-          <group>
-            <mesh position={[0, 0.28, 0]} castShadow>
-              <boxGeometry args={[0.96, 0.36, 1.48]} />
-              <meshStandardMaterial color="#2d6bb8" roughness={0.38} />
-            </mesh>
-            <mesh position={[0, 0.56, 0.05]} castShadow>
-              <boxGeometry args={[0.78, 0.28, 0.78]} />
-              <meshStandardMaterial color="#dceefa" roughness={0.22} />
-            </mesh>
-          </group>
+          <ParkingCar />
         ) : (
           <mesh position={[0, 0.48, 0]} castShadow receiveShadow>
             <boxGeometry args={[1.1, 0.96, 0.52]} />
-            <meshStandardMaterial color="#e68240" roughness={0.48} />
+            <InkSurface color="#e68240" />
           </mesh>
         )}
       </group>
@@ -1162,7 +1150,7 @@ export function Component3D(props: ModelRenderProps) {
       return (
         <mesh position={[0, 0.25, 0]} castShadow>
           <boxGeometry args={[0.6, 0.5, 0.6]} />
-          <meshStandardMaterial color="#8892a0" />
+          <InkSurface color="#8892a0" />
         </mesh>
       )
   }

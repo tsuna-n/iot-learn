@@ -1,0 +1,23 @@
+{
+  "byte_count": 2345945,
+  "created_at_unix_ms": 1796125311675,
+  "id": "ig_042eea39b5b8376f016b0eb24b4fe487d0bd55e996d9e1afd5",
+  "image_path": "/home/tsuna/project/iot_learn/.jcode/generated-images/1796125311675-ig_042eea39b5b8376f016b0eb24b4fe487d0bd55e996d9e1afd5.png",
+  "native_tool": "image_generation",
+  "output_format": "png",
+  "provider": "openai",
+  "response_item": {
+    "action": "edit",
+    "background": "opaque",
+    "id": "ig_042eea39b5b8376f016b0eb24b4fe487d0bd55e996d9e1afd5",
+    "output_format": "png",
+    "quality": "medium",
+    "revised_prompt": "Create a polished landscape device-illustration style proof for the central Smart Parking Bay interactive scene in the supplied Learn ESP32 screenshot. Show just the equipment artwork on a warm ivory near-white page, not the browser frame or any UI, no captions or callouts. Match the pictured equipment relationships in the same isometric three-quarter view: dark ESP32 dev board at left, adjacent small cream solderless breadboard with short neat curved color-coded jumper wires, twin-cylinder HC-SR04 ultrasonic distance sensor directed toward the small red car in its marked parking bay in the foreground, miniature upright three-lamp red-yellow-green signal beside the sensor, and a slim phone to the right displaying BAY 1. Unify EVERY object, including car and phone, as one precise, detailed technical pen-and-ink vector-style field manual illustration. Navy outlines with deliberately graduated line weights: bold external silhouette, medium construction contours, fine dark pin rows, legible breadboard hole grid and power rails, perforated transducer faces, USB port, etched PCB traces, antenna meander, tire tread, door seams and lamp bezels. Flat matte cream, muted teal, coral and ochre spot color, no smooth shading, no chrome reflections, no glossy plastic, no gradients, no photographic textures, no 3D-render look, no drop shadows. One spare plane of restrained hatch lines on side faces only. Limit crosshatching so wires can be followed and individual pins seen. Spacious but well-composed, entire scene in frame. Make it feel like a beautiful, exacting engraved assembly manual, not a cartoon or photoreal render.",
+    "size": "1546x1017",
+    "status": "completed",
+    "type": "image_generation_call"
+  },
+  "revised_prompt": "Create a polished landscape device-illustration style proof for the central Smart Parking Bay interactive scene in the supplied Learn ESP32 screenshot. Show just the equipment artwork on a warm ivory near-white page, not the browser frame or any UI, no captions or callouts. Match the pictured equipment relationships in the same isometric three-quarter view: dark ESP32 dev board at left, adjacent small cream solderless breadboard with short neat curved color-coded jumper wires, twin-cylinder HC-SR04 ultrasonic distance sensor directed toward the small red car in its marked parking bay in the foreground, miniature upright three-lamp red-yellow-green signal beside the sensor, and a slim phone to the right displaying BAY 1. Unify EVERY object, including car and phone, as one precise, detailed technical pen-and-ink vector-style field manual illustration. Navy outlines with deliberately graduated line weights: bold external silhouette, medium construction contours, fine dark pin rows, legible breadboard hole grid and power rails, perforated transducer faces, USB port, etched PCB traces, antenna meander, tire tread, door seams and lamp bezels. Flat matte cream, muted teal, coral and ochre spot color, no smooth shading, no chrome reflections, no glossy plastic, no gradients, no photographic textures, no 3D-render look, no drop shadows. One spare plane of restrained hatch lines on side faces only. Limit crosshatching so wires can be followed and individual pins seen. Spacious but well-composed, entire scene in frame. Make it feel like a beautiful, exacting engraved assembly manual, not a cartoon or photoreal render.",
+  "schema_version": 1,
+  "status": "completed"
+}
