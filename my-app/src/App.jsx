@@ -17,6 +17,7 @@ import { lessons } from './lessons.js'
 import Circuit from './Circuit.jsx'
 import { getLessonScene } from './engine/lessonScenes.ts'
 import { ESP32_VARIANTS } from './engine/esp32Pinout.ts'
+import { evaluateSandboxCircuit, generateSandboxSketch } from './engine/sandboxRuntime.ts'
 import { useSimulatorStore } from './store/useSimulatorStore.ts'
 import { useSandboxStore } from './store/useSandboxStore.ts'
 import { ComponentsDrawer } from './components/ui/ComponentsDrawer.tsx'
@@ -78,8 +79,27 @@ export default function App() {
   const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
 
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
+  const sandboxComponents = useSandboxStore((s) => s.components)
+  const sandboxWires = useSandboxStore((s) => s.wires)
+  const sandboxCheck = useSandboxStore((s) => s.electricalCheck)
+  const sandboxGpioModes = useSandboxStore((s) => s.gpioModes)
+  const sandboxGpioPwm = useSandboxStore((s) => s.gpioPwm)
   const cloneFromLesson = useSandboxStore((s) => s.cloneFromLesson)
   const exitSandbox = useSandboxStore((s) => s.exitSandbox)
+
+  const sandboxSketch = sandboxMode
+    ? generateSandboxSketch(
+        evaluateSandboxCircuit(
+          sandboxComponents,
+          sandboxWires,
+          sandboxGpioModes,
+          sandboxGpioPwm,
+          elapsed,
+          sandboxCheck.safeToPower,
+          running,
+        ).connectedGpios,
+      )
+    : null
 
   const [schematicModalOpen, setSchematicModalOpen] = useState(false)
   const [artboard, setArtboard] = useState(computeArtboardLayout)
@@ -458,7 +478,7 @@ export default function App() {
         {/* Bottom-Right Try It Yourself Code & Serial Monitor Card */}
         <InteractiveCodePanel
           lessonId={activeLesson.id}
-          sketch={activeLesson.sketch}
+          sketch={sandboxSketch ?? activeLesson.sketch}
           scene={scene}
         />
 

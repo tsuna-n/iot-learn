@@ -61,6 +61,7 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
   const exitSandbox = useSandboxStore((s) => s.exitSandbox)
 
   const [hoveredCalloutId, setHoveredCalloutId] = useState(null)
+  const [hoveredPinLabel, setHoveredPinLabel] = useState(null)
 
   const calloutHandlesRef = useRef({
     cards: new Map(),
@@ -86,8 +87,17 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
           <SceneCanvas
             calloutHandlesRef={calloutHandlesRef}
             compassNeedleRef={compassNeedleRef}
+            onHoverPinLabel={setHoveredPinLabel}
           />
         </Suspense>
+
+        {/* Live 3D Pin Hover Indicator in Sandbox Click-to-Wire Mode */}
+        {sandboxMode && hoveredPinLabel && (
+          <div className="sandbox-pin-tooltip" role="status" aria-live="polite">
+            <span className="pin-dot" />
+            <span>{hoveredPinLabel}</span>
+          </div>
+        )}
 
         {/* Dashed SVG leader lines + pulsing anchor dots pointing from peripheral cards to 3D parts */}
         {showLabels && !sandboxMode && (

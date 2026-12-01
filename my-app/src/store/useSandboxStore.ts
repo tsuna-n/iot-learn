@@ -1,7 +1,12 @@
 /**
  * Free IoT Wiring & Sandbox Lab Store (Zustand)
- * Lets users build arbitrary ESP32 IoT circuits (add/remove any component, wire any pins)
- * and runs real-time Electrical Rules Checking (ERC) on every change.
+ * Supports:
+ * - Blank bench, starter templates (Traffic Light, Alarm Buzzer, Servo+LED), or cloning any lesson
+ * - 3D click-to-wire pin connections + dropdown wiring + Undo history
+ * - Component repositioning & 90° rotation right on the 3D bench
+ * - Per-GPIO live control modes (LOW / HIGH / BLINK / PWM 0-100%)
+ * - Real-time Electrical Rules Checking (ERC) on every edit
+ * - Save & load custom circuits in localStorage
  */
 
 import { create } from 'zustand'
@@ -13,8 +18,72 @@ import {
   type ElectricalCheckResult,
   checkElectricalRules,
 } from '../engine/electricalRules.ts'
+import {
+  SANDBOX_TEMPLATES,
+  type SandboxGpioMode,
+  type SandboxTemplate,
+} from '../engine/sandboxRuntime.ts'
 
+const SAVED_CIRCUITS_KEY = 'esp32-sandbox-saved-v1'
 const BB_Y = 0.46
+
+export interface PendingPinSelection {
+  componentId: string
+  pinId: string
+  label: string
+}
+
+export interface SavedSandboxCircuit {
+  id: string
+  name: string
+  savedAt: string
+  components: ComponentInstance[]
+  wires: SceneWireSpec[]
+  gpioModes: Record<string, SandboxGpioMode>
+  gpioPwm: Record<string, number>
+}
+
+interface HistorySnapshot {
+  components: ComponentInstance[]
+  wires: SceneWireSpec[]
+}
+
+function cloneComponents(list: ComponentInstance[]): ComponentInstance[] {
+  return list.map((c) => ({
+    ...c,
+    transform: {
+      position: { ...c.transform.position },
+      rotation: { ...c.transform.rotation },
+      scale: { ...c.transform.scale },
+    },
+    properties: { ...c.properties },
+  }))
+}
+
+function cloneWires(list: SceneWireSpec[]): SceneWireSpec[] {
+  return list.map((w) => ({ ...w }))
+}
+
+function readSavedCircuits(): SavedSandboxCircuit[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(SAVED_CIRCUITS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function writeSavedCircuits(list: SavedSandboxCircuit[]) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(SAVED_CIRCUITS_KEY, JSON.stringify(list))
+  } catch {
+    // Ignore storage quota issues
+  }
+}
 
 function makeBaseBench(): ComponentInstance[] {
   return [
@@ -33,14 +102,13 @@ function makeBaseBench(): ComponentInstance[] {
   ]
 }
 
-// Neat grid of auto-placement slots on/around the breadboard so added parts never overlap
 const BENCH_SLOTS: Array<{ x: number; y: number; z: number }> = [
   { x: 0.4, y: BB_Y, z: -0.35 },
   { x: 2.2, y: BB_Y, z: -0.35 },
   { x: 4.0, y: BB_Y, z: -0.35 },
-  { x: 0.4, y: BB_Y, z: 0.95 },
-  { x: 2.2, y: BB_Y, z: 0.95 },
-  { x: 4.0, y: BB_Y, z: 0.95 },
+  { x: 0.4, y: BB_Y, z: 0.85 },
+  { x: 2.2, y: BB_Y, z: 0.85 },
+  { x: 4.0, y: BB_Y, z: 0.85 },
   { x: -1.2, y: 0, z: -2.6 },
   { x: 1.4, y: 0, z: -2.8 },
   { x: 4.0, y: 0, z: -2.8 },
@@ -72,11 +140,23 @@ interface SandboxState {
   partSeq: number
   wireSeq: number
 
+  // Interactive 3D click-to-wire & live GPIO controls
+  wireClickMode: boolean
+  pendingPin: PendingPinSelection | null
+  selectedWireColor: string
+  gpioModes: Record<string, SandboxGpioMode>
+  gpioPwm: Record<string, number>
+  history: HistorySnapshot[]
+  savedCircuits: SavedSandboxCircuit[]
+
   enterBlankBench: (variant?: Esp32Variant) => void
+  loadTemplate: (templateId: SandboxTemplate['id'], variant?: Esp32Variant) => void
   cloneFromLesson: (lessonId: string, variant?: Esp32Variant) => void
   exitSandbox: () => void
   addComponent: (definitionId: string, properties?: Record<string, unknown>, variant?: Esp32Variant) => string
   removeComponent: (id: string, variant?: Esp32Variant) => void
+  moveComponent: (id: string, dx: number, dz: number) => void
+  rotateComponent: (id: string) => void
   addWire: (
     fromComponentId: string,
     fromPinId: string,
@@ -87,7 +167,19 @@ interface SandboxState {
   ) => void
   removeWire: (wireId: string, variant?: Esp32Variant) => void
   clearWires: (variant?: Esp32Variant) => void
+  undo: (variant?: Esp32Variant) => void
   recheck: (variant: Esp32Variant) => void
+
+  setWireClickMode: (on: boolean) => void
+  setSelectedWireColor: (hex: string) => void
+  clickPinIn3D: (componentId: string, pinId: string, label: string, variant?: Esp32Variant) => void
+  cancelPendingPin: () => void
+  setGpioMode: (pin: string, mode: SandboxGpioMode) => void
+  setGpioPwm: (pin: string, duty: number) => void
+
+  saveCurrentCircuit: (name: string) => void
+  loadSavedCircuit: (id: string, variant?: Esp32Variant) => void
+  deleteSavedCircuit: (id: string) => void
 }
 
 const emptyCheck: ElectricalCheckResult = {
@@ -98,6 +190,11 @@ const emptyCheck: ElectricalCheckResult = {
   faultyWireIds: [],
 }
 
+function pushHistory(state: SandboxState): HistorySnapshot[] {
+  const next = [...state.history, { components: cloneComponents(state.components), wires: cloneWires(state.wires) }]
+  return next.slice(-20)
+}
+
 export const useSandboxStore = create<SandboxState>((set, get) => ({
   sandboxMode: false,
   components: makeBaseBench(),
@@ -105,6 +202,14 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   electricalCheck: emptyCheck,
   partSeq: 1,
   wireSeq: 1,
+
+  wireClickMode: true,
+  pendingPin: null,
+  selectedWireColor: '#ea7a28',
+  gpioModes: {},
+  gpioPwm: {},
+  history: [],
+  savedCircuits: readSavedCircuits(),
 
   enterBlankBench: (variant = 'esp32-wroom-32') => {
     const components = makeBaseBench()
@@ -116,21 +221,34 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       electricalCheck: checkElectricalRules(components, wires, variant),
       partSeq: 1,
       wireSeq: 1,
+      pendingPin: null,
+      gpioModes: {},
+      gpioPwm: {},
+      history: [],
+    })
+  },
+
+  loadTemplate: (templateId, variant = 'esp32-wroom-32') => {
+    const tpl = SANDBOX_TEMPLATES.find((t) => t.id === templateId) ?? SANDBOX_TEMPLATES[0]
+    const components = cloneComponents(tpl.components)
+    const wires = cloneWires(tpl.wires)
+    set({
+      sandboxMode: true,
+      components,
+      wires,
+      electricalCheck: checkElectricalRules(components, wires, variant),
+      partSeq: components.length + 1,
+      wireSeq: wires.length + 1,
+      pendingPin: null,
+      gpioModes: { ...tpl.defaultGpioModes },
+      gpioPwm: { ...tpl.defaultGpioPwm },
+      history: [],
     })
   },
 
   cloneFromLesson: (lessonId, variant = 'esp32-wroom-32') => {
     const scene = getLessonScene(lessonId)
-    const components: ComponentInstance[] = scene.components.map((c) => ({
-      ...c,
-      transform: {
-        position: { ...c.transform.position },
-        rotation: { ...c.transform.rotation },
-        scale: { ...c.transform.scale },
-      },
-      properties: { ...c.properties },
-    }))
-    // Ensure a breadboard exists if cloning Lesson 1
+    const components = cloneComponents(scene.components)
     if (!components.some((c) => c.definitionId === 'breadboard')) {
       const esp = components.find((c) => c.definitionId === 'esp32')
       if (esp) {
@@ -143,7 +261,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         properties: {},
       })
     }
-    const wires = scene.wires.map((w) => ({ ...w }))
+    const wires = cloneWires(scene.wires)
     set({
       sandboxMode: true,
       components,
@@ -151,11 +269,15 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       electricalCheck: checkElectricalRules(components, wires, variant),
       partSeq: components.length + 1,
       wireSeq: wires.length + 1,
+      pendingPin: null,
+      gpioModes: {},
+      gpioPwm: {},
+      history: [],
     })
   },
 
   exitSandbox: () => {
-    set({ sandboxMode: false })
+    set({ sandboxMode: false, pendingPin: null })
   },
 
   addComponent: (definitionId, properties = {}, variant = 'esp32-wroom-32') => {
@@ -163,7 +285,6 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const seq = state.partSeq
     const id = `${definitionId}-${seq}`
 
-    // Pick an unoccupied slot (prefer off-breadboard slots for bulky motors/modules)
     const startIdx = LARGE_OFF_BREADBOARD.has(definitionId) ? 6 : 0
     const orderedSlots = [...BENCH_SLOTS.slice(startIdx), ...BENCH_SLOTS.slice(0, startIdx)]
     const slot =
@@ -173,14 +294,14 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
             (c) =>
               c.definitionId !== 'breadboard' &&
               c.definitionId !== 'esp32' &&
-              Math.hypot(c.transform.position.x - s.x, c.transform.position.z - s.z) < 0.9,
+              Math.hypot(c.transform.position.x - s.x, c.transform.position.z - s.z) < 0.85,
           ),
       ) ?? { x: -2.0 + ((seq * 1.4) % 7), y: 0, z: 3.4 }
 
     const ledCount = state.components.filter((c) => c.definitionId === 'led').length
     const mergedProps =
       definitionId === 'led'
-        ? { color: '#ef4444', ledIndex: ledCount % 2, ...properties }
+        ? { color: '#e8392e', ledIndex: ledCount % 2, ...properties }
         : { ...properties }
 
     const nextComp: ComponentInstance = {
@@ -196,6 +317,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
 
     const components = [...state.components, nextComp]
     set({
+      history: pushHistory(state),
       components,
       partSeq: seq + 1,
       electricalCheck: checkElectricalRules(components, state.wires, variant),
@@ -209,10 +331,53 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const components = state.components.filter((c) => c.id !== id)
     const wires = state.wires.filter((w) => w.fromComponentId !== id && w.toComponentId !== id)
     set({
+      history: pushHistory(state),
       components,
       wires,
+      pendingPin: state.pendingPin?.componentId === id ? null : state.pendingPin,
       electricalCheck: checkElectricalRules(components, wires, variant),
     })
+  },
+
+  moveComponent: (id, dx, dz) => {
+    if (id === 'esp32-1' || id === 'bb-1') return
+    set((state) => ({
+      components: state.components.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              transform: {
+                ...c.transform,
+                position: {
+                  x: Math.max(-5.5, Math.min(6.0, Number((c.transform.position.x + dx).toFixed(2)))),
+                  y: c.transform.position.y,
+                  z: Math.max(-4.0, Math.min(4.2, Number((c.transform.position.z + dz).toFixed(2)))),
+                },
+              },
+            }
+          : c,
+      ),
+    }))
+  },
+
+  rotateComponent: (id) => {
+    if (id === 'esp32-1' || id === 'bb-1') return
+    set((state) => ({
+      components: state.components.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              transform: {
+                ...c.transform,
+                rotation: {
+                  ...c.transform.rotation,
+                  y: c.transform.rotation.y + Math.PI / 2,
+                },
+              },
+            }
+          : c,
+      ),
+    }))
   },
 
   addWire: (fromComponentId, fromPinId, toComponentId, toPinId, color, variant = 'esp32-wroom-32') => {
@@ -229,6 +394,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     }
     const wires = [...state.wires, newWire]
     set({
+      history: pushHistory(state),
       wires,
       wireSeq: seq + 1,
       electricalCheck: checkElectricalRules(state.components, wires, variant),
@@ -239,6 +405,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const state = get()
     const wires = state.wires.filter((w) => w.id !== wireId)
     set({
+      history: pushHistory(state),
       wires,
       electricalCheck: checkElectricalRules(state.components, wires, variant),
     })
@@ -247,8 +414,23 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   clearWires: (variant = 'esp32-wroom-32') => {
     const state = get()
     set({
+      history: pushHistory(state),
       wires: [],
+      pendingPin: null,
       electricalCheck: checkElectricalRules(state.components, [], variant),
+    })
+  },
+
+  undo: (variant = 'esp32-wroom-32') => {
+    const state = get()
+    if (state.history.length === 0) return
+    const prev = state.history[state.history.length - 1]
+    set({
+      components: prev.components,
+      wires: prev.wires,
+      history: state.history.slice(0, -1),
+      pendingPin: null,
+      electricalCheck: checkElectricalRules(prev.components, prev.wires, variant),
     })
   },
 
@@ -257,5 +439,80 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     set({
       electricalCheck: checkElectricalRules(state.components, state.wires, variant),
     })
+  },
+
+  setWireClickMode: (on) => set({ wireClickMode: on, pendingPin: null }),
+
+  setSelectedWireColor: (hex) => set({ selectedWireColor: hex }),
+
+  clickPinIn3D: (componentId, pinId, label, variant = 'esp32-wroom-32') => {
+    const state = get()
+    if (!state.pendingPin) {
+      set({ pendingPin: { componentId, pinId, label } })
+      return
+    }
+    if (state.pendingPin.componentId === componentId && state.pendingPin.pinId === pinId) {
+      set({ pendingPin: null })
+      return
+    }
+    const { componentId: fromComp, pinId: fromPin } = state.pendingPin
+    get().addWire(fromComp, fromPin, componentId, pinId, state.selectedWireColor, variant)
+    set({ pendingPin: null })
+  },
+
+  cancelPendingPin: () => set({ pendingPin: null }),
+
+  setGpioMode: (pin, mode) =>
+    set((s) => ({
+      gpioModes: { ...s.gpioModes, [pin]: mode },
+    })),
+
+  setGpioPwm: (pin, duty) =>
+    set((s) => ({
+      gpioModes: { ...s.gpioModes, [pin]: 'PWM' },
+      gpioPwm: { ...s.gpioPwm, [pin]: Math.max(0, Math.min(100, duty)) },
+    })),
+
+  saveCurrentCircuit: (rawName) => {
+    const state = get()
+    const name = rawName.trim() || `My Circuit ${state.savedCircuits.length + 1}`
+    const item: SavedSandboxCircuit = {
+      id: `save-${Date.now()}`,
+      name,
+      savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      components: cloneComponents(state.components),
+      wires: cloneWires(state.wires),
+      gpioModes: { ...state.gpioModes },
+      gpioPwm: { ...state.gpioPwm },
+    }
+    const next = [item, ...state.savedCircuits].slice(0, 12)
+    writeSavedCircuits(next)
+    set({ savedCircuits: next })
+  },
+
+  loadSavedCircuit: (id, variant = 'esp32-wroom-32') => {
+    const state = get()
+    const target = state.savedCircuits.find((c) => c.id === id)
+    if (!target) return
+    const components = cloneComponents(target.components)
+    const wires = cloneWires(target.wires)
+    set({
+      sandboxMode: true,
+      history: pushHistory(state),
+      components,
+      wires,
+      gpioModes: { ...target.gpioModes },
+      gpioPwm: { ...target.gpioPwm },
+      partSeq: components.length + 1,
+      wireSeq: wires.length + 1,
+      pendingPin: null,
+      electricalCheck: checkElectricalRules(components, wires, variant),
+    })
+  },
+
+  deleteSavedCircuit: (id) => {
+    const next = get().savedCircuits.filter((c) => c.id !== id)
+    writeSavedCircuits(next)
+    set({ savedCircuits: next })
   },
 }))

@@ -12,11 +12,13 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { resolveSceneWires } from '../../engine/circuitGraph.ts'
 import { getLessonScene } from '../../engine/lessonScenes.ts'
+import { evaluateSandboxCircuit } from '../../engine/sandboxRuntime.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
 import { Component3D } from './ComponentModels.tsx'
 import { DraftingFloor, StudioEnvironment } from './DraftingFloor.tsx'
 import { InkOutlinePostProcess } from './InkOutlinePostProcess.tsx'
+import { SandboxPinOverlay } from './SandboxPinOverlay.tsx'
 import { WireRenderer } from './WireRenderer.tsx'
 
 export interface CalloutOverlayHandles {
@@ -136,11 +138,15 @@ function WirelessArc({
 
 export function Scene3D({
   calloutHandlesRef,
+  onHoverPinLabel,
 }: {
   calloutHandlesRef?: MutableRefObject<CalloutOverlayHandles>
+  onHoverPinLabel?: (label: string | null) => void
 }) {
   const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
   const snapshot = useSimulatorStore((s) => s.snapshot)
+  const running = useSimulatorStore((s) => s.running)
+  const elapsed = useSimulatorStore((s) => s.elapsed)
   const showLabels = useSimulatorStore((s) => s.showLabels)
   const showGrid = useSimulatorStore((s) => s.showGrid)
   const selectedId = useSimulatorStore((s) => s.selectedComponentId)
@@ -151,17 +157,50 @@ export function Scene3D({
   const sandboxComponents = useSandboxStore((s) => s.components)
   const sandboxWires = useSandboxStore((s) => s.wires)
   const sandboxCheck = useSandboxStore((s) => s.electricalCheck)
+  const gpioModes = useSandboxStore((s) => s.gpioModes)
+  const gpioPwm = useSandboxStore((s) => s.gpioPwm)
 
   const scene = useMemo(() => getLessonScene(activeLessonId), [activeLessonId])
   const activeComponents = sandboxMode ? sandboxComponents : scene.components
   const activeWires = sandboxMode ? sandboxWires : scene.wires
-  const effectiveSnapshot = useMemo(
+
+  const sandboxEval = useMemo(
     () =>
-      sandboxMode && !sandboxCheck.safeToPower
-        ? { ...snapshot, running: false, active: false, onboardLed: false, leds: [false, false] as [boolean, boolean] }
-        : snapshot,
-    [sandboxMode, sandboxCheck.safeToPower, snapshot],
+      sandboxMode
+        ? evaluateSandboxCircuit(
+            sandboxComponents,
+            sandboxWires,
+            gpioModes,
+            gpioPwm,
+            elapsed,
+            sandboxCheck.safeToPower,
+            running,
+          )
+        : null,
+    [sandboxMode, sandboxComponents, sandboxWires, gpioModes, gpioPwm, elapsed, sandboxCheck.safeToPower, running],
   )
+
+  const effectiveSnapshot = useMemo(() => {
+    if (!sandboxMode) return snapshot
+    if (!sandboxCheck.safeToPower || !sandboxEval) {
+      return {
+        ...snapshot,
+        running: false,
+        active: false,
+        onboardLed: false,
+        leds: [false, false] as [boolean, boolean],
+      }
+    }
+    return {
+      ...snapshot,
+      running,
+      active: sandboxEval.anyActive,
+      onboardLed: sandboxEval.onboardLed,
+      angle: sandboxEval.activeAngle,
+      frequency: sandboxEval.activeFrequency,
+      status: sandboxEval.statusSummary,
+    }
+  }, [sandboxMode, sandboxCheck.safeToPower, sandboxEval, snapshot, running])
   const { resolved: wires } = useMemo(
     () => resolveSceneWires(activeComponents, activeWires),
     [activeComponents, activeWires],
@@ -299,9 +338,12 @@ export function Scene3D({
             snapshot={effectiveSnapshot}
             selected={selectedId === comp.id}
             hovered={hoveredId === comp.id}
+            sandboxLive={sandboxEval?.componentStates[comp.id]}
           />
         </group>
       ))}
+
+      <SandboxPinOverlay components={activeComponents} onHoverPinLabel={onHoverPinLabel} />
 
       <WireRenderer
         wires={wires}

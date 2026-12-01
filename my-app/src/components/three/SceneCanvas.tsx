@@ -41,9 +41,11 @@ class WebGLBoundary extends Component<{ children: ReactNode }, BoundaryState> {
 export function SceneCanvas({
   calloutHandlesRef,
   compassNeedleRef,
+  onHoverPinLabel,
 }: {
   calloutHandlesRef?: MutableRefObject<CalloutOverlayHandles>
   compassNeedleRef?: MutableRefObject<SVGGElement | null>
+  onHoverPinLabel?: (label: string | null) => void
 }) {
   const [contextLost, setContextLost] = useState(false)
   const snapshot = useSimulatorStore((s) => s.snapshot)
@@ -87,7 +89,7 @@ export function SceneCanvas({
             }}
           >
             <CameraRig compassNeedleRef={compassNeedleRef} />
-            <Scene3D calloutHandlesRef={calloutHandlesRef} />
+            <Scene3D calloutHandlesRef={calloutHandlesRef} onHoverPinLabel={onHoverPinLabel} />
           </Canvas>
         )}
       </WebGLBoundary>

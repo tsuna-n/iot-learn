@@ -8,19 +8,33 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { SimulationSnapshot } from '../../engine/simulationEngine.ts'
+import type { SandboxComponentLiveState } from '../../engine/sandboxRuntime.ts'
 import type { ComponentInstance } from '../../engine/types.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { InkSurface } from './InkSurface.tsx'
 import { ParkingCar } from './ParkingCar.tsx'
-import { SonarGrilles } from './SonarGrilles.tsx'
 import { GlbModel } from './GlbModel.tsx'
 import { MODEL_PATHS } from './modelPaths.ts'
+import {
+  StudioBreadboardModel,
+  StudioBuzzerModel,
+  StudioDcMotorModel,
+  StudioEsp32Model,
+  StudioHBridgeModel,
+  StudioNeoPixelRingModel,
+  StudioOledModel,
+  StudioPotentiometerModel,
+  StudioRelayModel,
+  StudioServoModel,
+  StudioUltrasonicModel,
+} from './StudioHardwareModels.tsx'
 
 export interface ModelRenderProps {
   instance: ComponentInstance
   snapshot: SimulationSnapshot
   selected: boolean
   hovered: boolean
+  sandboxLive?: SandboxComponentLiveState
 }
 
 let sharedGlowTexture: THREE.CanvasTexture | null = null
@@ -90,65 +104,33 @@ function SelectionHalo({ radius = 1.1, visible }: { radius?: number; visible: bo
   )
 }
 
-/** 1. ESP32-WROOM-32 DevKit (Studio PBR GLB + dynamic PWR red & GPIO 2 blue SMD LEDs with Layer-1 glow) */
-function Esp32Model({ instance, snapshot, selected, hovered }: ModelRenderProps) {
-  const isReceiver = instance.properties.role === 'receiver'
-  const ledLit = isReceiver ? Boolean(snapshot.running && snapshot.active) : snapshot.onboardLed
-
-  return (
-    <group>
-      <GlbModel url={MODEL_PATHS.esp32} />
-      {/* Onboard Red PWR SMD LED */}
-      <mesh position={[-1.35, 0.258, 0.52]}>
-        <boxGeometry args={[0.13, 0.075, 0.095]} />
-        <InkSurface
-          color="#e8392e"
-          emissive="#e8392e"
-          emissiveIntensity={1.2}
-          roughness={0.25}
-        />
-      </mesh>
-      <GlowSprite color="#ff5442" position={[-1.35, 0.34, 0.52]} scale={0.62} opacity={0.34} />
-
-      {/* Dynamic Onboard GPIO 2 Blue SMD LED */}
-      <mesh position={[-1.35, 0.258, -0.58]}>
-        <boxGeometry args={[0.14, 0.08, 0.1]} />
-        <InkSurface
-          color={ledLit ? '#38bdf8' : '#263a48'}
-          emissive={ledLit ? '#38bdf8' : '#000000'}
-          emissiveIntensity={ledLit ? 2.6 : 0}
-          roughness={0.22}
-        />
-      </mesh>
-      {ledLit && (
-        <GlowSprite color="#4fd1ff" position={[-1.35, 0.36, -0.58]} scale={0.95} opacity={0.68} />
-      )}
-      <SelectionHalo radius={3.1} visible={selected || hovered} />
-    </group>
-  )
+/** 1. ESP32-WROOM-32 DevKit (Procedural learn-esp32.vercel.app Studio Hardware Model) */
+function Esp32Model(props: ModelRenderProps) {
+  return <StudioEsp32Model {...props} />
 }
 
-/** 2. Solderless Breadboard (Studio PBR GLB with crisp rails, row/col silkscreen & sockets) */
-function BreadboardModel({ selected, hovered }: ModelRenderProps) {
-  return (
-    <group>
-      <GlbModel url={MODEL_PATHS.breadboard} />
-      <SelectionHalo radius={4.5} visible={selected || hovered} />
-    </group>
-  )
+/** 2. Solderless Breadboard (Procedural learn-esp32.vercel.app Studio Hardware Model) */
+function BreadboardModel(props: ModelRenderProps) {
+  return <StudioBreadboardModel {...props} />
 }
 
 /** 3. 5mm LED — Lathed studio-grade epoxy profile matching learn-esp32.vercel.app
  * Supports live color customization and Ohm's-law brightness driven by resistorOhms! */
-function LedModel({ instance, snapshot, selected, hovered }: ModelRenderProps) {
+function LedModel({ instance, snapshot, selected, hovered, sandboxLive }: ModelRenderProps) {
   const colorOverride = useSimulatorStore((s) => s.ledColorOverrides[instance.id])
   const resistorOhms = useSimulatorStore((s) => s.resistorOhms)
   const color = colorOverride ?? String(instance.properties.color ?? '#e8392e')
   const ledIndex = Number(instance.properties.ledIndex ?? 0)
-  const lit = Boolean(snapshot.running && snapshot.leds[ledIndex])
+  const lit = sandboxLive ? sandboxLive.energized : Boolean(snapshot.running && snapshot.leds[ledIndex])
 
-  // Ohm's law brightness factor: 220 Ω (~6mA) = 1.0, 1 kΩ (~1.3mA) = 0.42, 10 kΩ (~0.13mA) = 0.14
-  const currentFactor = resistorOhms <= 330 ? 1 : resistorOhms <= 2000 ? 0.42 : 0.14
+  // Ohm's law brightness factor: in Sandbox mode use traced series resistor intensity; else interactive resistorOhms
+  const currentFactor = sandboxLive
+    ? Math.max(0.14, sandboxLive.intensity)
+    : resistorOhms <= 330
+      ? 1
+      : resistorOhms <= 2000
+        ? 0.42
+        : 0.14
 
   const domeGeometry = useMemo(() => {
     const pts: THREE.Vector2[] = [
@@ -329,40 +311,16 @@ function ResistorModel({ instance, selected, hovered }: ModelRenderProps) {
 }
 
 /** 6. Interactive Rotary Potentiometer (Blender CAD base + animated knurled knob) */
-function PotentiometerModel({ snapshot, selected, hovered }: ModelRenderProps) {
-  const knobRef = useRef<THREE.Group | null>(null)
+function PotentiometerModel(props: ModelRenderProps) {
   const setInput = useSimulatorStore((s) => s.setInput)
-
-  useFrame(() => {
-    if (!knobRef.current) return
-    const targetRad = -((snapshot.input - 50) / 50) * 2.35
-    knobRef.current.rotation.y = THREE.MathUtils.lerp(knobRef.current.rotation.y, targetRad, 0.2)
-  })
-
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
-    const next = (Math.round(snapshot.input / 15) * 15 + 15) % 105
+    const next = (Math.round(props.snapshot.input / 15) * 15 + 15) % 105
     setInput(Math.min(100, next))
   }
-
   return (
     <group onClick={onClick}>
-      <GlbModel url={MODEL_PATHS.potentiometerBody} />
-      <group ref={knobRef} position={[0, 0.46, 0]}>
-        <mesh position={[0, 0.30, 0]} castShadow>
-          <cylinderGeometry args={[0.34, 0.38, 0.58, 28]} />
-          <InkSurface color="#1f242b" />
-        </mesh>
-        <mesh position={[0, 0.60, 0]} castShadow>
-          <cylinderGeometry args={[0.28, 0.32, 0.04, 28]} />
-          <InkSurface color="#d2d7dc" />
-        </mesh>
-        <mesh position={[0, 0.625, -0.13]}>
-          <boxGeometry args={[0.065, 0.025, 0.28]} />
-          <InkSurface color="#e8621a" />
-        </mesh>
-      </group>
-      <SelectionHalo radius={0.75} visible={selected || hovered} />
+      <StudioPotentiometerModel {...props} />
     </group>
   )
 }
@@ -377,99 +335,14 @@ function LdrModel({ selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 8. HC-SR04 Ultrasonic Sensor (Blender CAD GLB + animated sonar wave) */
-function UltrasonicModel({ instance, snapshot, selected, hovered }: ModelRenderProps) {
-  const waveRef = useRef<THREE.Mesh | null>(null)
-  const headRef = useRef<THREE.Group | null>(null)
-  const mountedOnRadar = Boolean(instance.properties.mountedOnRadar)
-
-  useFrame(({ clock }) => {
-    if (waveRef.current && snapshot.running) {
-      const p = (clock.elapsedTime * 1.4) % 1
-      waveRef.current.position.z = 0.55 + p * 1.65
-      const s = 0.45 + p * 1.15
-      waveRef.current.scale.set(s, s, 1)
-      const mat = waveRef.current.material as THREE.MeshBasicMaterial
-      mat.opacity = (1 - p) * 0.55
-    }
-    if (headRef.current && mountedOnRadar) {
-      const rad = THREE.MathUtils.degToRad(snapshot.radarSweep - 90)
-      headRef.current.rotation.y = -rad
-    }
-  })
-
-  return (
-    <group ref={headRef}>
-      <GlbModel url={MODEL_PATHS.ultrasonic} />
-      <SonarGrilles />
-      {snapshot.running && (
-        <mesh ref={waveRef} position={[0, 0.54, 0.75]}>
-          <ringGeometry args={[0.35, 0.42, 28]} />
-          <meshBasicMaterial color={snapshot.detected || snapshot.radarHit ? '#ef682e' : '#38bdf8'} transparent opacity={0.45} side={THREE.DoubleSide} />
-        </mesh>
-      )}
-      <SelectionHalo radius={1.25} visible={selected || hovered} />
-    </group>
-  )
+/** 8. HC-SR04P Ultrasonic Sensor (Procedural learn-esp32.vercel.app Studio Model) */
+function UltrasonicModel(props: ModelRenderProps) {
+  return <StudioUltrasonicModel {...props} />
 }
 
-/** 9. 0.96" I2C OLED Display with Live Canvas Texture */
-function OledModel({ snapshot, selected, hovered }: ModelRenderProps) {
-  const matRef = useRef<THREE.MeshBasicMaterial | null>(null)
-  const texRef = useRef<THREE.CanvasTexture | null>(null)
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-
-  useEffect(() => {
-    const c = document.createElement('canvas')
-    c.width = 256
-    c.height = 128
-    const tex = new THREE.CanvasTexture(c)
-    canvasRef.current = c
-    texRef.current = tex
-    if (matRef.current) {
-      matRef.current.map = tex
-      matRef.current.needsUpdate = true
-    }
-    return () => {
-      tex.dispose()
-      texRef.current = null
-      canvasRef.current = null
-    }
-  }, [])
-
-  useEffect(() => {
-    const c = canvasRef.current
-    const tex = texRef.current
-    if (!c || !tex) return
-    const ctx = c.getContext('2d')
-    if (!ctx) return
-    ctx.fillStyle = '#091822'
-    ctx.fillRect(0, 0, c.width, c.height)
-    ctx.fillStyle = '#38bdf8'
-    ctx.font = 'bold 18px monospace'
-    ctx.fillText('HC-SR04 RANGE', 22, 34)
-    ctx.fillStyle = '#e0f7ff'
-    ctx.font = 'bold 46px monospace'
-    ctx.fillText(snapshot.running ? `${snapshot.distance} cm` : '-- cm', 22, 92)
-    ctx.fillStyle = snapshot.detected ? '#f97316' : '#34d399'
-    ctx.font = '16px monospace'
-    ctx.fillText(snapshot.running ? (snapshot.detected ? 'TARGET CLOSE' : 'CLEAR') : 'PAUSED', 22, 118)
-    tex.needsUpdate = true
-  }, [snapshot.running, snapshot.distance, snapshot.detected])
-
-  return (
-    <group>
-      <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1.85, 0.24, 1.42]} />
-        <InkSurface color="#1b2638" />
-      </mesh>
-      <mesh position={[0, 0.27, 0.08]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[1.54, 0.96]} />
-        <meshBasicMaterial ref={matRef} color="#ffffff" />
-      </mesh>
-      <SelectionHalo radius={1.1} visible={selected || hovered} />
-    </group>
-  )
+/** 9. 0.96" I2C OLED Display (Procedural learn-esp32.vercel.app Studio Model) */
+function OledModel(props: ModelRenderProps) {
+  return <StudioOledModel {...props} />
 }
 
 /** 10. 16x2 Character LCD Display with Live Canvas Texture */
@@ -527,86 +400,9 @@ function LcdModel({ snapshot, selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 11. SG90 Servo Motor (supports Gate Boom, Lock Deadbolt, and Radar Sweep) */
-function ServoModel({ instance, snapshot, selected, hovered }: ModelRenderProps) {
-  const mode = String(instance.properties.mode ?? 'standard')
-  const armRef = useRef<THREE.Group | null>(null)
-  const radarBeamRef = useRef<THREE.Group | null>(null)
-
-  useFrame(() => {
-    if (mode === 'gate' && armRef.current) {
-      const targetZ = THREE.MathUtils.degToRad(snapshot.angle)
-      armRef.current.rotation.z = THREE.MathUtils.lerp(armRef.current.rotation.z, targetZ, 0.16)
-    } else if (mode === 'lock' && armRef.current) {
-      const targetX = snapshot.active ? 0.65 : 0
-      armRef.current.position.x = THREE.MathUtils.lerp(armRef.current.position.x, targetX, 0.16)
-    } else if (mode === 'radar' && radarBeamRef.current) {
-      const rad = THREE.MathUtils.degToRad(snapshot.radarSweep - 90)
-      radarBeamRef.current.rotation.y = -rad
-    }
-  })
-
-  const targetAngleRad = THREE.MathUtils.degToRad(snapshot.input * 1.8 - 90)
-  const blipX = Math.sin(-targetAngleRad) * 2.1
-  const blipZ = Math.cos(-targetAngleRad) * 2.1
-
-  return (
-    <group>
-      {/* SG90 CAD Body GLB */}
-      <GlbModel url={MODEL_PATHS.servoSg90} />
-
-      {mode === 'gate' && (
-        <group ref={armRef} position={[0.2, 0.88, 0.34]}>
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <mesh key={i} position={[0.22 + i * 0.42, 0, 0]} castShadow>
-              <boxGeometry args={[0.42, 0.14, 0.12]} />
-              <InkSurface color={i % 2 === 0 ? '#dc3e2e' : '#faf6ee'} />
-            </mesh>
-          ))}
-        </group>
-      )}
-
-      {mode === 'lock' && (
-        <group ref={armRef} position={[0, 0.56, 0]}>
-          <mesh position={[0.72, 0, 0]} castShadow>
-            <boxGeometry args={[1.15, 0.24, 0.26]} />
-            <InkSurface color="#cbd2d9" />
-          </mesh>
-        </group>
-      )}
-
-      {mode === 'radar' && (
-        <group position={[0, 0.04, 0]}>
-          {/* Green translucent 180-deg radar polar fan */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[2.8, 36, 0, Math.PI]} />
-            <meshBasicMaterial color="#22c55e" transparent opacity={0.14} side={THREE.DoubleSide} />
-          </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[2.72, 2.8, 36, 1, 0, Math.PI]} />
-            <meshBasicMaterial color="#22c55e" transparent opacity={0.55} side={THREE.DoubleSide} />
-          </mesh>
-          {/* Sweeping radar line */}
-          <group ref={radarBeamRef}>
-            <mesh position={[0, 0.03, 1.38]}>
-              <boxGeometry args={[0.07, 0.03, 2.76]} />
-              <meshBasicMaterial color="#16a34a" />
-            </mesh>
-          </group>
-          {/* Target blip */}
-          <mesh position={[blipX, 0.22, blipZ]} castShadow>
-            <sphereGeometry args={[snapshot.radarHit ? 0.26 : 0.16, 16, 16]} />
-            <InkSurface crease={false}
-              color="#ea580c"
-              emissive={snapshot.radarHit ? '#f97316' : '#000'}
-              emissiveIntensity={snapshot.radarHit ? 2.2 : 0}
-            />
-          </mesh>
-        </group>
-      )}
-      <SelectionHalo radius={0.95} visible={selected || hovered} />
-    </group>
-  )
+/** 11. SG90 Servo Motor (Procedural learn-esp32.vercel.app Studio Model) */
+function ServoModel(props: ModelRenderProps) {
+  return <StudioServoModel {...props} />
 }
 
 /** 12. 28BYJ-48 Stepper Motor (Blender CAD GLB) */
@@ -619,49 +415,14 @@ function StepperModel({ selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 13. DC Gearmotor & Spinning Wheel (Blender CAD TT gearmotor + animated wheel) */
-function DcMotorModel({ snapshot, selected, hovered }: ModelRenderProps) {
-  const wheelRef = useRef<THREE.Group | null>(null)
-
-  useFrame((_, rawDelta) => {
-    if (!wheelRef.current || !snapshot.running) return
-    const dt = Math.min(rawDelta, 0.05)
-    wheelRef.current.rotation.z -= (snapshot.speed / 100) * 14 * dt
-  })
-
-  return (
-    <group>
-      <GlbModel url={MODEL_PATHS.dcMotor} />
-      {/* Rubber Tire + Rim + Orange Spokes */}
-      <group ref={wheelRef} position={[0.15, 0.72, 0.52]}>
-        <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.72, 0.72, 0.34, 32]} />
-          <InkSurface color="#202429" />
-        </mesh>
-        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.02]}>
-          <cylinderGeometry args={[0.48, 0.48, 0.35, 28]} />
-          <InkSurface color="#efeae0" />
-        </mesh>
-        {[0, 1, 2, 3].map((i) => (
-          <mesh key={i} rotation={[0, 0, (i * Math.PI) / 4]} position={[0, 0, 0.19]}>
-            <boxGeometry args={[0.88, 0.1, 0.04]} />
-            <InkSurface color="#e8621a" />
-          </mesh>
-        ))}
-      </group>
-      <SelectionHalo radius={1.25} visible={selected || hovered} />
-    </group>
-  )
+/** 13. TT DC Gearmotor & Wheel (Procedural learn-esp32.vercel.app Studio Model) */
+function DcMotorModel(props: ModelRenderProps) {
+  return <StudioDcMotorModel {...props} />
 }
 
-/** 14. L298N H-Bridge Driver (Blender CAD GLB with multi-fin heatsink & silkscreen) */
-function HBridgeModel({ selected, hovered }: ModelRenderProps) {
-  return (
-    <group>
-      <GlbModel url={MODEL_PATHS.hBridge} />
-      <SelectionHalo radius={1.15} visible={selected || hovered} />
-    </group>
-  )
+/** 14. L9110S / H-Bridge Motor Driver (Procedural learn-esp32.vercel.app Studio Model) */
+function HBridgeModel(props: ModelRenderProps) {
+  return <StudioHBridgeModel {...props} />
 }
 
 /** 15. IR Break-Beam Sensor Pair + Animated Beam & Car */
@@ -699,23 +460,9 @@ function IrSensorModel({ snapshot, selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 16. Relay / MOSFET Driver Module (Blender CAD GLB + live green status LED) */
-function RelayModel({ snapshot, selected, hovered }: ModelRenderProps) {
-  const energized = snapshot.running && snapshot.active
-  return (
-    <group>
-      <GlbModel url={MODEL_PATHS.relay} />
-      <mesh position={[-0.38, 0.21, -0.24]}>
-        <sphereGeometry args={[0.065, 14, 14]} />
-        <InkSurface crease={false}
-          color={energized ? '#22c55e' : '#365242'}
-          emissive={energized ? '#22c55e' : '#000000'}
-          emissiveIntensity={energized ? 2.4 : 0}
-        />
-      </mesh>
-      <SelectionHalo radius={0.85} visible={selected || hovered} />
-    </group>
-  )
+/** 16. 5V Relay Module (Procedural learn-esp32.vercel.app Studio Model) */
+function RelayModel(props: ModelRenderProps) {
+  return <StudioRelayModel {...props} />
 }
 
 /** 17. Submersible Water Pump + Silicone Tube + Animated Water Drops */
@@ -853,40 +600,9 @@ function SolarPanelModel({ snapshot, selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 20. Passive Piezo Buzzer + Sound Waves */
-function BuzzerModel({ snapshot, selected, hovered }: ModelRenderProps) {
-  const wavesRef = useRef<THREE.Group | null>(null)
-  const sounding = snapshot.running && (snapshot.kind === 'buzzer' || snapshot.active)
-
-  useFrame(({ clock }) => {
-    if (!wavesRef.current || !sounding) return
-    const speed = 1.4 + ((snapshot.frequency ?? 440) / 1600) * 2.4
-    wavesRef.current.children.forEach((ring, i) => {
-      const p = (clock.elapsedTime * speed + i * 0.33) % 1
-      ring.position.y = 0.56 + p * 0.95
-      const sc = 0.65 + p * 1.45
-      ring.scale.set(sc, sc, 1)
-      const mat = (ring as THREE.Mesh).material as THREE.MeshBasicMaterial
-      mat.opacity = (1 - p) * 0.7
-    })
-  })
-
-  return (
-    <group>
-      <GlbModel url={MODEL_PATHS.buzzer} />
-      {sounding && (
-        <group ref={wavesRef}>
-          {[0, 1, 2].map((i) => (
-            <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.6, 0]}>
-              <ringGeometry args={[0.36, 0.43, 28]} />
-              <meshBasicMaterial color="#e8621a" transparent opacity={0.6} side={THREE.DoubleSide} />
-            </mesh>
-          ))}
-        </group>
-      )}
-      <SelectionHalo radius={0.75} visible={selected || hovered} />
-    </group>
-  )
+/** 20. Passive Piezo Buzzer (Procedural learn-esp32.vercel.app Studio Model) */
+function BuzzerModel(props: ModelRenderProps) {
+  return <StudioBuzzerModel {...props} />
 }
 
 /** 21. Magnetic Reed Switch & Interactive Hinged Fridge Door */
@@ -945,43 +661,9 @@ function ReedSwitchModel({ snapshot, selected, hovered }: ModelRenderProps) {
   )
 }
 
-/** 22. 12-LED WS2812B NeoPixel Ring */
-function NeoPixelRingModel({ snapshot, selected, hovered }: ModelRenderProps) {
-  const litCount = snapshot.running ? Math.max(0, Math.min(12, snapshot.level)) : 0
-  return (
-    <group>
-      {/* Stand */}
-      <mesh position={[0, 0.16, 0]} castShadow>
-        <boxGeometry args={[0.92, 0.32, 0.45]} />
-        <InkSurface color="#232830" />
-      </mesh>
-      {/* Ring PCB */}
-      <mesh position={[0, 1.32, 0]} castShadow>
-        <torusGeometry args={[0.94, 0.16, 12, 36]} />
-        <InkSurface crease={false} color="#1f252c" />
-      </mesh>
-      {/* 12 Individually Addressable Pixels */}
-      {Array.from({ length: 12 }, (_, i) => {
-        const angle = Math.PI / 2 - (i / 12) * Math.PI * 2
-        const px = Math.cos(angle) * 0.94
-        const py = 1.32 + Math.sin(angle) * 0.94
-        const isLit = i < litCount
-        const hue = Math.round(145 - i * 11)
-        const col = `hsl(${hue}, 85%, 56%)`
-        return (
-          <mesh key={i} position={[px, py, 0.15]}>
-            <boxGeometry args={[0.2, 0.2, 0.09]} />
-            <InkSurface
-              color={isLit ? col : '#e5e0d4'}
-              emissive={isLit ? col : '#000'}
-              emissiveIntensity={isLit ? 2.2 : 0}
-            />
-          </mesh>
-        )
-      })}
-      <SelectionHalo radius={1.15} visible={selected || hovered} />
-    </group>
-  )
+/** 22. 12-LED WS2812B NeoPixel Ring (Procedural learn-esp32.vercel.app Studio Model) */
+function NeoPixelRingModel(props: ModelRenderProps) {
+  return <StudioNeoPixelRingModel {...props} />
 }
 
 /** 23. Interactive Copper Capacitive Touch Pads (4x) */
