@@ -4325,31 +4325,60 @@ html.compact .flyout {
 
 .sandbox-pin-tooltip {
   position: absolute;
-  bottom: 72px;
+  bottom: 120px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 12;
+  z-index: 16;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 13px;
+  gap: 8px;
+  padding: 7px 14px;
   border-radius: 999px;
   border: 1.5px solid rgba(25, 32, 48, 0.22);
-  background: rgba(255, 253, 249, 0.96);
-  box-shadow: 0 8px 24px rgba(25, 32, 48, 0.16);
+  background: rgba(255, 253, 249, 0.98);
+  box-shadow: 0 10px 26px rgba(25, 32, 48, 0.18);
   color: var(--navy);
-  font-family: var(--mono);
-  font-size: 12px;
+  font-family: var(--sans);
+  font-size: 12.5px;
   font-weight: 600;
   pointer-events: none;
+  white-space: nowrap;
+}
+
+.sandbox-pin-tooltip.is-pending {
+  border-color: #f86b1d;
+  background: #fff7ed;
+  pointer-events: auto;
 }
 
 .sandbox-pin-tooltip .pin-dot {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  background: #27a689;
-  box-shadow: 0 0 0 3px rgba(39, 166, 137, 0.22);
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+  flex-shrink: 0;
+}
+
+.sandbox-pin-tooltip.is-pending .pin-dot {
+  background: #f86b1d;
+  box-shadow: 0 0 0 4px rgba(248, 107, 29, 0.28);
+}
+
+.sandbox-pin-tooltip .pin-cancel-btn {
+  margin-left: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(194, 65, 12, 0.35);
+  background: #ffffff;
+  color: #c2410c;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sandbox-pin-tooltip .pin-cancel-btn:hover {
+  background: #ffedd5;
 }
 
 /* ═══ SIDEBAR LAB HARDWARE CATALOG DRAWER ═══ */

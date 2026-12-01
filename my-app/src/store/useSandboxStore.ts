@@ -141,6 +141,7 @@ interface SandboxState {
   activeLabTab: LabPanelTab
   labToolMode: LabToolMode
   draggingComponentId: string | null
+  pinPointerActive: boolean
   activeGuideId: BeginnerGuideId | null
   components: ComponentInstance[]
   wires: SceneWireSpec[]
@@ -162,6 +163,7 @@ interface SandboxState {
   dismissGuide: () => void
   setActiveLabTab: (tab: LabPanelTab) => void
   setLabToolMode: (mode: LabToolMode) => void
+  setPinPointerActive: (active: boolean) => void
   beginDragComponent: (id: string) => void
   setComponentPosition: (id: string, x: number, z: number) => void
   endDragComponent: () => void
@@ -242,6 +244,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   activeLabTab: 'parts',
   labToolMode: 'wire',
   draggingComponentId: null,
+  pinPointerActive: false,
   activeGuideId: null,
   components: makeBaseBench(),
   wires: [],
@@ -343,7 +346,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       wireClickMode: mode === 'wire' ? true : state.wireClickMode,
       pendingPin: mode === 'move' ? null : state.pendingPin,
       draggingComponentId: mode === 'wire' ? null : state.draggingComponentId,
+      pinPointerActive: false,
     })),
+
+  setPinPointerActive: (active) => set({ pinPointerActive: active }),
 
   beginDragComponent: (id) => {
     const state = get()
@@ -448,7 +454,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   exitSandbox: () => {
-    set({ sandboxMode: false, pendingPin: null, draggingComponentId: null })
+    set({ sandboxMode: false, pendingPin: null, draggingComponentId: null, pinPointerActive: false })
   },
 
   addComponent: (definitionId, properties = {}, variant = 'esp32-wroom-32') => {

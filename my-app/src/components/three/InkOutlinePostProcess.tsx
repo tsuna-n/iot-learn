@@ -79,11 +79,11 @@ const FRAGMENT_SHADER = /* glsl */ `
     e = max(e, edgePair(vUv, vec2(o.x, -o.y) * 0.7071, d0, n0));
 
     // Softer outer sample ring for crisp anti-aliased architectural linework
-    vec2 o2 = o * 1.45;
+    vec2 o2 = o * 1.28;
     float e2 = 0.0;
     e2 = max(e2, edgePair(vUv, vec2(o2.x, 0.0), d0, n0));
     e2 = max(e2, edgePair(vUv, vec2(0.0, o2.y), d0, n0));
-    e = max(e, e2 * 0.35);
+    e = max(e, e2 * 0.22);
     e *= lineOpacity;
 
     // Color target stores linear premultiplied color over alpha=0 background
@@ -99,8 +99,8 @@ const FRAGMENT_SHADER = /* glsl */ `
 
 export function InkOutlinePostProcess({
   lineColor = '#141a2c',
-  thickness = 1.15,
-  opacity = 0.96,
+  thickness = 0.92,
+  opacity = 0.92,
 }: {
   lineColor?: string
   thickness?: number
@@ -115,8 +115,8 @@ export function InkOutlinePostProcess({
     const colorTarget = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
       samples,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
     })
 
     const depthTexture = new THREE.DepthTexture(1, 1)
@@ -125,8 +125,8 @@ export function InkOutlinePostProcess({
     const normalTarget = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
       depthTexture,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
     })
 
     const normalMaterial = new THREE.MeshNormalMaterial()
@@ -145,8 +145,8 @@ export function InkOutlinePostProcess({
         texel: { value: new THREE.Vector2(1, 1) },
         thickness: { value: thickness },
         depthRange: { value: 180 },
-        depthThreshold: { value: 0.42 },
-        normalThreshold: { value: 0.24 },
+        depthThreshold: { value: 0.46 },
+        normalThreshold: { value: 0.28 },
         lineColor: { value: new THREE.Color(lineColor) },
         lineOpacity: { value: opacity },
       },
@@ -175,13 +175,14 @@ export function InkOutlinePostProcess({
   }, [gl, lineColor, thickness, opacity])
 
   useEffect(() => {
-    const dpr = Math.min(2, viewport.dpr || window.devicePixelRatio || 1)
-    const w = Math.max(1, Math.round(size.width * dpr))
-    const h = Math.max(1, Math.round(size.height * dpr))
+    const bufSize = new THREE.Vector2()
+    gl.getDrawingBufferSize(bufSize)
+    const w = Math.max(1, Math.round(bufSize.x || size.width * (viewport.dpr || 1)))
+    const h = Math.max(1, Math.round(bufSize.y || size.height * (viewport.dpr || 1)))
     pipeline.colorTarget.setSize(w, h)
     pipeline.normalTarget.setSize(w, h)
     pipeline.material.uniforms.texel.value.set(1 / w, 1 / h)
-  }, [pipeline, size.width, size.height, viewport.dpr])
+  }, [gl, pipeline, size.width, size.height, viewport.dpr])
 
   useEffect(() => {
     return () => {
@@ -197,11 +198,11 @@ export function InkOutlinePostProcess({
   // Priority 1 takes ownership of rendering cleanly after R3F updates animations & camera
   useFrame((state) => {
     const { gl: renderer, scene, camera } = state
-    const dpr = Math.min(2, state.viewport.dpr || window.devicePixelRatio || 1)
+    const dpr = renderer.getPixelRatio() || state.viewport.dpr || 1
     const zoomScale =
       camera instanceof THREE.OrthographicCamera
-        ? Math.min(1.05, Math.max(0.65, Math.sqrt(camera.zoom / 64)))
-        : 0.92
+        ? Math.min(1.0, Math.max(0.62, Math.sqrt(camera.zoom / 68)))
+        : 0.88
 
     const uniforms = pipeline.material.uniforms
     Object.assign(uniforms.thickness, { value: thickness * dpr * zoomScale })

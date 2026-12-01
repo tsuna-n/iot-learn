@@ -67,9 +67,9 @@ export function SceneCanvas({
         ) : (
           <Canvas
             shadows="percentage"
-            dpr={[1, 2]}
+            dpr={[1.5, 2.5]}
             gl={{
-              antialias: false,
+              antialias: true,
               alpha: true,
               premultipliedAlpha: true,
               powerPreference: 'high-performance',

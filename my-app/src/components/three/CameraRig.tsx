@@ -14,10 +14,10 @@ import { useSandboxStore } from '../../store/useSandboxStore.ts'
 
 const DEFAULT_POS = new THREE.Vector3(9.4, 10.6, 11.2)
 const DEFAULT_TARGET = new THREE.Vector3(-0.35, 0.25, -0.35)
-const SANDBOX_TARGET = new THREE.Vector3(-3.85, 0.25, 2.35)
+const SANDBOX_TARGET = new THREE.Vector3(-3.35, 0.25, 1.95)
 const DEFAULT_AZIMUTH = Math.atan2(DEFAULT_POS.x - DEFAULT_TARGET.x, DEFAULT_POS.z - DEFAULT_TARGET.z)
 const DEFAULT_ORTHO_ZOOM = 56
-const SANDBOX_ORTHO_ZOOM = 46
+const SANDBOX_ORTHO_ZOOM = 53
 const SOLO_BOARD_ZOOM = 96
 
 export function CameraRig({
@@ -28,6 +28,7 @@ export function CameraRig({
   const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const draggingComponentId = useSandboxStore((s) => s.draggingComponentId)
+  const pinPointerActive = useSandboxStore((s) => s.pinPointerActive)
   const projection = useSimulatorStore((s) => s.cameraProjection)
   const autoRotate = useSimulatorStore((s) => s.autoRotate)
   const cameraCommand = useSimulatorStore((s) => s.cameraCommand)
@@ -162,7 +163,7 @@ export function CameraRig({
         break
       case 'zoomIn':
         if (camera instanceof THREE.OrthographicCamera) {
-          desiredZoomRef.current = Math.min(130, camera.zoom * 1.22)
+          desiredZoomRef.current = Math.min(165, camera.zoom * 1.22)
         } else {
           offset.multiplyScalar(0.82)
           if (offset.length() < 4.5) offset.setLength(4.5)
@@ -291,14 +292,14 @@ export function CameraRig({
       <OrbitControls
         ref={controlsRef}
         makeDefault
-        enabled={!draggingComponentId}
+        enabled={!draggingComponentId && !pinPointerActive}
         target={[DEFAULT_TARGET.x, DEFAULT_TARGET.y, DEFAULT_TARGET.z]}
         enableDamping
         dampingFactor={0.08}
         minPolarAngle={0.18}
         maxPolarAngle={Math.PI / 2 - 0.06}
         minZoom={24}
-        maxZoom={140}
+        maxZoom={170}
         minDistance={4.5}
         maxDistance={34}
         onStart={() => {

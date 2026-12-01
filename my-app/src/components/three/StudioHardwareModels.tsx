@@ -32,15 +32,20 @@ function makeCanvasTex(
   w: number,
   h: number,
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  supersample = 2,
 ): THREE.CanvasTexture {
+  const scale = w * supersample > 2048 || h * supersample > 2048 ? 1.5 : supersample
   const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
+  canvas.width = Math.round(w * scale)
+  canvas.height = Math.round(h * scale)
   const ctx = canvas.getContext('2d')!
+  ctx.scale(scale, scale)
   draw(ctx, w, h)
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
-  tex.anisotropy = 8
+  tex.anisotropy = 16
+  tex.minFilter = THREE.LinearMipmapLinearFilter
+  tex.magFilter = THREE.LinearFilter
   tex.needsUpdate = true
   return tex
 }
@@ -217,7 +222,7 @@ function makePinStripTex(
       ctx.fillText(text, px, cy + 1)
     }
   })
-  tex.anisotropy = 8
+  tex.anisotropy = 16
   return tex
 }
 

@@ -340,7 +340,7 @@ export function Scene3D({
         </mesh>
       )}
       <StudioEnvironment />
-      <InkOutlinePostProcess lineColor="#141a2c" thickness={1.15} opacity={0.96} />
+      <InkOutlinePostProcess lineColor="#141a2c" thickness={sandboxMode ? 0.86 : 0.96} opacity={0.92} />
 
       {/* Warm studio 3-point PBR lighting matching learn-esp32.vercel.app */}
       <hemisphereLight args={['#fffaf3', '#c2ae90', 0.65 * lightLevel + 0.18]} />
@@ -389,10 +389,17 @@ export function Scene3D({
               document.body.style.cursor = 'grabbing'
             }}
             onClick={(e) => {
+              // In Lab Wire Mode, let pin targets behind/inside component silhouettes receive clicks cleanly
+              if (sandboxMode && labToolMode === 'wire') {
+                if (e.intersections.some((hit) => hit.object.userData?.isPinTarget)) return
+              }
               e.stopPropagation()
               setSelected(comp.id)
             }}
             onPointerOver={(e) => {
+              if (sandboxMode && labToolMode === 'wire') {
+                if (e.intersections.some((hit) => hit.object.userData?.isPinTarget)) return
+              }
               e.stopPropagation()
               setHovered(comp.id)
               document.body.style.cursor = isBeingDragged ? 'grabbing' : isMoveMode ? 'grab' : 'pointer'

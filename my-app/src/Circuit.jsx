@@ -57,6 +57,8 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
   const setSketchParam = useSimulatorStore((s) => s.setSketchParam)
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const sandboxComponents = useSandboxStore((s) => s.components)
+  const pendingPin = useSandboxStore((s) => s.pendingPin)
+  const cancelPendingPin = useSandboxStore((s) => s.cancelPendingPin)
   const enterBlankBench = useSandboxStore((s) => s.enterBlankBench)
   const exitSandbox = useSandboxStore((s) => s.exitSandbox)
   const moveComponent = useSandboxStore((s) => s.moveComponent)
@@ -95,11 +97,39 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
           />
         </Suspense>
 
-        {/* Live 3D Pin Hover Indicator in Sandbox Click-to-Wire Mode */}
-        {sandboxMode && hoveredPinLabel && (
-          <div className="sandbox-pin-tooltip" role="status" aria-live="polite">
+        {/* Live 3D Pin Hover & Active Wiring Guide Pill in Lab Wire Mode */}
+        {sandboxMode && (pendingPin || hoveredPinLabel) && (
+          <div
+            className={`sandbox-pin-tooltip${pendingPin ? ' is-pending' : ''}`}
+            role="status"
+            aria-live="polite"
+          >
             <span className="pin-dot" />
-            <span>{hoveredPinLabel}</span>
+            {pendingPin ? (
+              hoveredPinLabel && hoveredPinLabel !== pendingPin.label ? (
+                <span>
+                  ต่อสาย <b>{pendingPin.label}</b> ➔ <b>{hoveredPinLabel}</b> (คลิกเพื่อเชื่อม)
+                </span>
+              ) : (
+                <span>
+                  เริ่มจาก <b>{pendingPin.label}</b> → คลิกขาปลายทางบนอุปกรณ์ (หรือกด Esc)
+                </span>
+              )
+            ) : (
+              <span>
+                คลิกขา <b>{hoveredPinLabel}</b> เพื่อเริ่มต่อสาย
+              </span>
+            )}
+            {pendingPin && (
+              <button
+                type="button"
+                className="pin-cancel-btn"
+                onClick={cancelPendingPin}
+                aria-label="ยกเลิกการต่อสาย"
+              >
+                ✕ ยกเลิก
+              </button>
+            )}
           </div>
         )}
 

@@ -331,22 +331,44 @@ async function main() {
     await page.getByRole('button', { name: 'Move led-2 right' }).click()
     await page.locator('.lab-stage-toolbar .lab-tool-btn', { hasText: 'ต่อสายเอง' }).click()
     await page.getByRole('tab', { name: /2\. ต่อสาย/ }).click()
-    // Wire the 3 beginner LED connections manually and verify live guide completes!
-    await page.getByLabel('From component').selectOption('esp32-1')
-    await page.getByLabel('From pin').selectOption('18')
-    await page.getByLabel('To component').selectOption('resistor-1')
-    await page.getByLabel('To pin').selectOption('a')
-    await page.locator('.sandbox-connect-btn').click()
-    await page.getByLabel('From component').selectOption('resistor-1')
-    await page.getByLabel('From pin').selectOption('b')
-    await page.getByLabel('To component').selectOption('led-2')
-    await page.getByLabel('To pin').selectOption('anode')
-    await page.locator('.sandbox-connect-btn').click()
-    await page.getByLabel('From component').selectOption('led-2')
-    await page.getByLabel('From pin').selectOption('cathode')
-    await page.getByLabel('To component').selectOption('esp32-1')
-    await page.getByLabel('To pin').selectOption('GND_L')
-    await page.locator('.sandbox-connect-btn').click()
+    await page.waitForTimeout(700)
+
+    // Wire ALL 3 beginner LED connections by ACTUALLY CLICKING REAL 3D PINS ON THE WEBGL CANVAS!
+    const click3DPin = async (compId, pinId) => {
+      const pos = await page.evaluate(
+        ([c, p]) => window.__getLabPinClientPos?.(c, p) ?? null,
+        [compId, pinId],
+      )
+      assert.ok(pos, `Expected projected 3D screen position for pin ${compId}:${pinId}`)
+      await page.mouse.move(pos.x, pos.y)
+      await page.waitForTimeout(120)
+      await page.mouse.click(pos.x, pos.y)
+      await page.waitForTimeout(180)
+      return pos
+    }
+
+    // Wire 1: ESP32 GPIO 18 -> Resistor Lead A (plus capture live rubber-band preview mid-wire!)
+    await click3DPin('esp32-1', '18')
+    await page.waitForSelector('.sandbox-pin-tooltip.is-pending')
+    const resAPos = await page.evaluate(() => window.__getLabPinClientPos?.('resistor-1', 'a') ?? null)
+    assert.ok(resAPos, 'Expected projected 3D position for resistor-1:a')
+    await page.mouse.move(resAPos.x, resAPos.y)
+    await page.waitForTimeout(260)
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-lab-3d-pin-wiring.png') })
+    await page.mouse.click(resAPos.x, resAPos.y)
+    await page.waitForTimeout(220)
+    assert.equal(await page.locator('.sandbox-wire-item').count(), 1, 'Real 3D pin click must create wire 1')
+
+    // Wire 2: Resistor Lead B -> LED Anode (+)
+    await click3DPin('resistor-1', 'b')
+    await click3DPin('led-2', 'anode')
+    assert.equal(await page.locator('.sandbox-wire-item').count(), 2, 'Real 3D pin click must create wire 2')
+
+    // Wire 3: LED Cathode (-) -> ESP32 GND_L
+    await click3DPin('led-2', 'cathode')
+    await click3DPin('esp32-1', 'GND_L')
+    assert.equal(await page.locator('.sandbox-wire-item').count(), 3, 'Real 3D pin click must create wire 3')
+
     await page.waitForSelector('.beginner-guide-card.is-complete')
     await page.waitForTimeout(450)
     await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-lab-beginner-wired.png') })
