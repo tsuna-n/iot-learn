@@ -57,7 +57,7 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
   const setSketchParam = useSimulatorStore((s) => s.setSketchParam)
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const sandboxComponents = useSandboxStore((s) => s.components)
-  const cloneFromLesson = useSandboxStore((s) => s.cloneFromLesson)
+  const enterBlankBench = useSandboxStore((s) => s.enterBlankBench)
   const exitSandbox = useSandboxStore((s) => s.exitSandbox)
 
   const [hoveredCalloutId, setHoveredCalloutId] = useState(null)
@@ -175,7 +175,7 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
           <button
             type="button"
             className={`sandbox-launch-btn${sandboxMode ? ' is-active' : ''}`}
-            onClick={() => (sandboxMode ? exitSandbox() : cloneFromLesson(lesson.id, boardVariant))}
+            onClick={() => (sandboxMode ? exitSandbox() : enterBlankBench(boardVariant, 'parts'))}
           >
             {sandboxMode ? '✕ ออกจาก IoT Lab' : '⚡ ทดลองต่อวงจรอิสระ (IoT Lab)'}
           </button>
@@ -186,7 +186,7 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
 
         {/* Selected Component floating inspector & live 3D parameter popover (LED color/rate, Resistor Ω) */}
         {selectedDef && selectedInst && (
-          <div className="selected-part-pill" role="status" aria-live="polite">
+          <div className={`selected-part-pill${sandboxMode ? ' is-sandbox' : ''}`} role="status" aria-live="polite">
             <div className="selected-part-head">
               <div>
                 <strong>{selectedDef.name}</strong>

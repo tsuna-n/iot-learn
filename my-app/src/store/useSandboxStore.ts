@@ -90,13 +90,13 @@ function makeBaseBench(): ComponentInstance[] {
     {
       id: 'esp32-1',
       definitionId: 'esp32',
-      transform: { position: { x: -4.2, y: 0, z: 0.4 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+      transform: { position: { x: -4.65, y: 0, z: 0.4 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
       properties: {},
     },
     {
       id: 'bb-1',
       definitionId: 'breadboard',
-      transform: { position: { x: 2.2, y: 0, z: 0.2 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+      transform: { position: { x: 2.4, y: 0, z: 0.2 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
       properties: {},
     },
   ]
@@ -132,8 +132,11 @@ const LARGE_OFF_BREADBOARD = new Set([
   'lcd',
 ])
 
+export type LabPanelTab = 'parts' | 'wire' | 'run' | 'list'
+
 interface SandboxState {
   sandboxMode: boolean
+  activeLabTab: LabPanelTab
   components: ComponentInstance[]
   wires: SceneWireSpec[]
   electricalCheck: ElectricalCheckResult
@@ -149,7 +152,8 @@ interface SandboxState {
   history: HistorySnapshot[]
   savedCircuits: SavedSandboxCircuit[]
 
-  enterBlankBench: (variant?: Esp32Variant) => void
+  enterBlankBench: (variant?: Esp32Variant, initialTab?: LabPanelTab) => void
+  setActiveLabTab: (tab: LabPanelTab) => void
   loadTemplate: (templateId: SandboxTemplate['id'], variant?: Esp32Variant) => void
   cloneFromLesson: (lessonId: string, variant?: Esp32Variant) => void
   exitSandbox: () => void
@@ -197,6 +201,7 @@ function pushHistory(state: SandboxState): HistorySnapshot[] {
 
 export const useSandboxStore = create<SandboxState>((set, get) => ({
   sandboxMode: false,
+  activeLabTab: 'parts',
   components: makeBaseBench(),
   wires: [],
   electricalCheck: emptyCheck,
@@ -211,11 +216,13 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   history: [],
   savedCircuits: readSavedCircuits(),
 
-  enterBlankBench: (variant = 'esp32-wroom-32') => {
+  enterBlankBench: (variant = 'esp32-wroom-32', initialTab) => {
     const components = makeBaseBench()
     const wires: SceneWireSpec[] = []
-    set({
+    set((state) => ({
       sandboxMode: true,
+      activeLabTab: initialTab ?? state.activeLabTab,
+      wireClickMode: true,
       components,
       wires,
       electricalCheck: checkElectricalRules(components, wires, variant),
@@ -225,8 +232,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       gpioModes: {},
       gpioPwm: {},
       history: [],
-    })
+    }))
   },
+
+  setActiveLabTab: (tab) => set({ activeLabTab: tab }),
 
   loadTemplate: (templateId, variant = 'esp32-wroom-32') => {
     const tpl = SANDBOX_TEMPLATES.find((t) => t.id === templateId) ?? SANDBOX_TEMPLATES[0]

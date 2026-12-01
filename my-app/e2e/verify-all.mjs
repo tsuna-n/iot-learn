@@ -307,9 +307,17 @@ async function main() {
     assert.ok(subText.includes('1 / 20'), `Expected persisted 1 / 20 completion after reload, got "${subText}"`)
     pass('Completion progress persisted in localStorage across reload')
 
-    // 8b. Verify Free IoT Wiring Sandbox Mode & Real-time Fault Alerts
-    await page.locator('.sandbox-launch-btn').click()
+    // 8b. Verify Sidebar Lab Menu ("เรียกอุปกรณ์ แล้วต่อสายเอง") & Free IoT Wiring Fault Alerts
+    await page.locator('.side-lab-btn').click()
     await page.waitForSelector('.sandbox-builder-card')
+    await page.waitForSelector('.sandbox-catalog-list .sandbox-part-card')
+    await page.waitForSelector('.fault-toast.is-ok')
+    // Summon an LED onto the blank bench and verify contextual wire CTA
+    await page.locator('.sandbox-summon-btn').first().click()
+    await page.waitForSelector('.sandbox-summoned-banner')
+    await page.waitForTimeout(550)
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-lab-summon-and-pins.png') })
+    await page.locator('.sandbox-summoned-banner button').click()
     await page.getByRole('button', { name: 'บอร์ดเปล่า' }).click()
     await page.waitForSelector('.fault-toast.is-ok')
     // Wire ESP32 3V3 directly to ESP32 GND -> must immediately trigger Short Circuit error alert
@@ -321,15 +329,17 @@ async function main() {
     await page.waitForSelector('.fault-toast.is-error')
     const faultText = await page.locator('.fault-toast.is-error').first().innerText()
     assert.ok(faultText.includes('ไฟฟ้าลัดวงจร'), `Expected short-circuit alert text, got "${faultText}"`)
+    await page.waitForTimeout(450)
     await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-sandbox-short-circuit-alert.png') })
     // Remove faulty wire -> must return to Circuit Safe
     await page.locator('.sandbox-wire-item button').first().click()
     await page.waitForSelector('.fault-toast.is-ok')
     await page.getByRole('button', { name: 'Exit IoT Lab mode' }).click()
     assert.equal(await page.locator('.sandbox-builder-card').count(), 0)
-    pass('Free IoT Lab Sandbox Mode & real-time short-circuit fault detection')
+    pass('Sidebar Lab DIY summon-and-wire flow & real-time short-circuit fault detection')
 
     // 9. Verify Mobile 390x844 layout (visible 3D canvas at top + zero horizontal overflow)
+    await page.close()
     const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 } })
     mobilePage.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(`[mobile] ${msg.text()}`)

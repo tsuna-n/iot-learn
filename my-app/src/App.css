@@ -2995,11 +2995,11 @@
 
 .sandbox-builder-card {
   position: absolute;
-  top: 116px;
+  top: 108px;
   left: 44px;
   z-index: 17;
-  width: 288px;
-  max-height: calc(100% - 175px);
+  width: 304px;
+  max-height: calc(100% - 172px);
   display: flex;
   flex-direction: column;
   background: var(--card-soft);
@@ -3052,6 +3052,116 @@
 .sandbox-quick-actions button:hover {
   border-color: var(--accent);
   color: var(--accent-deep);
+}
+
+.sandbox-quick-actions button.is-active {
+  background: #e8f8f2;
+  border-color: #27a689;
+  color: #165e4d;
+}
+
+.sandbox-pending-sticky {
+  margin: 0 10px 6px;
+}
+
+.sandbox-catalog-tab {
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+
+.sandbox-summoned-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1.5px solid #27a689;
+  background: #e8f8f2;
+  color: #14532d;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.sandbox-summoned-banner button {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sandbox-search-input {
+  padding: 6px 9px !important;
+  font-size: 12px !important;
+}
+
+.sandbox-cat-pills {
+  padding: 0 0 6px !important;
+  gap: 4px !important;
+}
+
+.sandbox-cat-pills button {
+  padding: 3px 7px !important;
+  font-size: 10.5px !important;
+}
+
+.sandbox-catalog-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.sandbox-part-card {
+  gap: 7px !important;
+  padding: 6px 7px !important;
+  border-radius: 10px !important;
+}
+
+.sandbox-part-img {
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 8px !important;
+}
+
+.sandbox-part-card .lab-part-name {
+  font-size: 11.8px;
+}
+
+.sandbox-part-card .lab-model-badge {
+  font-size: 9.8px;
+  padding: 1px 5px;
+}
+
+.sandbox-part-card .lab-part-spec {
+  font-size: 9.8px;
+}
+
+.sandbox-summon-btn {
+  padding: 5px 8px !important;
+  font-size: 11px !important;
+}
+
+.lab-drawer-bar-2col {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.selected-part-pill.is-sandbox {
+  top: auto;
+  bottom: 76px;
+  left: auto;
+  right: 22px;
+  transform: none;
 }
 
 .sandbox-tabs {

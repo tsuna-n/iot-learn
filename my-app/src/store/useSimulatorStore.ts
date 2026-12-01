@@ -234,6 +234,9 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
     const nextInput = lesson.initialInput ?? 0
     const params = get().sketchParams[lesson.id] ?? {}
     lastSerialTickBucket = -1
+    if (useSandboxStore.getState().sandboxMode) {
+      useSandboxStore.getState().exitSandbox()
+    }
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `#${lesson.id}`)
     }

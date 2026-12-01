@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { ESP32_VARIANTS } from '../../engine/esp32Pinout.ts'
+import { ESP32_VARIANTS, type Esp32PinSpec } from '../../engine/esp32Pinout.ts'
 import type { SimulationSnapshot } from '../../engine/simulationEngine.ts'
 import type { SandboxComponentLiveState } from '../../engine/sandboxRuntime.ts'
 import type { ComponentInstance } from '../../engine/types.ts'
@@ -98,89 +98,247 @@ function SelectionRing({ radius = 0.85, visible }: { radius?: number; visible: b
   )
 }
 
-/* ── 1. ESP32-WROOM-32 DevKit V1 (Exact learn-esp32.vercel.app Design) ──── */
+/* ── 1. ESP32-WROOM-32 / ESP32-C3 DevKit (Exact learn-esp32.vercel.app Design + Crisp Pinout) ── */
 
-const ESP_LEFT_LABELS = ['3V3', 'EN', 'VP', 'VN', '34', '35', '32', '33', '25', '26', '27', '14', '12', 'GND', '13']
-const ESP_RIGHT_LABELS = ['GND', '23', '22', 'TX', 'RX', '21', '19', '18', '5', '17', '16', '4', '2', '15', 'VIN']
+function shortPinLabel(pin: Esp32PinSpec, variantId: string): string {
+  if (pin.id === 'GND_L' || pin.id === 'GND') return 'GND'
+  if (pin.id === 'VIN') return variantId === 'esp32-c3' ? '5V' : 'VIN'
+  if (pin.id === '3V3') return '3V3'
+  if (pin.id === 'EN') return 'EN'
+  if (pin.label.startsWith('TX')) return 'TX'
+  if (pin.label.startsWith('RX')) return 'RX'
+  if (pin.gpio !== undefined) return String(pin.gpio)
+  return pin.id
+}
+
+function pinBadgeColors(pin: Esp32PinSpec): { bg: string; border: string; fg: string } {
+  if (pin.capabilities.includes('power')) {
+    return { bg: '#d93829', border: '#7f1d1d', fg: '#ffffff' }
+  }
+  if (pin.capabilities.includes('ground')) {
+    return { bg: '#1e293b', border: '#0f172a', fg: '#ffffff' }
+  }
+  if (pin.id === 'EN' || pin.label.startsWith('TX') || pin.label.startsWith('RX')) {
+    return { bg: '#4338ca', border: '#1e1b4b', fg: '#ffffff' }
+  }
+  return { bg: '#fffdf8', border: '#192030', fg: '#0f172a' }
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.lineTo(x + w - r, y)
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+  ctx.lineTo(x + w, y + h - r)
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+  ctx.lineTo(x + r, y + h)
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+  ctx.lineTo(x, y + r)
+  ctx.quadraticCurveTo(x, y, x + r, y)
+  ctx.closePath()
+}
+
+function makePinStripTex(
+  pins: Esp32PinSpec[],
+  side: 'left' | 'right',
+  variantId: string,
+): THREE.CanvasTexture {
+  // Plane width = 5.52 (matching PCB X: -2.76..+2.76), depth = 1.12 along Z
+  // 1024x210 provides >3.5x supersampling at default zoom with 4x lighter GPU memory
+  const tex = makeCanvasTex(1024, 210, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h)
+    // Right strip sits at z ∈ [-2.48, -1.36]: PCB edge is at canvas bottom (y = h)
+    // Left strip sits at z ∈ [+1.36, +2.48]: PCB edge is at canvas top (y = 0)
+    const pcbEdgeY = side === 'right' ? h - 3 : 3
+    const innerRowY = side === 'right' ? h - 59 : 59
+    const outerRowY = side === 'right' ? 52 : h - 52
+    const pillW = 86
+    const pillH = 66
+
+    // Draw outer-row stems first so inner pills cleanly sit above stems without clutter
+    for (const pin of pins) {
+      const worldX = -1.95 + pin.row * 0.278
+      const px = ((worldX + 2.76) / 5.52) * w
+      const isOuter = pin.row % 2 === 1
+      const targetY = isOuter ? outerRowY : innerRowY
+      const colors = pinBadgeColors(pin)
+
+      ctx.strokeStyle = isOuter ? 'rgba(25, 32, 48, 0.58)' : 'rgba(25, 32, 48, 0.82)'
+      ctx.lineWidth = 3.2
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.moveTo(px, pcbEdgeY)
+      ctx.lineTo(px, targetY)
+      ctx.stroke()
+
+      // Small pin anchor dot right at PCB header edge
+      ctx.fillStyle = colors.bg === '#fffdf8' ? '#192030' : colors.bg
+      ctx.beginPath()
+      ctx.arc(px, pcbEdgeY, 5, 0, Math.PI * 2)
+      ctx.fill()
+    }
+
+    // Draw crisp staggered color-coded pills
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    for (const pin of pins) {
+      const worldX = -1.95 + pin.row * 0.278
+      const px = ((worldX + 2.76) / 5.52) * w
+      const cy = pin.row % 2 === 1 ? outerRowY : innerRowY
+      const text = shortPinLabel(pin, variantId)
+      const colors = pinBadgeColors(pin)
+      const rx = px - pillW / 2
+      const ry = cy - pillH / 2
+
+      // Soft lift shadow
+      ctx.fillStyle = 'rgba(20, 26, 44, 0.16)'
+      drawRoundedRect(ctx, rx + 2, ry + 3.5, pillW, pillH, 14)
+      ctx.fill()
+
+      // Pill body + crisp outline
+      ctx.fillStyle = colors.bg
+      drawRoundedRect(ctx, rx, ry, pillW, pillH, 14)
+      ctx.fill()
+      ctx.strokeStyle = colors.border
+      ctx.lineWidth = 3.8
+      ctx.stroke()
+
+      // Bold high-contrast pin number
+      const fontSize = text.length >= 3 ? 34 : 43
+      ctx.fillStyle = colors.fg
+      ctx.font = `800 ${fontSize}px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif`
+      ctx.fillText(text, px, cy + 1)
+    }
+  })
+  tex.anisotropy = 8
+  return tex
+}
 
 export function StudioEsp32Model({ snapshot, selected, hovered }: StudioModelProps) {
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
   const variant = ESP32_VARIANTS[boardVariant]
   const pwrOn = true
   const io2On = Boolean(snapshot.running && snapshot.onboardLed)
+  const rightStripRef = useRef<THREE.Mesh | null>(null)
+  const leftStripRef = useRef<THREE.Mesh | null>(null)
 
-  const pcbTex = useMemo(
-    () =>
-      makeCanvasTex(1024, 512, (ctx, w, h) => {
-        ctx.fillStyle = '#2a303f'
-        ctx.fillRect(0, 0, w, h)
-
-        // Subtle PCB routing sheen lines
-        ctx.strokeStyle = 'rgba(255,255,255,0.035)'
-        ctx.lineWidth = 2
-        for (let i = 0; i < 18; i++) {
-          ctx.beginPath()
-          ctx.moveTo(220, 48 + i * 24)
-          ctx.lineTo(860, 48 + i * 24)
-          ctx.stroke()
-        }
-
-        // Mounting corner copper rings
-        for (const [cx, cy] of [
-          [42, 42],
-          [42, h - 42],
-          [w - 42, 42],
-          [w - 42, h - 42],
-        ]) {
-          ctx.fillStyle = '#dcbf74'
-          ctx.beginPath()
-          ctx.arc(cx, cy, 22, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.fillStyle = '#151822'
-          ctx.beginPath()
-          ctx.arc(cx, cy, 12, 0, Math.PI * 2)
-          ctx.fill()
-        }
-
-        // Pin silkscreen labels along both header edges (aligned with x = -1.95 + row*0.278 across width 5.52)
-        ctx.font = '700 22px "Barlow Semi Condensed", "IBM Plex Mono", sans-serif'
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        for (let r = 0; r < 15; r++) {
-          const worldX = -1.95 + r * 0.278
-          const px = ((worldX + 2.76) / 5.52) * w
-
-          // Right-side header (z = -1.12 -> top of texture)
-          ctx.fillStyle = '#d4b26e'
-          ctx.beginPath()
-          ctx.arc(px, 46, 13, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.fillStyle = 'rgba(241,238,230,0.92)'
-          ctx.fillText(ESP_RIGHT_LABELS[r], px, 84)
-
-          // Left-side header (z = +1.12 -> bottom of texture)
-          ctx.fillStyle = '#d4b26e'
-          ctx.beginPath()
-          ctx.arc(px, h - 46, 13, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.fillStyle = 'rgba(241,238,230,0.92)'
-          ctx.fillText(ESP_LEFT_LABELS[r], px, h - 84)
-        }
-
-        // Silkscreen component labels (EN, BOOT, PWR, IO2, DEVKIT V1)
-        ctx.fillStyle = 'rgba(241,238,230,0.88)'
-        ctx.font = '700 24px "Barlow Semi Condensed", sans-serif'
-        ctx.fillText('EN', 872, 132)
-        ctx.fillText('BOOT', 872, h - 132)
-        ctx.font = '700 18px "Barlow Semi Condensed", sans-serif'
-        ctx.fillText('PWR', 756, 152)
-        ctx.fillText('IO2', 756, h - 152)
-        ctx.fillStyle = 'rgba(241,238,230,0.58)'
-        ctx.font = '600 19px "Barlow Semi Condensed", sans-serif'
-        ctx.fillText(variant.name.toUpperCase(), 660, h / 2)
-      }),
-    [variant.name],
+  const leftPins = useMemo(
+    () => variant.pins.filter((p) => p.side === 'left').sort((a, b) => a.row - b.row),
+    [variant],
   )
+  const rightPins = useMemo(
+    () => variant.pins.filter((p) => p.side === 'right').sort((a, b) => a.row - b.row),
+    [variant],
+  )
+
+  useEffect(() => {
+    rightStripRef.current?.layers.set(1)
+    leftStripRef.current?.layers.set(1)
+  }, [boardVariant])
+
+  const pcbTex = useMemo(() => {
+    const tex = makeCanvasTex(1024, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#2a303f'
+      ctx.fillRect(0, 0, w, h)
+
+      // Subtle PCB routing sheen lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)'
+      ctx.lineWidth = 2
+      for (let i = 0; i < 18; i++) {
+        ctx.beginPath()
+        ctx.moveTo(220, 48 + i * 24)
+        ctx.lineTo(860, 48 + i * 24)
+        ctx.stroke()
+      }
+
+      // Mounting corner copper rings
+      for (const [cx, cy] of [
+        [42, 42],
+        [42, h - 42],
+        [w - 42, 42],
+        [w - 42, h - 42],
+      ]) {
+        ctx.fillStyle = '#dcbf74'
+        ctx.beginPath()
+        ctx.arc(cx, cy, 22, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#151822'
+        ctx.beginPath()
+        ctx.arc(cx, cy, 12, 0, Math.PI * 2)
+        ctx.fill()
+      }
+
+      // High-contrast pin pads & silkscreen labels synced 1:1 with ESP32_VARIANTS[boardVariant]
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      for (const pin of variant.pins) {
+        const worldX = -1.95 + pin.row * 0.278
+        const px = ((worldX + 2.76) / 5.52) * w
+        const isRight = pin.side === 'right'
+        const padY = isRight ? 46 : h - 46
+        const labelY = isRight ? 87 : h - 87
+        const text = shortPinLabel(pin, variant.id)
+
+        ctx.fillStyle = '#d4b26e'
+        ctx.beginPath()
+        ctx.arc(px, padY, 13, 0, Math.PI * 2)
+        ctx.fill()
+
+        const pillW = text.length >= 3 ? 46 : 38
+        const pillH = 26
+        const isPower = pin.capabilities.includes('power')
+        const isGnd = pin.capabilities.includes('ground')
+        ctx.fillStyle = isPower ? '#c9382b' : isGnd ? '#111827' : 'rgba(15, 23, 42, 0.86)'
+        drawRoundedRect(ctx, px - pillW / 2, labelY - pillH / 2, pillW, pillH, 6)
+        ctx.fill()
+        ctx.strokeStyle = isPower ? '#fca5a5' : isGnd ? '#94a3b8' : 'rgba(255,255,255,0.45)'
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+
+        ctx.fillStyle = '#ffffff'
+        ctx.font = `800 ${text.length >= 3 ? 16 : 19}px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif`
+        ctx.fillText(text, px, labelY + 0.5)
+      }
+
+      // Silkscreen component labels (EN, BOOT, PWR, IO2, DEVKIT V1)
+      ctx.fillStyle = 'rgba(241,238,230,0.9)'
+      ctx.font = '700 24px "Barlow Semi Condensed", sans-serif'
+      ctx.fillText('EN', 872, 132)
+      ctx.fillText('BOOT', 872, h - 132)
+      ctx.font = '700 18px "Barlow Semi Condensed", sans-serif'
+      ctx.fillText('PWR', 756, 152)
+      ctx.fillText('IO2', 756, h - 152)
+      ctx.fillStyle = 'rgba(241,238,230,0.62)'
+      ctx.font = '600 19px "Barlow Semi Condensed", sans-serif'
+      ctx.fillText(variant.name.toUpperCase(), 660, h / 2)
+    })
+    tex.anisotropy = 8
+    return tex
+  }, [variant])
+
+  const rightStripTex = useMemo(
+    () => makePinStripTex(rightPins, 'right', variant.id),
+    [rightPins, variant.id],
+  )
+  const leftStripTex = useMemo(
+    () => makePinStripTex(leftPins, 'left', variant.id),
+    [leftPins, variant.id],
+  )
+
+  useEffect(() => {
+    return () => {
+      pcbTex.dispose()
+      rightStripTex.dispose()
+      leftStripTex.dispose()
+    }
+  }, [pcbTex, rightStripTex, leftStripTex])
 
   const shieldTex = useMemo(
     () =>
@@ -430,6 +588,26 @@ export function StudioEsp32Model({ snapshot, selected, hovered }: StudioModelPro
         </mesh>
       ))}
 
+      {/* Crisp Layer-1 External Pinout Ruler Strips along BOTH header edges (no ink-outline smudge!) */}
+      <mesh
+        ref={rightStripRef}
+        position={[0, 0.24, -1.92]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        renderOrder={4}
+      >
+        <planeGeometry args={[5.52, 1.12]} />
+        <meshBasicMaterial map={rightStripTex} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh
+        ref={leftStripRef}
+        position={[0, 0.24, 1.92]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        renderOrder={4}
+      >
+        <planeGeometry args={[5.52, 1.12]} />
+        <meshBasicMaterial map={leftStripTex} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+
       <SelectionRing radius={2.85} visible={selected || hovered} />
     </group>
   )
@@ -438,94 +616,94 @@ export function StudioEsp32Model({ snapshot, selected, hovered }: StudioModelPro
 /* ── 2. Solderless Breadboard (Warm Ivory #f5efe3 + Red/Blue Rails) ─────── */
 
 export function StudioBreadboardModel({ selected, hovered }: StudioModelProps) {
-  const topTex = useMemo(
-    () =>
-      makeCanvasTex(1600, 860, (ctx, w, h) => {
-        ctx.fillStyle = '#f5efe3'
-        ctx.fillRect(0, 0, w, h)
+  const topTex = useMemo(() => {
+    const tex = makeCanvasTex(1600, 860, (ctx, w, h) => {
+      ctx.fillStyle = '#f5efe3'
+      ctx.fillRect(0, 0, w, h)
 
-        const toPx = (wx: number) => ((wx + 4.1) / 8.2) * w
-        const toPz = (wz: number) => ((wz + 2.18) / 4.36) * h
+      const toPx = (wx: number) => ((wx + 4.1) / 8.2) * w
+      const toPz = (wz: number) => ((wz + 2.18) / 4.36) * h
 
-        // Recessed center DIP gutter
-        const gTop = toPz(0.06)
-        const gBot = toPz(0.26)
-        ctx.fillStyle = '#e5dcc9'
-        ctx.fillRect(0, gTop, w, gBot - gTop)
-        ctx.fillStyle = '#d3c8b2'
-        ctx.fillRect(0, gTop, w, 4)
+      // Recessed center DIP gutter
+      const gTop = toPz(0.06)
+      const gBot = toPz(0.26)
+      ctx.fillStyle = '#e5dcc9'
+      ctx.fillRect(0, gTop, w, gBot - gTop)
+      ctx.fillStyle = '#d3c8b2'
+      ctx.fillRect(0, gTop, w, 4)
 
-        // Power rail red (+) and blue (−) lines matching learn-esp32.vercel.app Ff()
-        ctx.fillStyle = '#d6574a'
-        ctx.fillRect(58, toPz(-1.38) - 4, w - 116, 8)
-        ctx.fillRect(58, toPz(1.58) - 4, w - 116, 8)
-        ctx.fillStyle = '#3d6fc4'
-        ctx.fillRect(58, toPz(-1.92) - 4, w - 116, 8)
-        ctx.fillRect(58, toPz(2.11) - 4, w - 116, 8)
+      // Power rail red (+) and blue (−) lines matching learn-esp32.vercel.app Ff()
+      ctx.fillStyle = '#d64538'
+      ctx.fillRect(58, toPz(-1.38) - 4, w - 116, 8)
+      ctx.fillRect(58, toPz(1.58) - 4, w - 116, 8)
+      ctx.fillStyle = '#2d63c4'
+      ctx.fillRect(58, toPz(-1.92) - 4, w - 116, 8)
+      ctx.fillRect(58, toPz(2.11) - 4, w - 116, 8)
 
-        // Rail polarity signs
-        ctx.font = '700 32px "Barlow Semi Condensed", sans-serif'
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        for (const xEdge of [32, w - 32]) {
-          ctx.fillStyle = '#3d6fc4'
-          ctx.fillText('−', xEdge, toPz(-1.78))
-          ctx.fillText('−', xEdge, toPz(1.98))
-          ctx.fillStyle = '#d6574a'
-          ctx.fillText('+', xEdge, toPz(-1.52))
-          ctx.fillText('+', xEdge, toPz(1.72))
+      // High-contrast rail polarity signs
+      ctx.font = '800 38px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      for (const xEdge of [32, w - 32]) {
+        ctx.fillStyle = '#2563eb'
+        ctx.fillText('−', xEdge, toPz(-1.78))
+        ctx.fillText('−', xEdge, toPz(1.98))
+        ctx.fillStyle = '#dc3c2e'
+        ctx.fillText('+', xEdge, toPz(-1.52))
+        ctx.fillText('+', xEdge, toPz(1.72))
+      }
+
+      // Tie-point sockets aligned 1:1 with getBreadboardHoleLocal(col, row)
+      const rows: Array<[string, number]> = [
+        ['top_neg', -1.78],
+        ['top_pos', -1.52],
+        ['a', -1.08],
+        ['b', -0.82],
+        ['c', -0.56],
+        ['d', -0.3],
+        ['e', -0.04],
+        ['f', 0.36],
+        ['g', 0.62],
+        ['h', 0.88],
+        ['i', 1.14],
+        ['j', 1.4],
+        ['bot_pos', 1.72],
+        ['bot_neg', 1.98],
+      ]
+
+      for (const [rowName, z] of rows) {
+        const pz = toPz(z)
+        const isRail = rowName.includes('pos') || rowName.includes('neg')
+        for (let col = 1; col <= 30; col++) {
+          if (isRail && col % 6 === 0) continue // Authentic 5-hole power bus gaps
+          const wx = -3.7 + (col - 1) * 0.255
+          const px = toPx(wx)
+          ctx.fillStyle = '#cfc5b2'
+          ctx.fillRect(px - 10, pz - 10, 20, 20)
+          ctx.fillStyle = '#242731'
+          ctx.fillRect(px - 7, pz - 7, 14, 14)
         }
 
-        // Tie-point sockets aligned 1:1 with getBreadboardHoleLocal(col, row)
-        const rows: Array<[string, number]> = [
-          ['top_neg', -1.78],
-          ['top_pos', -1.52],
-          ['a', -1.08],
-          ['b', -0.82],
-          ['c', -0.56],
-          ['d', -0.3],
-          ['e', -0.04],
-          ['f', 0.36],
-          ['g', 0.62],
-          ['h', 0.88],
-          ['i', 1.14],
-          ['j', 1.4],
-          ['bot_pos', 1.72],
-          ['bot_neg', 1.98],
-        ]
-
-        for (const [rowName, z] of rows) {
-          const pz = toPz(z)
-          const isRail = rowName.includes('pos') || rowName.includes('neg')
-          for (let col = 1; col <= 30; col++) {
-            if (isRail && col % 6 === 0) continue // Authentic 5-hole power bus gaps
-            const wx = -3.7 + (col - 1) * 0.255
-            const px = toPx(wx)
-            ctx.fillStyle = '#cfc5b2'
-            ctx.fillRect(px - 10, pz - 10, 20, 20)
-            ctx.fillStyle = '#2b2d35'
-            ctx.fillRect(px - 7, pz - 7, 14, 14)
-          }
-
-          if (!isRail) {
-            ctx.fillStyle = '#9a8f7e'
-            ctx.font = '700 26px "Barlow Semi Condensed", sans-serif'
-            ctx.fillText(rowName, 32, pz)
-            ctx.fillText(rowName, w - 32, pz)
-          }
+        if (!isRail) {
+          ctx.fillStyle = '#1f2636'
+          ctx.font = '800 28px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif'
+          ctx.fillText(rowName.toUpperCase(), 32, pz)
+          ctx.fillText(rowName.toUpperCase(), w - 32, pz)
         }
+      }
 
-        // Column index numbers (1, 5, 10, 15, 20, 25, 30)
-        ctx.fillStyle = '#9a8f7e'
-        ctx.font = '600 22px "Barlow Semi Condensed", sans-serif'
-        for (const col of [1, 5, 10, 15, 20, 25, 30]) {
-          const px = toPx(-3.7 + (col - 1) * 0.255)
-          ctx.fillText(String(col), px, toPz(-1.26))
-          ctx.fillText(String(col), px, toPz(1.56))
-        }
-      }),
-    [],
-  )
+      // Crisp high-contrast column index numbers (1, 5, 10, 15, 20, 25, 30)
+      ctx.fillStyle = '#1f2636'
+      ctx.font = '800 27px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif'
+      for (const col of [1, 5, 10, 15, 20, 25, 30]) {
+        const px = toPx(-3.7 + (col - 1) * 0.255)
+        ctx.fillText(String(col), px, toPz(-1.26))
+        ctx.fillText(String(col), px, toPz(1.56))
+      }
+    })
+    tex.anisotropy = 8
+    return tex
+  }, [])
 
   return (
     <group>

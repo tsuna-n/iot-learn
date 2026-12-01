@@ -85,7 +85,8 @@ export default function App() {
   const sandboxCheck = useSandboxStore((s) => s.electricalCheck)
   const sandboxGpioModes = useSandboxStore((s) => s.gpioModes)
   const sandboxGpioPwm = useSandboxStore((s) => s.gpioPwm)
-  const cloneFromLesson = useSandboxStore((s) => s.cloneFromLesson)
+  const enterBlankBench = useSandboxStore((s) => s.enterBlankBench)
+  const setActiveLabTab = useSandboxStore((s) => s.setActiveLabTab)
   const exitSandbox = useSandboxStore((s) => s.exitSandbox)
 
   const sandboxSketch = sandboxMode
@@ -186,8 +187,22 @@ export default function App() {
   }
 
   function toggleSandbox() {
-    if (sandboxMode) exitSandbox()
-    else cloneFromLesson(activeLesson.id, boardVariant)
+    if (sandboxMode) {
+      exitSandbox()
+    } else {
+      setActiveDrawer('none')
+      enterBlankBench(boardVariant, 'wire')
+    }
+  }
+
+  function openLabMenu() {
+    setActiveDrawer('none')
+    if (!sandboxMode) {
+      enterBlankBench(boardVariant, 'parts')
+      dispatchCamera('reset')
+    } else {
+      setActiveLabTab('parts')
+    }
   }
 
   const artboardStyle = artboard.compact
@@ -231,12 +246,13 @@ export default function App() {
         {/* Sidebar Navigation (matching learn-esp32.vercel.app) */}
         <nav className="sidebar" aria-label="Main">
           <ul className="side-nav">
-            <li className={activeDrawer === 'none' ? 'is-active' : undefined}>
+            <li className={activeDrawer === 'none' && !sandboxMode ? 'is-active' : undefined}>
               <button
                 type="button"
                 aria-label="Home workbench"
                 title="Home"
                 onClick={() => {
+                  if (sandboxMode) exitSandbox()
                   setActiveDrawer('none')
                   dispatchCamera('reset')
                 }}
@@ -272,8 +288,8 @@ export default function App() {
                 type="button"
                 className="side-lab-btn"
                 aria-label="IoT Lab catalog"
-                title="IoT LAB — เรียกอุปกรณ์ออกมาต่อเอง"
-                onClick={() => toggleDrawer('lab')}
+                title="IoT LAB — เรียกอุปกรณ์ แล้วต่อสายเอง"
+                onClick={openLabMenu}
               >
                 <SideNavIcon name="lab" />
                 <span className="side-label">{t(language, 'Lab')}</span>

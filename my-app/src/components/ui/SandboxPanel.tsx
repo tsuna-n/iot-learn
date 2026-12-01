@@ -1,55 +1,28 @@
 /**
- * SandboxPanel — Full Interactive Free IoT Lab ("ต่อเอง ทดลองเอง")
- * Features:
- * - Starter circuit templates (Blank, Traffic Light 3 LEDs, Alarm Buzzer, Servo+LED) & Clone Lesson
- * - 3D Click-to-Wire mode (click any 2 pins on ESP32 / Breadboard / Parts) + Dropdown Wire Builder
- * - Real-time Electrical Rules Checking (ERC) fault alerts
- * - Live GPIO Bench (toggle LOW / HIGH / BLINK / PWM 0-100% per wired GPIO & run live!)
- * - Reposition & Rotate added parts on the 3D bench + Undo history
- * - Save & Load custom circuits in localStorage
+ * SandboxPanel — DIY Free IoT Lab ("เรียกอุปกรณ์ แล้วต่อสายเอง")
+ * Workflow:
+ * 1. อุปกรณ์ (Summon): Browse illustrated hardware catalog (thumbnail, Thai/EN name, model) & spawn onto 3D bench
+ * 2. ต่อสาย (Wire): 3D Click-to-Wire directly on board/part pins + Dropdown wire builder + color picker
+ * 3. ทดลอง (Test): Power circuit & toggle wired GPIOs (LOW / HIGH / BLINK / PWM 0-100%)
+ * 4. จัดวาง (Arrange): Move, rotate, remove summoned parts + Save/Load custom circuits
+ * Real-time Electrical Rules Checking (ERC) monitors every wire for short circuits & faults.
  */
 
 import { useEffect, useMemo, useState } from 'react'
 import { componentRegistry } from '../../engine/componentRegistry.ts'
+import { ESP32_VARIANTS, type Esp32Variant } from '../../engine/esp32Pinout.ts'
 import {
-  SANDBOX_TEMPLATES,
   type SandboxGpioMode,
   evaluateSandboxCircuit,
 } from '../../engine/sandboxRuntime.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
-
-const ADDABLE_PARTS: Array<{
-  defId: string
-  label: string
-  props?: Record<string, unknown>
-}> = [
-  { defId: 'led', label: 'LED แดง', props: { color: '#e8392e' } },
-  { defId: 'led', label: 'LED เขียว', props: { color: '#22c55e' } },
-  { defId: 'led', label: 'LED น้ำเงิน', props: { color: '#2b7de9' } },
-  { defId: 'led', label: 'LED เหลือง', props: { color: '#f59e0b' } },
-  { defId: 'rgb-led', label: 'RGB LED' },
-  { defId: 'resistor', label: 'R 220Ω', props: { ohms: 220 } },
-  { defId: 'resistor', label: 'R 330Ω', props: { ohms: 330 } },
-  { defId: 'resistor', label: 'R 1kΩ', props: { ohms: 1000 } },
-  { defId: 'resistor', label: 'R 10kΩ', props: { ohms: 10000 } },
-  { defId: 'potentiometer', label: 'Potentiometer' },
-  { defId: 'ldr', label: 'LDR แสง' },
-  { defId: 'ultrasonic', label: 'HC-SR04' },
-  { defId: 'oled', label: 'OLED I2C' },
-  { defId: 'lcd', label: 'LCD 16×2' },
-  { defId: 'servo', label: 'SG90 Servo', props: { mode: 'gate' } },
-  { defId: 'dc-motor', label: 'DC Motor' },
-  { defId: 'h-bridge', label: 'L298N' },
-  { defId: 'relay', label: '5V Relay' },
-  { defId: 'water-pump', label: 'Water Pump' },
-  { defId: 'buzzer', label: 'Buzzer' },
-  { defId: 'neopixel-ring', label: 'NeoPixel' },
-  { defId: 'keypad', label: '4×3 Keypad' },
-  { defId: 'ir-sensor', label: 'IR Sensor' },
-  { defId: 'reed-switch', label: 'Reed Switch' },
-  { defId: 'stepper', label: 'Stepper' },
-]
+import {
+  LAB_CATALOG,
+  LAB_CATEGORY_TABS,
+  type LabCategory,
+  type LabHardwareItem,
+} from './labCatalog.ts'
 
 const WIRE_PALETTE = [
   { name: 'แดง (VCC)', hex: '#dc4a38' },
@@ -63,7 +36,10 @@ const WIRE_PALETTE = [
 
 const GPIO_MODES: SandboxGpioMode[] = ['LOW', 'HIGH', 'BLINK', 'PWM']
 
-function getSelectablePins(definitionId: string) {
+function getSelectablePins(definitionId: string, boardVariant: Esp32Variant) {
+  if (definitionId === 'esp32') {
+    return ESP32_VARIANTS[boardVariant].pins.map((p) => ({ id: p.id, label: p.label }))
+  }
   const def = componentRegistry.get(definitionId)
   if (!def) return []
   if (definitionId === 'breadboard') {
@@ -88,6 +64,8 @@ function getSelectablePins(definitionId: string) {
 
 export function SandboxPanel() {
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
+  const panelTab = useSandboxStore((s) => s.activeLabTab)
+  const setPanelTab = useSandboxStore((s) => s.setActiveLabTab)
   const components = useSandboxStore((s) => s.components)
   const wires = useSandboxStore((s) => s.wires)
   const electricalCheck = useSandboxStore((s) => s.electricalCheck)
@@ -100,8 +78,6 @@ export function SandboxPanel() {
   const savedCircuits = useSandboxStore((s) => s.savedCircuits)
 
   const enterBlankBench = useSandboxStore((s) => s.enterBlankBench)
-  const loadTemplate = useSandboxStore((s) => s.loadTemplate)
-  const cloneFromLesson = useSandboxStore((s) => s.cloneFromLesson)
   const exitSandbox = useSandboxStore((s) => s.exitSandbox)
   const addComponent = useSandboxStore((s) => s.addComponent)
   const removeComponent = useSandboxStore((s) => s.removeComponent)
@@ -121,7 +97,6 @@ export function SandboxPanel() {
   const loadSavedCircuit = useSandboxStore((s) => s.loadSavedCircuit)
   const deleteSavedCircuit = useSandboxStore((s) => s.deleteSavedCircuit)
 
-  const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
   const running = useSimulatorStore((s) => s.running)
   const elapsed = useSimulatorStore((s) => s.elapsed)
@@ -133,8 +108,10 @@ export function SandboxPanel() {
   const [fromPinId, setFromPinId] = useState('18')
   const [toCompId, setToCompId] = useState('bb-1')
   const [toPinId, setToPinId] = useState('top_pos1')
-  const [panelTab, setPanelTab] = useState<'wire' | 'parts' | 'run' | 'list'>('wire')
   const [saveName, setSaveName] = useState('')
+  const [category, setCategory] = useState<LabCategory>('all')
+  const [query, setQuery] = useState('')
+  const [lastAdded, setLastAdded] = useState<{ key: string; name: string; id: string } | null>(null)
 
   useEffect(() => {
     if (sandboxMode) {
@@ -158,16 +135,38 @@ export function SandboxPanel() {
     [sandboxMode, components, wires, gpioModes, gpioPwm, elapsed, electricalCheck.safeToPower, running],
   )
 
+  const filteredCatalog = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return LAB_CATALOG.filter((item) => {
+      if (category !== 'all' && item.category !== category) return false
+      if (!q) return true
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.model.toLowerCase().includes(q) ||
+        item.spec.toLowerCase().includes(q) ||
+        item.definitionId.toLowerCase().includes(q)
+      )
+    })
+  }, [category, query])
+
+  const countMatchingItem = (item: LabHardwareItem) =>
+    components.filter((c) => {
+      if (c.definitionId !== item.definitionId) return false
+      if (item.props?.color && c.properties.color !== item.props.color) return false
+      if (item.props?.ohms !== undefined && c.properties.ohms !== item.props.ohms) return false
+      return true
+    }).length
+
   const fromComp = components.find((c) => c.id === fromCompId) ?? components[0]
   const toComp = components.find((c) => c.id === toCompId) ?? components[components.length - 1] ?? components[0]
 
   const fromPins = useMemo(
-    () => (fromComp ? getSelectablePins(fromComp.definitionId) : []),
-    [fromComp],
+    () => (fromComp ? getSelectablePins(fromComp.definitionId, boardVariant) : []),
+    [fromComp, boardVariant],
   )
   const toPins = useMemo(
-    () => (toComp ? getSelectablePins(toComp.definitionId) : []),
-    [toComp],
+    () => (toComp ? getSelectablePins(toComp.definitionId, boardVariant) : []),
+    [toComp, boardVariant],
   )
 
   const resolvedFromPin = fromPins.some((p) => p.id === fromPinId) ? fromPinId : (fromPins[0]?.id ?? '')
@@ -176,6 +175,13 @@ export function SandboxPanel() {
   if (!sandboxMode) return null
 
   const faultyWireSet = new Set(electricalCheck.faultyWireIds)
+  const addedPartCount = Math.max(0, components.length - 2)
+
+  const handleSummonPart = (item: LabHardwareItem) => {
+    const newId = addComponent(item.definitionId, item.props, boardVariant)
+    setToCompId(newId)
+    setLastAdded({ key: item.key, name: item.name, id: newId })
+  }
 
   const handleConnect = () => {
     if (!fromComp || !toComp || !resolvedFromPin || !resolvedToPin) return
@@ -191,7 +197,7 @@ export function SandboxPanel() {
             <strong>✓ วงจรปลอดภัย (Circuit Safe)</strong>
             <span>
               {wires.length === 0
-                ? 'คลิกที่จุดขาบนฉาก 3D หรือเลือกเพิ่มอุปกรณ์เพื่อเริ่มต่อเอง — ระบบตรวจจับลัดวงจรและต่อผิดขั้วอัตโนมัติ'
+                ? '1) เรียกอุปกรณ์ลงบอร์ด → 2) คลิก 2 ขาบนฉาก 3D เพื่อต่อสายเอง (ตรวจลัดวงจรอัตโนมัติ)'
                 : `เชื่อมต่อแล้ว ${wires.length} เส้น · ${liveEval?.statusSummary ?? 'ไม่พบไฟฟ้าลัดวงจร'}`}
             </span>
           </div>
@@ -208,15 +214,15 @@ export function SandboxPanel() {
         )}
       </div>
 
-      {/* Left Floating Maker IoT Lab Builder Card */}
+      {/* Left Floating DIY IoT Lab Builder Card ("เรียกอุปกรณ์ แล้วต่อสายเอง") */}
       <aside className="sandbox-builder-card" aria-label="Free IoT Wiring Sandbox">
         <div className="sandbox-card-head">
           <div>
-            <strong>⚡ IoT Lab (ต่อเอง ทดลองเอง)</strong>
+            <strong>⚡ IoT Lab · เรียกอุปกรณ์ & ต่อสายเอง</strong>
             <small>
               {electricalCheck.errorCount > 0
                 ? `${electricalCheck.errorCount} จุดอันตราย · ${electricalCheck.warningCount} คำเตือน`
-                : `${components.length} อุปกรณ์ · ${wires.length} สาย · ${liveEval?.connectedGpios.length ?? 0} GPIO`}
+                : `เพิ่มแล้ว ${addedPartCount} ชิ้น · ${wires.length} สาย · ${liveEval?.connectedGpios.length ?? 0} GPIO`}
             </small>
           </div>
           <div className="sandbox-head-btns">
@@ -234,7 +240,7 @@ export function SandboxPanel() {
               type="button"
               className="mini-close-btn"
               onClick={exitSandbox}
-              title="ออกจากโหมดทดลองอิสระ"
+              title="ออกจากโหมด IoT Lab"
               aria-label="Exit IoT Lab mode"
             >
               ×
@@ -242,62 +248,46 @@ export function SandboxPanel() {
           </div>
         </div>
 
-        {/* Starter Templates & Quick Actions */}
+        {/* Clean DIY Quick Actions (no pre-wired templates or lesson cloning) */}
         <div className="sandbox-quick-actions">
           <button
             type="button"
             onClick={() => {
               enterBlankBench(boardVariant)
+              setLastAdded(null)
               dispatchCamera('reset')
             }}
           >
             บอร์ดเปล่า
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              cloneFromLesson(activeLessonId, boardVariant)
-              dispatchCamera('reset')
-            }}
-          >
-            คัดลอกบทเรียน
-          </button>
           <button type="button" onClick={() => clearWires(boardVariant)}>
             ล้างสายไฟ
           </button>
-        </div>
-
-        <div className="sandbox-templates-row" aria-label="Starter circuit templates">
-          {SANDBOX_TEMPLATES.filter((tpl) => tpl.id !== 'blank').map((tpl) => (
-            <button
-              key={tpl.id}
-              type="button"
-              className="sandbox-tpl-chip"
-              title={tpl.description}
-              onClick={() => {
-                loadTemplate(tpl.id, boardVariant)
-                setRunning(true)
-                setPanelTab('run')
-                dispatchCamera('reset')
-              }}
-            >
-              <span>{tpl.name}</span>
-              <small>{tpl.badge}</small>
-            </button>
-          ))}
-        </div>
-
-        {/* 4 Maker Tabs */}
-        <div className="sandbox-tabs" role="tablist">
           <button
             type="button"
-            role="tab"
-            aria-selected={panelTab === 'wire'}
-            className={panelTab === 'wire' ? 'is-active' : ''}
-            onClick={() => setPanelTab('wire')}
+            className={wireClickMode ? 'is-active' : undefined}
+            aria-pressed={wireClickMode}
+            onClick={() => setWireClickMode(!wireClickMode)}
+            title="เปิด/ปิดจุดขาคลิกต่อสายบนฉาก 3D"
           >
-            ต่อสาย ({wires.length})
+            {wireClickMode ? '● จุดขา 3D' : '○ จุดขา 3D'}
           </button>
+        </div>
+
+        {/* Pending 3D Pin Banner (always visible across tabs when user clicks a pin in 3D!) */}
+        {pendingPin && (
+          <div className="sandbox-pending-banner sandbox-pending-sticky">
+            <span>
+              กำลังลากสายจาก <b>{pendingPin.componentId}.{pendingPin.pinId}</b> → คลิกขาปลายทางบน 3D
+            </span>
+            <button type="button" onClick={cancelPendingPin}>
+              ยกเลิก
+            </button>
+          </div>
+        )}
+
+        {/* 4 Step-Ordered DIY Lab Tabs */}
+        <div className="sandbox-tabs" role="tablist">
           <button
             type="button"
             role="tab"
@@ -305,7 +295,16 @@ export function SandboxPanel() {
             className={panelTab === 'parts' ? 'is-active' : ''}
             onClick={() => setPanelTab('parts')}
           >
-            + อุปกรณ์
+            1. อุปกรณ์{addedPartCount > 0 ? ` (${addedPartCount})` : ''}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={panelTab === 'wire'}
+            className={panelTab === 'wire' ? 'is-active' : ''}
+            onClick={() => setPanelTab('wire')}
+          >
+            2. ต่อสาย ({wires.length})
           </button>
           <button
             type="button"
@@ -314,7 +313,7 @@ export function SandboxPanel() {
             className={panelTab === 'run' ? 'is-active' : ''}
             onClick={() => setPanelTab('run')}
           >
-            ทดลอง ({liveEval?.connectedGpios.length ?? 0})
+            3. ทดลอง ({liveEval?.connectedGpios.length ?? 0})
           </button>
           <button
             type="button"
@@ -323,11 +322,92 @@ export function SandboxPanel() {
             className={panelTab === 'list' ? 'is-active' : ''}
             onClick={() => setPanelTab('list')}
           >
-            จัดวาง
+            4. จัดวาง
           </button>
         </div>
 
-        {/* TAB 1: WIRE (3D Click-to-Wire + Dropdown Builder) */}
+        {/* TAB 1: SUMMON ILLUSTRATED COMPONENTS */}
+        {panelTab === 'parts' && (
+          <div className="sandbox-tab-body sandbox-catalog-tab">
+            {lastAdded && (
+              <div className="sandbox-summoned-banner">
+                <span>
+                  ✓ เรียก <b>{lastAdded.name}</b> ลงบอร์ดแล้ว
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWireClickMode(true)
+                    setPanelTab('wire')
+                  }}
+                >
+                  ต่อสายเลย →
+                </button>
+              </div>
+            )}
+
+            <input
+              type="search"
+              className="lab-search-input sandbox-search-input"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหาอุปกรณ์ หรือ รุ่น (LED, SG90, OLED)..."
+              aria-label="ค้นหาอุปกรณ์ IoT"
+            />
+
+            <div className="lab-cat-pills sandbox-cat-pills" role="tablist" aria-label="หมวดหมู่อุปกรณ์ IoT">
+              {LAB_CATEGORY_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={category === tab.id}
+                  className={category === tab.id ? 'is-active' : undefined}
+                  onClick={() => setCategory(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <ul className="sandbox-catalog-list">
+              {filteredCatalog.map((item) => {
+                const onBenchCount = countMatchingItem(item)
+                const justAdded = lastAdded?.key === item.key
+                return (
+                  <li key={item.key} className="lab-part-card sandbox-part-card">
+                    <img
+                      className="lab-part-img sandbox-part-img"
+                      src={item.thumbSvg}
+                      alt={`${item.name} (${item.model})`}
+                      width={42}
+                      height={42}
+                      loading="lazy"
+                    />
+                    <div className="lab-part-meta">
+                      <strong className="lab-part-name">{item.name}</strong>
+                      <div className="lab-part-model-row">
+                        <span className="lab-model-badge">{item.model}</span>
+                        <small className="lab-part-spec">{item.spec}</small>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className={`lab-summon-btn sandbox-summon-btn${justAdded ? ' is-added' : ''}`}
+                      onClick={() => handleSummonPart(item)}
+                      title={`เรียก ${item.name} (${item.model}) ลงบนบอร์ด 3D`}
+                    >
+                      {justAdded ? '✓ เพิ่ม' : '+ เรียก'}
+                      {onBenchCount > 0 && <em className="lab-count-pill">×{onBenchCount}</em>}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+
+        {/* TAB 2: WIRE YOURSELF (3D Click-to-Wire + Dropdown Builder) */}
         {panelTab === 'wire' && (
           <div className="sandbox-tab-body">
             <button
@@ -337,19 +417,21 @@ export function SandboxPanel() {
               onClick={() => setWireClickMode(!wireClickMode)}
             >
               <span>{wireClickMode ? '🎯 คลิกต่อสายบนฉาก 3D: เปิดอยู่' : '🎯 เปิดโหมดคลิกขาบนฉาก 3D'}</span>
-              <small>{wireClickMode ? 'คลิก 2 ขาบน 3D เพื่อต่อสาย' : 'คลิกเพื่อแสดงจุดขาบนบอร์ด'}</small>
+              <small>{wireClickMode ? 'คลิกขาต้นทาง → ขาปลายทางบน 3D เพื่อต่อสายเอง' : 'คลิกเพื่อแสดงจุดขาบนบอร์ดและอุปกรณ์'}</small>
             </button>
 
-            {pendingPin && (
-              <div className="sandbox-pending-banner">
-                <span>
-                  กำลังต่อจาก <b>{pendingPin.componentId}.{pendingPin.pinId}</b> → คลิกขาปลายทางบนฉาก 3D
-                </span>
-                <button type="button" onClick={cancelPendingPin}>
-                  ยกเลิก
-                </button>
-              </div>
-            )}
+            <div className="sandbox-colors" aria-label="Wire color">
+              {WIRE_PALETTE.map((c) => (
+                <button
+                  key={c.hex}
+                  type="button"
+                  title={c.name}
+                  className={`color-dot${selectedWireColor === c.hex ? ' is-selected' : ''}`}
+                  style={{ background: c.hex }}
+                  onClick={() => setSelectedWireColor(c.hex)}
+                />
+              ))}
+            </div>
 
             <label className="sandbox-field">
               <span>ต้นทาง (From)</span>
@@ -407,19 +489,6 @@ export function SandboxPanel() {
               </div>
             </label>
 
-            <div className="sandbox-colors" aria-label="Wire color">
-              {WIRE_PALETTE.map((c) => (
-                <button
-                  key={c.hex}
-                  type="button"
-                  title={c.name}
-                  className={`color-dot${selectedWireColor === c.hex ? ' is-selected' : ''}`}
-                  style={{ background: c.hex }}
-                  onClick={() => setSelectedWireColor(c.hex)}
-                />
-              ))}
-            </div>
-
             <button type="button" className="sandbox-connect-btn" onClick={handleConnect}>
               + ต่อสายจัมเปอร์ (Connect Wire)
             </button>
@@ -450,26 +519,6 @@ export function SandboxPanel() {
           </div>
         )}
 
-        {/* TAB 2: ADD COMPONENTS */}
-        {panelTab === 'parts' && (
-          <div className="sandbox-tab-body sandbox-parts-grid">
-            {ADDABLE_PARTS.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                className="sandbox-part-btn"
-                onClick={() => {
-                  const newId = addComponent(item.defId, item.props, boardVariant)
-                  setToCompId(newId)
-                  setPanelTab('wire')
-                }}
-              >
-                + {item.label}
-              </button>
-            ))}
-          </div>
-        )}
-
         {/* TAB 3: LIVE EXPERIMENT & PER-GPIO BENCH */}
         {panelTab === 'run' && (
           <div className="sandbox-tab-body">
@@ -488,7 +537,7 @@ export function SandboxPanel() {
 
             {liveEval && liveEval.connectedGpios.length === 0 ? (
               <p className="sandbox-empty-note">
-                ยังไม่มีขา GPIO ที่ต่อสายไว้ — ลองเลือกชุดตัวอย่าง <b>ไฟจราจร 3 สี</b> ด้านบน หรือต่อสายจาก ESP32 GPIO (เช่น 18, 19, 21) ไปยังอุปกรณ์ได้เลย
+                ยังไม่มีขา GPIO ที่ต่อสายไว้ — ไปที่แท็บ <b>1. อุปกรณ์</b> เพื่อเรียก LED/ตัวต้านทาน แล้วต่อสายจากขา GPIO (เช่น 18, 19, 21) ในแท็บ <b>2. ต่อสาย</b> ได้เลย
               </p>
             ) : (
               <div className="sandbox-gpio-list">

@@ -14,8 +14,10 @@ import { useSandboxStore } from '../../store/useSandboxStore.ts'
 
 const DEFAULT_POS = new THREE.Vector3(9.4, 10.6, 11.2)
 const DEFAULT_TARGET = new THREE.Vector3(-0.35, 0.25, -0.35)
+const SANDBOX_TARGET = new THREE.Vector3(-3.85, 0.25, 2.35)
 const DEFAULT_AZIMUTH = Math.atan2(DEFAULT_POS.x - DEFAULT_TARGET.x, DEFAULT_POS.z - DEFAULT_TARGET.z)
 const DEFAULT_ORTHO_ZOOM = 56
+const SANDBOX_ORTHO_ZOOM = 46
 const SOLO_BOARD_ZOOM = 96
 
 export function CameraRig({
@@ -42,9 +44,15 @@ export function CameraRig({
 
   useEffect(() => {
     const isSolo = !sandboxMode && activeLessonId === 'meet-esp32'
-    desiredTargetRef.current.set(isSolo ? 0 : DEFAULT_TARGET.x, 0.35, isSolo ? 0 : DEFAULT_TARGET.z)
-    desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
-    desiredZoomRef.current = isSolo ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
+    if (sandboxMode) {
+      desiredTargetRef.current.copy(SANDBOX_TARGET)
+      desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
+      desiredZoomRef.current = SANDBOX_ORTHO_ZOOM
+    } else {
+      desiredTargetRef.current.set(isSolo ? 0 : DEFAULT_TARGET.x, 0.35, isSolo ? 0 : DEFAULT_TARGET.z)
+      desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
+      desiredZoomRef.current = isSolo ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
+    }
     animatingRef.current = true
   }, [activeLessonId, sandboxMode])
 
@@ -107,10 +115,17 @@ export function CameraRig({
 
     switch (cameraCommand.type) {
       case 'reset': {
-        const isSolo = useSimulatorStore.getState().activeLessonId === 'meet-esp32'
-        desiredTargetRef.current.set(isSolo ? 0 : DEFAULT_TARGET.x, 0.35, isSolo ? 0 : DEFAULT_TARGET.z)
-        desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
-        desiredZoomRef.current = isSolo ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
+        const inSandbox = useSandboxStore.getState().sandboxMode
+        const isSolo = !inSandbox && useSimulatorStore.getState().activeLessonId === 'meet-esp32'
+        if (inSandbox) {
+          desiredTargetRef.current.copy(SANDBOX_TARGET)
+          desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
+          desiredZoomRef.current = SANDBOX_ORTHO_ZOOM
+        } else {
+          desiredTargetRef.current.set(isSolo ? 0 : DEFAULT_TARGET.x, 0.35, isSolo ? 0 : DEFAULT_TARGET.z)
+          desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
+          desiredZoomRef.current = isSolo ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
+        }
         animatingRef.current = true
         break
       }
