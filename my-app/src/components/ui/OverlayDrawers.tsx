@@ -1,7 +1,10 @@
 /**
- * OverlayDrawers — Lessons curriculum list, Reference & Shortcuts,
- * Settings (Board Variant ESP32 vs ESP32-C3, Camera Projection, Audio, Callouts),
- * and preserved AI Tutor drawer.
+ * OverlayDrawers — Floating .flyout panels matching learn-esp32.vercel.app:
+ * - Lessons (with category filter & numbered/checked list)
+ * - Reference (keyboard shortcuts with tactile <kbd> badges + simulation fidelity disclosure)
+ * - Settings (reference toggle switches, board variant ESP32 vs ESP32-C3, camera projection, layout & progress reset)
+ * - Language (2-column native language picker)
+ * - AI Tutor (preserved backend-axum integration)
  */
 
 import { lessons } from '../../lessons.js'
@@ -9,6 +12,8 @@ import { ESP32_VARIANTS, type Esp32Variant } from '../../engine/esp32Pinout.ts'
 import { LESSON_SCENE_MAP } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import Tutor from '../../Tutor.jsx'
+import { CheckSvg } from './RefIcons.tsx'
+import { LANGUAGES, t } from './i18n.ts'
 
 interface LessonObj {
   id: string
@@ -16,6 +21,18 @@ interface LessonObj {
   category: string
   summary: string
 }
+
+const SHORTCUTS: Array<[string, string[], string]> = [
+  ['Pan', ['W', 'A', 'S', 'D'], 'Drag across bench'],
+  ['Zoom', ['+', '−'], 'Scroll or pinch'],
+  ['Turn 90°', ['Q', 'E'], 'Or orbit with mouse'],
+  ['Reset view', ['R'], 'Frame active circuit'],
+  ['Run / stop', ['Space'], 'Start or pause sketch'],
+  ['Switch lesson', ['[', ']'], 'Previous or next lesson'],
+  ['Close drawer', ['Esc'], 'Clear part selection'],
+  ['Resize schematic', [], 'Drag its top-left grip'],
+  ['Move schematic', [], 'Drag it anywhere else'],
+]
 
 export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
   const activeDrawer = useSimulatorStore((s) => s.activeDrawer)
@@ -31,27 +48,57 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
   const setCameraProjection = useSimulatorStore((s) => s.setCameraProjection)
   const showLabels = useSimulatorStore((s) => s.showLabels)
   const toggleLabels = useSimulatorStore((s) => s.toggleLabels)
+  const showGrid = useSimulatorStore((s) => s.showGrid)
+  const toggleGrid = useSimulatorStore((s) => s.toggleGrid)
+  const autoRotate = useSimulatorStore((s) => s.autoRotate)
+  const toggleAutoRotate = useSimulatorStore((s) => s.toggleAutoRotate)
+  const reducedMotion = useSimulatorStore((s) => s.reducedMotion)
+  const toggleReducedMotion = useSimulatorStore((s) => s.toggleReducedMotion)
   const showSchematicMini = useSimulatorStore((s) => s.showSchematicMini)
   const toggleSchematicMini = useSimulatorStore((s) => s.toggleSchematicMini)
   const audioEnabled = useSimulatorStore((s) => s.audioEnabled)
   const setAudioEnabled = useSimulatorStore((s) => s.setAudioEnabled)
+  const language = useSimulatorStore((s) => s.language)
+  const setLanguage = useSimulatorStore((s) => s.setLanguage)
+  const resetLayout = useSimulatorStore((s) => s.resetLayout)
+  const resetProgress = useSimulatorStore((s) => s.resetProgress)
 
   if (activeDrawer === 'none' || activeDrawer === 'components') return null
 
   const categories = ['All lessons', ...new Set(lessons.map((l) => l.category))]
   const filtered = categoryFilter === 'All lessons' ? lessons : lessons.filter((l) => l.category === categoryFilter)
+  const currentLangObj = LANGUAGES.find((l) => l.code === language) ?? LANGUAGES[0]
+
+  const topOffsets: Record<string, string> = {
+    lessons: '104px',
+    reference: '132px',
+    settings: '148px',
+    language: '120px',
+    tutor: '124px',
+  }
 
   return (
-    <aside className="stage-drawer" aria-label={`${activeDrawer} panel`}>
-      <div className="stage-drawer-head">
-        <h2>{activeDrawer.toUpperCase()}</h2>
-        <button type="button" className="mini-close-btn" onClick={() => setActiveDrawer('none')} aria-label={`Close ${activeDrawer} drawer`}>
-          ×
-        </button>
-      </div>
-
+    <aside
+      className="flyout stage-drawer"
+      data-kind={activeDrawer}
+      style={{ ['--top' as string]: topOffsets[activeDrawer] ?? '112px' }}
+      aria-label={`${activeDrawer} panel`}
+    >
       {activeDrawer === 'lessons' && (
-        <div className="drawer-body">
+        <>
+          <header className="flyout-head">
+            <h2>{t(language, 'Lessons')}</h2>
+            <span>{completedIds.length}/{lessons.length}</span>
+            <button
+              type="button"
+              className="mini-close-btn"
+              onClick={() => setActiveDrawer('none')}
+              aria-label="Close lessons drawer"
+            >
+              ×
+            </button>
+          </header>
+
           <select
             className="drawer-select"
             aria-label="Filter lessons by category"
@@ -62,7 +109,8 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
-          <ul className="drawer-lesson-list">
+
+          <ol className="fly-list">
             {filtered.map((item) => {
               const idx = lessons.findIndex((l) => l.id === item.id)
               const scene = LESSON_SCENE_MAP.get(item.id)
@@ -72,48 +120,163 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
                 <li key={item.id}>
                   <button
                     type="button"
-                    className={`drawer-lesson-btn${isActive ? ' is-active' : ''}${isDone ? ' is-done' : ''}`}
+                    className={`drawer-lesson-btn${isActive ? ' is-current is-active' : ''}${isDone ? ' is-done' : ''}`}
                     onClick={() => {
                       selectLesson(item.id)
                       setActiveDrawer('none')
                     }}
                   >
-                    <span className="drawer-step">{isDone ? '✓' : String(idx + 1).padStart(2, '0')}</span>
-                    <span>
-                      <strong>{scene?.referenceTitle ?? item.title}</strong>
+                    <span className="fly-num">
+                      {isDone ? <CheckSvg /> : idx + 1}
+                    </span>
+                    <span className="fly-text">
+                      <b>{scene?.referenceTitle ?? item.title}</b>
                       <small>{item.category}</small>
                     </span>
                   </button>
                 </li>
               )
             })}
-          </ul>
-        </div>
+          </ol>
+        </>
       )}
 
       {activeDrawer === 'reference' && (
-        <div className="drawer-body reference-copy">
-          <h3>3D Camera & Shortcuts</h3>
-          <dl className="shortcut-grid">
-            <dt>Drag / Scroll</dt><dd>Orbit, pan, and zoom the 3D bench</dd>
-            <dt>W · A · S · D</dt><dd>Pan camera across the breadboard</dd>
-            <dt>Q · E</dt><dd>Rotate camera left / right</dd>
-            <dt>+ · − · R</dt><dd>Zoom in, zoom out, reset camera</dd>
-            <dt>Click Part</dt><dd>Select part or interact (Fridge door, Touch pads, Keypad, Pot)</dd>
-          </dl>
+        <>
+          <header className="flyout-head">
+            <h2>{t(language, 'Reference')}</h2>
+            <span>{t(language, 'Controls')}</span>
+            <button
+              type="button"
+              className="mini-close-btn"
+              onClick={() => setActiveDrawer('none')}
+              aria-label="Close reference drawer"
+            >
+              ×
+            </button>
+          </header>
 
-          <h3>Simulation Fidelity Notice</h3>
-          <ul className="honesty-list">
-            <li><strong>Behavioral Simulation:</strong> GPIO, PWM, ADC, sensors, actuators, and Serial output are simulated deterministically in the browser.</li>
-            <li><strong>Circuit Validation:</strong> Validates wiring terminals and ESP32 vs ESP32-C3 pin rules (not a SPICE analog solver).</li>
-            <li><strong>Firmware Sketches:</strong> Arduino-ESP32 3.x reference sketches with live editable parameters (not native Xtensa binary emulation).</li>
-            <li><strong>Hardware Bridge:</strong> Virtual bench mode; real USB board flashing uses Arduino IDE / PlatformIO.</li>
+          <ul className="fly-list ref-list">
+            {SHORTCUTS.map(([label, keys, note]) => (
+              <li key={label}>
+                <span className="fly-text">
+                  <b>{label}</b>
+                  {note && <small>{note}</small>}
+                </span>
+                {keys.length > 0 && (
+                  <span className="ref-keys">
+                    {keys.map((k) => (
+                      <kbd key={k}>{k}</kbd>
+                    ))}
+                  </span>
+                )}
+              </li>
+            ))}
           </ul>
-        </div>
+
+          <div className="ref-fidelity">
+            <h3>Simulation Fidelity (W · A · S · D)</h3>
+            <ul className="honesty-list">
+              <li>
+                <strong>Behavioral Simulation:</strong> GPIO, PWM, ADC, sensors, actuators, and Serial output are simulated deterministically in the browser.
+              </li>
+              <li>
+                <strong>Circuit Validation:</strong> Checks 3D wiring terminals, short circuits, and ESP32 vs ESP32-C3 pin constraints (not a SPICE analog solver).
+              </li>
+              <li>
+                <strong>Firmware Sketches:</strong> Arduino-ESP32 3.x sketches with live editable parameters.
+              </li>
+            </ul>
+          </div>
+        </>
       )}
 
       {activeDrawer === 'settings' && (
-        <div className="drawer-body settings-copy">
+        <>
+          <header className="flyout-head">
+            <h2>{t(language, 'Settings')}</h2>
+            <button
+              type="button"
+              className="mini-close-btn"
+              onClick={() => setActiveDrawer('none')}
+              aria-label="Close settings drawer"
+            >
+              ×
+            </button>
+          </header>
+
+          <ul className="fly-list">
+            <li>
+              <label className="switch">
+                <span className="fly-text">
+                  <b>Callout labels</b>
+                  <small>Cards and pointers around the 3D view</small>
+                </span>
+                <input type="checkbox" checked={showLabels} onChange={toggleLabels} />
+                <span className="switch-track"><span /></span>
+              </label>
+            </li>
+            <li>
+              <label className="switch">
+                <span className="fly-text">
+                  <b>Floor grid</b>
+                  <small>The faint drafting grid under the board</small>
+                </span>
+                <input type="checkbox" checked={showGrid} onChange={toggleGrid} />
+                <span className="switch-track"><span /></span>
+              </label>
+            </li>
+            <li>
+              <label className="switch">
+                <span className="fly-text">
+                  <b>Turntable</b>
+                  <small>Gently orbit the 3D scene when idle</small>
+                </span>
+                <input type="checkbox" checked={autoRotate} onChange={toggleAutoRotate} />
+                <span className="switch-track"><span /></span>
+              </label>
+            </li>
+            <li>
+              <label className="switch">
+                <span className="fly-text">
+                  <b>Sound</b>
+                  <small>Buzzers and touch piano notes via Web Audio</small>
+                </span>
+                <input type="checkbox" checked={audioEnabled} onChange={(e) => setAudioEnabled(e.target.checked)} />
+                <span className="switch-track"><span /></span>
+              </label>
+            </li>
+            <li>
+              <label className="switch">
+                <span className="fly-text">
+                  <b>Floating schematic</b>
+                  <small>Show mini circuit diagram on the 3D stage</small>
+                </span>
+                <input type="checkbox" checked={showSchematicMini} onChange={toggleSchematicMini} />
+                <span className="switch-track"><span /></span>
+              </label>
+            </li>
+            <li>
+              <label className="switch">
+                <span className="fly-text">
+                  <b>Reduce motion</b>
+                  <small>Near-instant UI transitions</small>
+                </span>
+                <input type="checkbox" checked={reducedMotion} onChange={toggleReducedMotion} />
+                <span className="switch-track"><span /></span>
+              </label>
+            </li>
+            <li className="fly-action">
+              <span className="fly-text">
+                <b>Saved layout</b>
+                <small>Schematic card position, size, and camera view</small>
+              </span>
+              <button type="button" className="fly-mini" onClick={resetLayout}>
+                Reset
+              </button>
+            </li>
+          </ul>
+
           <div className="setting-group">
             <label htmlFor="board-variant-select">ESP32 Target Board</label>
             <select
@@ -129,7 +292,7 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
               ))}
             </select>
             <p className="setting-note">
-              Switching to ESP32-C3 runs live GPIO compatibility checks in the Pinout tab (flags missing GPIO 25–39, Touch, and BT Classic).
+              Switching to ESP32-C3 runs live GPIO compatibility checks in the Pinout tab.
             </p>
           </div>
 
@@ -141,7 +304,7 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
                 className={cameraProjection === 'orthographic' ? 'is-active' : ''}
                 onClick={() => setCameraProjection('orthographic')}
               >
-                Orthographic (Iso)
+                Orthographic
               </button>
               <button
                 type="button"
@@ -153,25 +316,71 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
             </div>
           </div>
 
-          <label className="setting-toggle">
-            <input type="checkbox" checked={showLabels} onChange={toggleLabels} />
-            <span>Show floating 3D callout labels</span>
-          </label>
-          <label className="setting-toggle">
-            <input type="checkbox" checked={showSchematicMini} onChange={toggleSchematicMini} />
-            <span>Show floating Schematic preview card</span>
-          </label>
-          <label className="setting-toggle">
-            <input type="checkbox" checked={audioEnabled} onChange={(e) => setAudioEnabled(e.target.checked)} />
-            <span>Enable Web Audio tone synthesis (Siren & Piano)</span>
-          </label>
-        </div>
+          <button type="button" className="fly-reset" onClick={resetProgress}>
+            {t(language, 'Reset progress')}
+          </button>
+        </>
+      )}
+
+      {activeDrawer === 'language' && (
+        <>
+          <header className="flyout-head">
+            <h2>{t(language, 'Language')}</h2>
+            <span lang={currentLangObj.code}>{currentLangObj.native}</span>
+            <button
+              type="button"
+              className="mini-close-btn"
+              onClick={() => setActiveDrawer('none')}
+              aria-label="Close language drawer"
+            >
+              ×
+            </button>
+          </header>
+
+          <ul className="fly-list lang-list">
+            {LANGUAGES.map((lang) => {
+              const isCurrent = lang.code === language
+              return (
+                <li key={lang.code}>
+                  <button
+                    type="button"
+                    className={isCurrent ? 'is-current' : ''}
+                    aria-pressed={isCurrent}
+                    onClick={() => {
+                      setLanguage(lang.code)
+                      setActiveDrawer('none')
+                    }}
+                  >
+                    <span className="fly-num">
+                      {isCurrent ? <CheckSvg /> : (lang.badge ?? lang.code.toUpperCase())}
+                    </span>
+                    <span className="fly-text">
+                      <b lang={lang.code}>{lang.native}</b>
+                      {lang.name !== lang.native && <small>{lang.name}</small>}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </>
       )}
 
       {activeDrawer === 'tutor' && (
-        <div className="drawer-body">
+        <>
+          <header className="flyout-head">
+            <h2>AI Tutor</h2>
+            <button
+              type="button"
+              className="mini-close-btn"
+              onClick={() => setActiveDrawer('none')}
+              aria-label="Close tutor drawer"
+            >
+              ×
+            </button>
+          </header>
           <Tutor key={activeLesson.id} lesson={activeLesson} />
-        </div>
+        </>
       )}
     </aside>
   )

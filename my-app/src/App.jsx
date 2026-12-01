@@ -1,11 +1,15 @@
 /**
  * App.jsx — Learn ESP32 Interactive 3D Studio
- * Warm studio layout modeled after learn-esp32.vercel.app:
- * - Far-left vertical icon rail (Home, Lessons, Components, Reference, Settings, AI Tutor)
- * - Top brand header + progress/clock card
- * - Interactive Three.js 3D Workbench stage + overlay drawers
- * - Right Lesson Information card (Overview, Pinout, Example, Specifications) + Try It Yourself Code & Serial Monitor
- * - Bottom scrollable 20-lesson carousel
+ * Pixel-faithful architectural artboard matching https://learn-esp32.vercel.app/:
+ * - Scaled 1672x941 desktop artboard with dynamic parametric ScenerySvg + compact mobile CSS Grid
+ * - Left sidebar navigation (Home, Lessons, Components, Reference, Settings, Language, AI Tutor)
+ *   + Desert illustration & vertical Free IoT Lab pill
+ * - Top-left Wi-Fi wave logo + LEARN ESP32 condensed lockup
+ * - Top-right floating StatusHeader (progress bar + live clock + cactus)
+ * - Center seamless 3D stage with dashed SVG callout leaders, compass viewbar & draggable schematic
+ * - Right Info Card (Overview with feature icons, Pinout table, Example numbered steps, Specs 2-col grid)
+ * - Right Try It Yourself Code Card (expand, copy, orange Play/Stop + slide-up resizable Serial Monitor)
+ * - Bottom Lessons strip with bold ink-illustrated thumbnails and circular check badges
  */
 
 import { useEffect, useState } from 'react'
@@ -14,15 +18,44 @@ import Circuit from './Circuit.jsx'
 import { getLessonScene } from './engine/lessonScenes.ts'
 import { ESP32_VARIANTS } from './engine/esp32Pinout.ts'
 import { useSimulatorStore } from './store/useSimulatorStore.ts'
+import { useSandboxStore } from './store/useSandboxStore.ts'
 import { ComponentsDrawer } from './components/ui/ComponentsDrawer.tsx'
 import { OverlayDrawers } from './components/ui/OverlayDrawers.tsx'
 import { PinoutTable } from './components/ui/PinoutTable.tsx'
 import { InteractiveCodePanel } from './components/ui/InteractiveCodePanel.tsx'
 import { SchematicPanel } from './components/ui/SchematicPanel.tsx'
 import { LessonCarousel } from './components/ui/LessonCarousel.tsx'
+import { StatusHeader } from './components/ui/StatusHeader.tsx'
+import { ScenerySvg } from './components/ui/ScenerySvg.tsx'
+import {
+  BrandLogoSvg,
+  ExpandIcon,
+  FeatureIconSvg,
+  SideDesertSvg,
+  SideNavIcon,
+} from './components/ui/RefIcons.tsx'
+import { inferFeatureIcon } from './components/ui/iconMap.ts'
+import { t } from './components/ui/i18n.ts'
 import './App.css'
 
-const PROGRESS_STORAGE_KEY = 'esp32-learn-completed-v2'
+const PROGRESS_STORAGE_KEY = 'esp32-workspace-completed-v1'
+const BASE_W = 1672
+const BASE_H = 941
+
+function computeArtboardLayout() {
+  if (typeof window === 'undefined') {
+    return { compact: false, scale: 1, width: BASE_W, height: BASE_H }
+  }
+  const vw = document.documentElement.clientWidth || window.innerWidth
+  const vh = document.documentElement.clientHeight || window.innerHeight
+  let s = Math.min(vw / BASE_W, vh / BASE_H)
+  if (s < 0.8) s = Math.min(vw / 1280, vh / BASE_H, 0.8)
+  const compact = s < 0.62 || vw / vh < 0.95
+  if (compact) {
+    return { compact: true, scale: 1, width: vw, height: vh }
+  }
+  return { compact: false, scale: s, width: vw / s, height: vh / s }
+}
 
 export default function App() {
   const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
@@ -32,20 +65,54 @@ export default function App() {
   const activeTab = useSimulatorStore((s) => s.activeTab)
   const activeDrawer = useSimulatorStore((s) => s.activeDrawer)
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
+  const language = useSimulatorStore((s) => s.language)
+  const reducedMotion = useSimulatorStore((s) => s.reducedMotion)
+  const infoExpanded = useSimulatorStore((s) => s.infoExpanded)
+  const codeExpanded = useSimulatorStore((s) => s.codeExpanded)
   const setActiveTab = useSimulatorStore((s) => s.setActiveTab)
   const setActiveDrawer = useSimulatorStore((s) => s.setActiveDrawer)
-  const selectLesson = useSimulatorStore((s) => s.selectLesson)
+  const setInfoExpanded = useSimulatorStore((s) => s.setInfoExpanded)
   const toggleComplete = useSimulatorStore((s) => s.toggleComplete)
   const tick = useSimulatorStore((s) => s.tick)
   const hydrateCompleted = useSimulatorStore((s) => s.hydrateCompleted)
+  const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
+
+  const sandboxMode = useSandboxStore((s) => s.sandboxMode)
+  const cloneFromLesson = useSandboxStore((s) => s.cloneFromLesson)
+  const exitSandbox = useSandboxStore((s) => s.exitSandbox)
 
   const [schematicModalOpen, setSchematicModalOpen] = useState(false)
+  const [artboard, setArtboard] = useState(computeArtboardLayout)
+  const [loaded, setLoaded] = useState(false)
 
   const activeLesson = lessons.find((l) => l.id === activeLessonId) ?? lessons[0]
-  const activeIndex = Math.max(0, lessons.findIndex((l) => l.id === activeLesson.id))
   const scene = getLessonScene(activeLesson.id)
   const isDone = completedIds.includes(activeLesson.id)
   const variantSpec = ESP32_VARIANTS[boardVariant]
+  const lessonInitialInput = activeLesson.initialInput ?? 0
+
+  // Smooth scaled artboard & compact mode detection matching learn-esp32.vercel.app fit()
+  useEffect(() => {
+    const sync = () => {
+      const next = computeArtboardLayout()
+      document.documentElement.classList.toggle('compact', next.compact)
+      setArtboard(next)
+    }
+    sync()
+    window.addEventListener('resize', sync)
+    return () => window.removeEventListener('resize', sync)
+  }, [])
+
+  // Brief splash loader dismissal
+  useEffect(() => {
+    const id = window.setTimeout(() => setLoaded(true), 120)
+    return () => window.clearTimeout(id)
+  }, [])
+
+  // Sync reduced motion class
+  useEffect(() => {
+    document.documentElement.classList.toggle('reduce-motion', reducedMotion)
+  }, [reducedMotion])
 
   // Hydrate completed progress from localStorage once
   useEffect(() => {
@@ -71,6 +138,19 @@ export default function App() {
     }
   }, [completedIds])
 
+  // Close open flyout on outside click
+  useEffect(() => {
+    if (activeDrawer === 'none') return undefined
+    const onPointerDown = (e) => {
+      const target = e.target
+      if (!(target instanceof Element)) return
+      if (target.closest('.flyout') || target.closest('.side-nav')) return
+      setActiveDrawer('none')
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [activeDrawer, setActiveDrawer])
+
   // Drive deterministic simulation loop via setInterval when running
   useEffect(() => {
     if (!running) return undefined
@@ -80,290 +160,328 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [running, tick])
 
-  // Respect lesson initialInput contract when switching lessons (handled cleanly in store)
-  const lessonInitialInput = activeLesson.initialInput ?? 0
-
   function toggleDrawer(name) {
     setActiveDrawer(activeDrawer === name ? 'none' : name)
   }
 
+  function toggleSandbox() {
+    if (sandboxMode) exitSandbox()
+    else cloneFromLesson(activeLesson.id, boardVariant)
+  }
+
+  const artboardStyle = artboard.compact
+    ? undefined
+    : {
+        width: `${artboard.width}px`,
+        height: `${artboard.height}px`,
+        transform: `scale(${artboard.scale})`,
+      }
+
+  const exampleSteps = [
+    ...scene.exampleNotes,
+    ...activeLesson.wiring,
+  ]
+
   return (
-    <div className="studio-shell" data-initial-input={lessonInitialInput} data-elapsed={Math.round(elapsed)}>
-      {/* Far-left vertical navigation rail */}
-      <nav className="icon-rail" aria-label="Studio navigation">
-        <button
-          type="button"
-          className={`rail-btn${activeDrawer === 'none' ? ' is-active' : ''}`}
-          aria-label="Home workbench"
-          title="Workbench"
-          onClick={() => setActiveDrawer('none')}
-        >
-          <span className="rail-icon" aria-hidden="true">⌂</span>
-          <span className="rail-label">Home</span>
-        </button>
-
-        <button
-          type="button"
-          className={`rail-btn${activeDrawer === 'lessons' ? ' is-active' : ''}`}
-          aria-label="Lessons list"
-          title="All 20 Lessons"
-          onClick={() => toggleDrawer('lessons')}
-        >
-          <span className="rail-icon" aria-hidden="true">▤</span>
-          <span className="rail-label">Lessons</span>
-        </button>
-
-        <button
-          type="button"
-          className={`rail-btn${activeDrawer === 'components' ? ' is-active' : ''}`}
-          aria-label="Components explorer"
-          title="3D Components"
-          onClick={() => toggleDrawer('components')}
-        >
-          <span className="rail-icon" aria-hidden="true">⊞</span>
-          <span className="rail-label">Parts</span>
-        </button>
-
-        <button
-          type="button"
-          className={`rail-btn${activeDrawer === 'reference' ? ' is-active' : ''}`}
-          aria-label="Reference and shortcuts"
-          title="Shortcuts & Simulation Info"
-          onClick={() => toggleDrawer('reference')}
-        >
-          <span className="rail-icon" aria-hidden="true">?</span>
-          <span className="rail-label">Ref</span>
-        </button>
-
-        <button
-          type="button"
-          className={`rail-btn${activeDrawer === 'tutor' ? ' is-active' : ''}`}
-          aria-label="AI Tutor"
-          title="ESP32 AI Tutor"
-          onClick={() => toggleDrawer('tutor')}
-        >
-          <span className="rail-icon" aria-hidden="true">✦</span>
-          <span className="rail-label">Tutor</span>
-        </button>
-
-        <div className="rail-spacer" />
-
-        <button
-          type="button"
-          className={`rail-btn${activeDrawer === 'settings' ? ' is-active' : ''}`}
-          aria-label="Studio settings"
-          title="Settings & Board Variant"
-          onClick={() => toggleDrawer('settings')}
-        >
-          <span className="rail-icon" aria-hidden="true">⚙</span>
-          <span className="rail-label">Config</span>
-        </button>
-      </nav>
-
-      {/* Main content area right of the icon rail */}
-      <div className="studio-main">
-        {/* Top studio header */}
-        <header className="studio-header">
-          <div className="brand-lockup">
-            <div className="brand-chip-badge" aria-hidden="true">32</div>
-            <div>
-              <h1>LEARN ESP32</h1>
-              <p className="brand-tagline">EXPLORE · BUILD · CONNECT · CREATE</p>
-            </div>
+    <>
+      <div className={`loader${loaded ? ' is-done' : ''}`} role="status" aria-live="polite">
+        <div className="loader-inner">
+          <BrandLogoSvg className="loader-logo" />
+          <p className="loader-title">
+            Learn <span>ESP32</span>
+          </p>
+          <div className="loader-track" aria-hidden="true">
+            <span className="loader-fill" style={{ transform: loaded ? 'scaleX(1)' : 'scaleX(0.42)' }} />
+            <span className="loader-shine" />
           </div>
+          <p className="loader-step">Loading 3D Workbench</p>
+        </div>
+      </div>
 
-          <div className="header-center-meta">
-            <span className="lesson-pill-badge">
-              LESSON {activeIndex + 1} OF {lessons.length}
+      <div
+        id="app"
+        className="artboard"
+        style={artboardStyle}
+        data-initial-input={lessonInitialInput}
+        data-elapsed={Math.round(elapsed)}
+      >
+        {!artboard.compact && <ScenerySvg width={artboard.width} height={artboard.height} />}
+
+        {/* Sidebar Navigation (matching learn-esp32.vercel.app) */}
+        <nav className="sidebar" aria-label="Main">
+          <ul className="side-nav">
+            <li className={activeDrawer === 'none' ? 'is-active' : undefined}>
+              <button
+                type="button"
+                aria-label="Home workbench"
+                title="Home"
+                onClick={() => {
+                  setActiveDrawer('none')
+                  dispatchCamera('reset')
+                }}
+              >
+                <SideNavIcon name="home" />
+                <span className="side-label">{t(language, 'Home')}</span>
+              </button>
+            </li>
+            <li className={activeDrawer === 'lessons' ? 'is-on' : undefined}>
+              <button
+                type="button"
+                aria-label="Lessons list"
+                title="Lessons"
+                onClick={() => toggleDrawer('lessons')}
+              >
+                <SideNavIcon name="lessons" />
+                <span className="side-label">{t(language, 'Lessons')}</span>
+              </button>
+            </li>
+            <li className={activeDrawer === 'components' ? 'is-on' : undefined}>
+              <button
+                type="button"
+                aria-label="Components explorer"
+                title="Components"
+                onClick={() => toggleDrawer('components')}
+              >
+                <SideNavIcon name="parts" />
+                <span className="side-label">{t(language, 'Components')}</span>
+              </button>
+            </li>
+            <li className={activeDrawer === 'reference' ? 'is-on' : undefined}>
+              <button
+                type="button"
+                aria-label="Reference and shortcuts"
+                title="Reference: controls and shortcuts"
+                onClick={() => toggleDrawer('reference')}
+              >
+                <SideNavIcon name="reference" />
+                <span className="side-label">{t(language, 'Reference')}</span>
+              </button>
+            </li>
+            <li className={activeDrawer === 'settings' ? 'is-on' : undefined}>
+              <button
+                type="button"
+                aria-label="Studio settings"
+                title="Settings"
+                onClick={() => toggleDrawer('settings')}
+              >
+                <SideNavIcon name="settings" />
+                <span className="side-label">{t(language, 'Settings')}</span>
+              </button>
+            </li>
+            <li className={activeDrawer === 'language' ? 'is-on' : undefined}>
+              <button
+                type="button"
+                aria-label="Language"
+                title="Language"
+                onClick={() => toggleDrawer('language')}
+              >
+                <SideNavIcon name="language" />
+                <span className="side-label">{t(language, 'Language')}</span>
+              </button>
+            </li>
+            <li className={activeDrawer === 'tutor' ? 'is-on' : undefined}>
+              <button
+                type="button"
+                aria-label="AI Tutor"
+                title="ESP32 AI Tutor"
+                onClick={() => toggleDrawer('tutor')}
+              >
+                <SideNavIcon name="tutor" />
+                <span className="side-label">{t(language, 'Tutor')}</span>
+              </button>
+            </li>
+          </ul>
+
+          <SideDesertSvg />
+
+          <button
+            type="button"
+            className={`credit credit-side sandbox-launch-btn${sandboxMode ? ' is-active' : ''}`}
+            onClick={toggleSandbox}
+            title={sandboxMode ? 'Exit Free IoT Lab' : 'Open Free IoT Wiring Lab'}
+          >
+            <span className="credit-text">
+              <small>{sandboxMode ? 'Active mode' : 'Free Wiring'}</small>
+              <b>{sandboxMode ? 'Exit IoT Lab' : 'ESP32 IoT Lab'}</b>
             </span>
-            <strong className="header-lesson-title">{scene.referenceTitle}</strong>
-          </div>
+            <span className="credit-rule" aria-hidden="true" />
+            <svg className="credit-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12z" />
+            </svg>
+          </button>
+        </nav>
 
-          <div className="header-right-actions">
-            <button
-              type="button"
-              className="variant-pill-btn"
-              onClick={() => toggleDrawer('settings')}
-              title="Switch ESP32 target board variant"
-            >
-              <span className="variant-dot" />
-              {variantSpec.name}
-            </button>
-            <button
-              type="button"
-              className={`complete-pill-btn${isDone ? ' is-done' : ''}`}
-              aria-pressed={isDone}
-              onClick={() => toggleComplete(activeLesson.id)}
-            >
-              {isDone ? '✓ Completed' : 'Mark Done'}
-            </button>
+        {/* Floating Sidebar Flyouts */}
+        {activeDrawer === 'components' && <ComponentsDrawer scene={scene} />}
+        <OverlayDrawers activeLesson={activeLesson} />
+
+        {/* Brand Lockup (Top Left) */}
+        <header className="brand">
+          <BrandLogoSvg className="brand-logo" />
+          <div className="brand-text">
+            <h1>
+              Learn <span>ESP32</span>
+            </h1>
+            <p>
+              <span>{t(language, 'Explore')}</span> <i>·</i> <span>{t(language, 'Build')}</span> <i>·</i>{' '}
+              <span>{t(language, 'Connect')}</span> <i>·</i> <span>{t(language, 'Create')}</span>
+            </p>
           </div>
         </header>
 
-        {/* Middle Studio Split: Center 3D Canvas + Right Info & Code Panel */}
-        <div className="studio-workspace">
-          {/* Center 3D Canvas + Floating Drawers */}
-          <main className="stage-column">
-            <Circuit
-              lesson={activeLesson}
-              onOpenSchematic={() => setSchematicModalOpen(true)}
-            />
+        {/* Center 3D Stage */}
+        <main className="stage" id="stage">
+          <Circuit
+            lesson={activeLesson}
+            onOpenSchematic={() => setSchematicModalOpen(true)}
+            hideSandboxLauncher
+          />
+        </main>
 
-            {activeDrawer === 'components' && <ComponentsDrawer scene={scene} />}
-            <OverlayDrawers activeLesson={activeLesson} />
-          </main>
+        {/* Top-Right Status Card (Progress + Live Clock + Cactus) */}
+        <StatusHeader
+          categoryLabel={activeLesson.category}
+          completedCount={completedIds.length}
+          totalCount={lessons.length}
+        />
 
-          {/* Right Panel: Lesson Info Card + Try It Yourself Code & Serial Monitor */}
-          <aside className="inspector-column" aria-label="Lesson information and code">
-            <section className="info-card">
-              <div className="info-card-tabs" role="tablist" aria-label="Lesson tabs">
-                {[
-                  { id: 'overview', label: 'OVERVIEW' },
-                  { id: 'pinout', label: 'PINOUT' },
-                  { id: 'example', label: 'EXAMPLE' },
-                  { id: 'specifications', label: 'SPECIFICATIONS' },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === tab.id}
-                    className={`info-tab-btn${activeTab === tab.id ? ' is-active' : ''}`}
-                    onClick={() => setActiveTab(tab.id)}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+        {/* Right Info Panel (Overview / Pinout / Example / Specifications) */}
+        <section
+          className={`info-card${infoExpanded ? ' is-expanded' : ''}${codeExpanded ? ' is-covered' : ''}`}
+          aria-label="Lesson information"
+        >
+          <div className="tabs" role="tablist" aria-label="Lesson information">
+            {[
+              { id: 'overview', label: 'OVERVIEW' },
+              { id: 'pinout', label: 'PINOUT' },
+              { id: 'example', label: 'EXAMPLE' },
+              { id: 'specifications', label: 'SPECIFICATIONS' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                className={activeTab === tab.id ? 'is-active' : undefined}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-              <div className="info-card-body">
-                {activeTab === 'overview' && (
-                  <div className="tab-pane">
-                    <div className="lesson-heading-row">
-                      <h2>{scene.referenceTitle}</h2>
-                      <button
-                        type="button"
-                        className="schematic-open-btn"
-                        onClick={() => setSchematicModalOpen(true)}
-                      >
-                        Schematic
-                      </button>
-                    </div>
-                    <p className="lesson-lead">{activeLesson.summary}</p>
-                    <p className="lesson-goal-box">
-                      <strong>Lab Goal:</strong> {activeLesson.goal}
-                    </p>
+          <div className="info-body info-card-body" role="tabpanel">
+            <button
+              type="button"
+              className="expand"
+              aria-label={infoExpanded ? 'Collapse panel' : 'Expand panel'}
+              aria-expanded={infoExpanded}
+              onClick={() => setInfoExpanded(!infoExpanded)}
+            >
+              <ExpandIcon expanded={infoExpanded} />
+            </button>
 
-                    {scene.overviewBullets.length > 0 && (
-                      <>
-                        <h3>Key Concepts</h3>
-                        <ul className="concept-list">
-                          {scene.overviewBullets.map((bullet, i) => (
-                            <li key={i}>{bullet}</li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
-
-                    <h3>Wiring Steps</h3>
-                    <ol className="wiring-list">
-                      {activeLesson.wiring.map((step, i) => (
-                        <li key={i}>{step}</li>
-                      ))}
-                    </ol>
-
-                    <h3>Parts on Bench</h3>
-                    <div className="parts-chip-list">
-                      {activeLesson.parts.map((part) => (
-                        <span key={part} className="part-pill">{part}</span>
-                      ))}
-                    </div>
+            <div className="info-content">
+              {activeTab === 'overview' && (
+                <>
+                  <h2>{scene.referenceTitle}</h2>
+                  <p className="lede">{activeLesson.summary}</p>
+                  <ul className="features">
+                    {scene.overviewBullets.map((bullet, i) => (
+                      <li key={i}>
+                        <span className="feature-icon">
+                          <FeatureIconSvg name={inferFeatureIcon(bullet, i)} />
+                        </span>
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="info-section-actions">
+                    <button
+                      type="button"
+                      className="schematic-open-btn"
+                      onClick={() => setSchematicModalOpen(true)}
+                    >
+                      {t(language, 'Schematic')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`overview-pill-btn${isDone ? ' is-done' : ''}`}
+                      aria-pressed={isDone}
+                      onClick={() => toggleComplete(activeLesson.id)}
+                    >
+                      {isDone ? '✓ Completed' : 'Mark Complete'}
+                    </button>
                   </div>
-                )}
+                </>
+              )}
 
-                {activeTab === 'pinout' && (
-                  <div className="tab-pane">
-                    <PinoutTable scene={scene} />
-                  </div>
-                )}
+              {activeTab === 'pinout' && <PinoutTable scene={scene} />}
 
-                {activeTab === 'example' && (
-                  <div className="tab-pane">
-                    <h2>{scene.referenceTitle} — Experiment Notes</h2>
-                    <div className="example-notes-stack">
-                      {scene.exampleNotes.map((note, i) => (
-                        <p key={i} className="lesson-lead">{note}</p>
-                      ))}
-                      {scene.schematic.notes.map((note, i) => (
-                        <p key={`s-${i}`} className="example-circuit-note">{note}</p>
-                      ))}
-                    </div>
-                    <div className="example-wiring-box">
-                      <h3>Bench Checklist</h3>
-                      <ul>
-                        {activeLesson.wiring.map((step, i) => (
-                          <li key={i}>{step}</li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="lesson-nav-mini">
-                      <button
-                        type="button"
-                        disabled={activeIndex === 0}
-                        onClick={() => selectLesson(lessons[activeIndex - 1].id)}
-                      >
-                        ← Previous Lesson
-                      </button>
-                      <button
-                        type="button"
-                        disabled={activeIndex === lessons.length - 1}
-                        onClick={() => selectLesson(lessons[activeIndex + 1].id)}
-                      >
-                        Next Lesson →
-                      </button>
-                    </div>
-                  </div>
-                )}
+              {activeTab === 'example' && (
+                <>
+                  <h2>{t(language, 'How the code works')}</h2>
+                  <p className="sub">{activeLesson.goal}</p>
+                  <ol className="steps">
+                    {exampleSteps.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ol>
+                </>
+              )}
 
-                {activeTab === 'specifications' && (
-                  <div className="tab-pane">
-                    <h2>Hardware & Circuit Specifications</h2>
-                    <dl className="spec-dl">
-                      {scene.specifications.map((row) => (
-                        <div key={row.label} className="spec-row">
-                          <dt>{row.label}</dt>
-                          <dd>{row.value}</dd>
-                        </div>
-                      ))}
-                      <div className="spec-row">
-                        <dt>Target MCU</dt>
-                        <dd>{variantSpec.name} ({variantSpec.architecture})</dd>
+              {activeTab === 'specifications' && (
+                <>
+                  <h2>{t(language, 'Specifications')}</h2>
+                  <dl className="spec-grid">
+                    {scene.specifications.map((row) => (
+                      <div key={row.label}>
+                        <dt>{row.label}</dt>
+                        <dd>{row.value}</dd>
                       </div>
-                      <div className="spec-row">
-                        <dt>Flash / RAM</dt>
-                        <dd>{variantSpec.flashMb} MB Flash · {variantSpec.sramKb} KB SRAM</dd>
-                      </div>
-                      <div className="spec-row">
-                        <dt>Simulation Mode</dt>
-                        <dd>Behavioral 3D Digital Twin (non-SPICE)</dd>
-                      </div>
-                    </dl>
-                  </div>
-                )}
-              </div>
-            </section>
+                    ))}
+                    <div>
+                      <dt>Target MCU</dt>
+                      <dd>{variantSpec.name} ({variantSpec.architecture})</dd>
+                    </div>
+                    <div>
+                      <dt>Flash / RAM</dt>
+                      <dd>{variantSpec.flashMb} MB Flash · {variantSpec.sramKb} KB SRAM</dd>
+                    </div>
+                  </dl>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
 
-            {/* Bottom Right Card: Interactive Code + Serial Monitor */}
-            <InteractiveCodePanel
-              lessonId={activeLesson.id}
-              sketch={activeLesson.sketch}
-              scene={scene}
-            />
-          </aside>
-        </div>
+        {/* Bottom-Right Try It Yourself Code & Serial Monitor Card */}
+        <InteractiveCodePanel
+          lessonId={activeLesson.id}
+          sketch={activeLesson.sketch}
+          scene={scene}
+        />
 
-        {/* Bottom Horizontal 20-Lesson Carousel */}
+        {/* Bottom Lessons Strip */}
         <LessonCarousel />
+
+        {/* Compact Mobile Footer */}
+        <footer className="app-foot">
+          <button
+            type="button"
+            className={`credit credit-row${sandboxMode ? ' is-active' : ''}`}
+            onClick={toggleSandbox}
+          >
+            <svg className="credit-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12z" />
+            </svg>
+            <span className="credit-rule" aria-hidden="true" />
+            <span className="credit-text">
+              <small>{sandboxMode ? 'Active mode' : 'Free Wiring'}</small>
+              <b>{sandboxMode ? 'Exit IoT Lab' : 'ESP32 IoT Lab'}</b>
+            </span>
+          </button>
+        </footer>
       </div>
 
       {/* Expanded Vector Schematic Modal */}
@@ -394,6 +512,6 @@ export default function App() {
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }

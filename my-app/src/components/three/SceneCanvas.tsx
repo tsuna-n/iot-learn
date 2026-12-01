@@ -1,6 +1,6 @@
 /**
  * SceneCanvas — React Three Fiber WebGL Canvas wrapper with:
- * - Warm studio background color matching learn-esp32.vercel.app
+ * - Seamless transparent clear (alpha: true) over the warm radial parchment artboard
  * - Clamped DPR [1, 2] for smooth 60 FPS on integrated GPUs
  * - ErrorBoundary & graceful fallback if WebGL is unavailable
  */
@@ -9,7 +9,7 @@ import { Component, type MutableRefObject, type ReactNode, useState } from 'reac
 import { Canvas } from '@react-three/fiber'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { CameraRig } from './CameraRig.tsx'
-import { Scene3D } from './Scene3D.tsx'
+import { Scene3D, type CalloutOverlayHandles } from './Scene3D.tsx'
 
 interface BoundaryState {
   hasError: boolean
@@ -38,19 +38,22 @@ class WebGLBoundary extends Component<{ children: ReactNode }, BoundaryState> {
 }
 
 export function SceneCanvas({
-  calloutElementsRef,
+  calloutHandlesRef,
+  compassNeedleRef,
 }: {
-  calloutElementsRef?: MutableRefObject<Map<string, HTMLButtonElement>>
+  calloutHandlesRef?: MutableRefObject<CalloutOverlayHandles>
+  compassNeedleRef?: MutableRefObject<SVGGElement | null>
 }) {
   const [contextLost, setContextLost] = useState(false)
   const snapshot = useSimulatorStore((s) => s.snapshot)
-  const bg = snapshot.kind === 'light' && snapshot.input < 30 ? '#e3dfd6' : '#fbf8f1'
+  const isDarkRoom = snapshot.kind === 'light' && snapshot.input < 30
 
   return (
     <div
       className="scene-canvas-wrap"
       role="region"
-      aria-label="Interactive 3D view. Drag to orbit or pan, WASD to move, Q and E to rotate, scroll to zoom."
+      aria-label="Interactive 3D view. Drag or use WASD to pan, Q and E to rotate, scroll to zoom."
+      style={isDarkRoom ? { background: 'rgba(22, 30, 44, 0.14)', borderRadius: '20px' } : undefined}
     >
       <WebGLBoundary>
         {contextLost ? (
@@ -64,10 +67,11 @@ export function SceneCanvas({
             dpr={[1, 2]}
             gl={{
               antialias: true,
-              alpha: false,
+              alpha: true,
               powerPreference: 'high-performance',
             }}
             onCreated={({ gl }) => {
+              gl.setClearColor(0x000000, 0)
               const canvas = gl.domElement
               canvas.addEventListener('webglcontextlost', (e) => {
                 e.preventDefault()
@@ -78,9 +82,8 @@ export function SceneCanvas({
               })
             }}
           >
-            <color attach="background" args={[bg]} />
-            <CameraRig />
-            <Scene3D calloutElementsRef={calloutElementsRef} />
+            <CameraRig compassNeedleRef={compassNeedleRef} />
+            <Scene3D calloutHandlesRef={calloutHandlesRef} />
           </Canvas>
         )}
       </WebGLBoundary>

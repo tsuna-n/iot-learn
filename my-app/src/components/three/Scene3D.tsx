@@ -1,10 +1,10 @@
 /**
  * Scene3D — Composes the active lesson's declarative 3D scene:
- * - Diffuse light and a faint drafting grid behind inked components
+ * - Diffuse light and toggleable faint drafting floor grid behind inked components
  * - Reusable 3D components with raycast hover/click selection & focus
  * - 3D CatmullRom jumper wires
  * - Animated wireless packet arcs (Wi-Fi, Bluetooth, ESP-NOW)
- * - Toggleable floating HTML callouts matching learn-esp32.vercel.app
+ * - Zero-portal 3D-to-2D projection driving peripheral callout cards + dashed SVG leader lines
  */
 
 import { type MutableRefObject, useEffect, useMemo, useRef } from 'react'
@@ -17,6 +17,63 @@ import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
 import { Component3D } from './ComponentModels.tsx'
 import { WireRenderer } from './WireRenderer.tsx'
+
+export interface CalloutOverlayHandles {
+  cards: Map<string, HTMLButtonElement>
+  paths: Map<string, SVGPathElement>
+  hotspots: Map<string, SVGGElement>
+}
+
+interface SlotLayout {
+  x: number
+  y: number
+  side: 'left' | 'right' | 'top' | 'bottom'
+  atRatio: number
+}
+
+function getPeripheralSlot(index: number, total: number, w: number, h: number): SlotLayout {
+  const padL = Math.max(58, w * 0.056)
+  const cardW = 226
+  const rightX = Math.max(padL + cardW + 24, w - cardW - 26)
+  const midX = Math.max(padL + cardW + 28, Math.min(rightX - cardW - 24, w * 0.335))
+  const topY = Math.max(126, h * 0.165)
+  const botLeftY = Math.min(h - 196, Math.max(topY + 260, h * 0.695))
+  const botRightY = Math.min(h - 244, Math.max(topY + 230, h * 0.625))
+
+  if (total === 2) {
+    const two: SlotLayout[] = [
+      { x: padL, y: topY + 10, side: 'right', atRatio: 0.48 },
+      { x: rightX, y: topY + 10, side: 'bottom', atRatio: 0.34 },
+    ]
+    return two[index % 2]
+  }
+  if (total === 3) {
+    const three: SlotLayout[] = [
+      { x: padL, y: topY + 10, side: 'right', atRatio: 0.48 },
+      { x: rightX, y: topY + 8, side: 'bottom', atRatio: 0.32 },
+      { x: padL, y: botLeftY, side: 'top', atRatio: 0.45 },
+    ]
+    return three[index % 3]
+  }
+  if (total === 4) {
+    const four: SlotLayout[] = [
+      { x: padL, y: topY + 10, side: 'right', atRatio: 0.48 },
+      { x: midX, y: topY - 4, side: 'bottom', atRatio: 0.28 },
+      { x: rightX, y: topY + 10, side: 'bottom', atRatio: 0.32 },
+      { x: padL, y: botLeftY, side: 'top', atRatio: 0.46 },
+    ]
+    return four[index % 4]
+  }
+
+  const five: SlotLayout[] = [
+    { x: padL, y: topY + 12, side: 'right', atRatio: 0.48 },
+    { x: midX, y: topY - 4, side: 'bottom', atRatio: 0.28 },
+    { x: rightX, y: topY + 10, side: 'bottom', atRatio: 0.32 },
+    { x: padL, y: botLeftY, side: 'top', atRatio: 0.46 },
+    { x: Math.max(midX + 120, rightX - 40), y: botRightY, side: 'top', atRatio: 0.26 },
+  ]
+  return five[index % five.length]
+}
 
 function WirelessArc({
   from,
@@ -71,13 +128,14 @@ function WirelessArc({
 }
 
 export function Scene3D({
-  calloutElementsRef,
+  calloutHandlesRef,
 }: {
-  calloutElementsRef?: MutableRefObject<Map<string, HTMLButtonElement>>
+  calloutHandlesRef?: MutableRefObject<CalloutOverlayHandles>
 }) {
   const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
   const snapshot = useSimulatorStore((s) => s.snapshot)
   const showLabels = useSimulatorStore((s) => s.showLabels)
+  const showGrid = useSimulatorStore((s) => s.showGrid)
   const selectedId = useSimulatorStore((s) => s.selectedComponentId)
   const hoveredId = useSimulatorStore((s) => s.hoveredComponentId)
   const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
@@ -103,24 +161,79 @@ export function Scene3D({
   )
   const projVecRef = useRef(new THREE.Vector3())
 
-  // Zero-portal 3D-to-2D projection for floating callout buttons (immune to React 19 portal unmount errors)
+  // Project 3D part anchors to 2D stage pixels and draw crisp dashed SVG leader lines
+  // from peripheral callout cards directly to each 3D part anchor.
   useFrame(({ camera, size }) => {
-    const map = calloutElementsRef?.current
-    if (!map || !showLabels) return
+    const handles = calloutHandlesRef?.current
+    if (!handles || !showLabels || sandboxMode) return
     const v = projVecRef.current
-    for (const c of scene.callouts) {
-      const el = map.get(c.id)
-      if (!el) continue
-      v.set(c.position.x, c.position.y + 0.45, c.position.z).project(camera)
+    const total = scene.callouts.length
+
+    scene.callouts.forEach((c, idx) => {
+      const card = handles.cards.get(c.id)
+      const pathEl = handles.paths.get(c.id)
+      const hotspotEl = handles.hotspots.get(c.id)
+      if (!card) return
+
+      // Measure unscaled artboard coordinate space (immune to CSS transform scale on .artboard)
+      const stageEl = card.offsetParent as HTMLElement | null
+      const stageW = stageEl?.clientWidth || size.width
+      const stageH = stageEl?.clientHeight || size.height
+
+      v.set(c.position.x, c.position.y + 0.35, c.position.z).project(camera)
       const visible = v.z >= -1 && v.z <= 1
-      const x = (v.x * 0.5 + 0.5) * size.width
-      const y = (-v.y * 0.5 + 0.5) * size.height
-      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`
-      el.style.opacity = visible ? '1' : '0'
-    }
+      const ax = (v.x * 0.5 + 0.5) * stageW
+      const ay = (-v.y * 0.5 + 0.5) * stageH
+
+      const slot = getPeripheralSlot(idx, total, stageW, stageH)
+      const cardW = card.offsetWidth || 226
+      const cardH = card.offsetHeight || 82
+      const cx = Math.max(50, Math.min(stageW - cardW - 20, slot.x))
+      const cy = Math.max(118, Math.min(stageH - cardH - 60, slot.y))
+
+      card.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`
+      card.dataset.side = slot.side
+      card.style.setProperty('--at', `${Math.round((slot.side === 'left' || slot.side === 'right' ? cardH : cardW) * slot.atRatio)}px`)
+      card.style.opacity = visible ? '1' : '0'
+
+      if (pathEl && hotspotEl) {
+        if (!visible) {
+          pathEl.setAttribute('d', '')
+          hotspotEl.setAttribute('opacity', '0')
+          return
+        }
+        let sx = cx + cardW * slot.atRatio
+        let sy = cy + cardH
+        let mx = sx
+        let my = sy + 24
+
+        if (slot.side === 'top') {
+          sx = cx + cardW * slot.atRatio
+          sy = cy
+          mx = sx
+          my = sy - 26
+        } else if (slot.side === 'right') {
+          sx = cx + cardW
+          sy = cy + cardH * slot.atRatio
+          mx = sx + 26
+          my = sy
+        } else if (slot.side === 'left') {
+          sx = cx
+          sy = cy + cardH * slot.atRatio
+          mx = sx - 26
+          my = sy
+        }
+
+        pathEl.setAttribute(
+          'd',
+          `M${sx.toFixed(1)} ${sy.toFixed(1)} L${mx.toFixed(1)} ${my.toFixed(1)} L${ax.toFixed(1)} ${ay.toFixed(1)}`,
+        )
+        hotspotEl.setAttribute('transform', `translate(${ax.toFixed(1)} ${ay.toFixed(1)})`)
+        hotspotEl.setAttribute('opacity', '1')
+      }
+    })
   })
 
-  // Night light lesson smoothly dims ambient studio light when room light drops
   const lightLevel = snapshot.kind === 'light' ? Math.max(0.28, snapshot.input / 100) : 1
 
   return (
@@ -129,25 +242,25 @@ export function Scene3D({
         setSelected(null)
       }}
     >
-      {/* Broad diffuse light separates planes without metallic reflections or cast shadows. */}
       <ambientLight intensity={1.45 * lightLevel + 0.3} color="#fff9ed" />
       <directionalLight position={[4, 9, 5]} intensity={1.15 * lightLevel + 0.2} color="#fffbef" />
 
-      <Grid
-        position={[0, 0.001, 0]}
-        args={[36, 36]}
-        cellSize={1}
-        cellThickness={0.55}
-        cellColor="#e5dccb"
-        sectionSize={5}
-        sectionThickness={0.9}
-        sectionColor="#d7ccb7"
-        fadeDistance={26}
-        fadeStrength={1.2}
-        infiniteGrid
-      />
+      {showGrid && (
+        <Grid
+          position={[0, 0.001, 0]}
+          args={[36, 36]}
+          cellSize={1}
+          cellThickness={0.5}
+          cellColor="#e7dcc9"
+          sectionSize={5}
+          sectionThickness={0.85}
+          sectionColor="#dacbb4"
+          fadeDistance={24}
+          fadeStrength={1.35}
+          infiniteGrid
+        />
+      )}
 
-      {/* Declarative lesson or sandbox components */}
       {activeComponents.map((comp) => (
         <group
           key={comp.id}
@@ -177,7 +290,6 @@ export function Scene3D({
         </group>
       ))}
 
-      {/* 3D arched jumper wires */}
       <WireRenderer
         wires={wires}
         selectedComponentId={selectedId}
@@ -185,12 +297,11 @@ export function Scene3D({
         faultyWireIds={sandboxMode ? sandboxCheck.faultyWireIds : []}
       />
 
-      {/* Wireless link arcs for Wi-Fi / Bluetooth / ESP-NOW */}
       {scene.simulation === 'espnow' && (
         <WirelessArc
           from={[-2.2, 0.7, 0.2]}
           to={[2.2, 0.7, -0.2]}
-          color="#e8621a"
+          color="#f86b1d"
           active={snapshot.active}
           running={snapshot.running}
         />
@@ -199,7 +310,7 @@ export function Scene3D({
         <WirelessArc
           from={[-2.2, 0.7, 0.4]}
           to={[3.5, 0.7, 0.1]}
-          color={scene.simulation === 'wifi' ? '#e8621a' : '#2d70c4'}
+          color={scene.simulation === 'wifi' ? '#f86b1d' : '#2f78c4'}
           active={snapshot.active}
           running={snapshot.running}
         />

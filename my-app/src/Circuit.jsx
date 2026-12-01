@@ -1,11 +1,11 @@
 /**
- * Circuit.jsx — Interactive 3D Studio Bench Stage
- * Hosts the React Three Fiber WebGL Canvas, camera control toolbar,
- * selected-part inspector pill, compact floating Schematic card,
- * and interactive LessonControlsBar.
+ * Circuit.jsx — Interactive 3D Studio Stage matching learn-esp32.vercel.app
+ * Hosts seamless transparent 3D Canvas, animated dashed SVG callout leader lines,
+ * peripheral icon callout cards, SVG compass viewbar, draggable/resizable schematic card,
+ * sleek floating bench controls, and Free IoT Lab Sandbox overlay.
  */
 
-import { Suspense, lazy, useRef } from 'react'
+import { Suspense, lazy, useRef, useState } from 'react'
 import { componentRegistry } from './engine/componentRegistry.ts'
 import { getLessonScene } from './engine/lessonScenes.ts'
 import { useSimulatorStore } from './store/useSimulatorStore.ts'
@@ -13,12 +13,16 @@ import { useSandboxStore } from './store/useSandboxStore.ts'
 import { LessonControlsBar } from './components/ui/LessonControlsBar.tsx'
 import { SchematicPanel } from './components/ui/SchematicPanel.tsx'
 import { SandboxPanel } from './components/ui/SandboxPanel.tsx'
+import { FeatureIconSvg } from './components/ui/RefIcons.tsx'
+import { inferFeatureIcon } from './components/ui/iconMap.ts'
 
 const SceneCanvas = lazy(() =>
   import('./components/three/SceneCanvas.tsx').then((m) => ({ default: m.SceneCanvas })),
 )
 
-export default function Circuit({ lesson, onOpenSchematic }) {
+const CALLOUT_PALETTE = ['#8f45b8', '#eeb12e', '#f86b1d', '#e0463c', '#2f78c4', '#26a586']
+
+export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher = false }) {
   const scene = getLessonScene(lesson.id)
   const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
   const cameraProjection = useSimulatorStore((s) => s.cameraProjection)
@@ -34,7 +38,15 @@ export default function Circuit({ lesson, onOpenSchematic }) {
   const sandboxComponents = useSandboxStore((s) => s.components)
   const cloneFromLesson = useSandboxStore((s) => s.cloneFromLesson)
   const exitSandbox = useSandboxStore((s) => s.exitSandbox)
-  const calloutElementsRef = useRef(new Map())
+
+  const [hoveredCalloutId, setHoveredCalloutId] = useState(null)
+
+  const calloutHandlesRef = useRef({
+    cards: new Map(),
+    paths: new Map(),
+    hotspots: new Map(),
+  })
+  const compassNeedleRef = useRef(null)
 
   const activeParts = sandboxMode ? sandboxComponents : scene.components
   const selectedInst = selectedId ? activeParts.find((c) => c.id === selectedId) : null
@@ -50,23 +62,65 @@ export default function Circuit({ lesson, onOpenSchematic }) {
             </div>
           }
         >
-          <SceneCanvas calloutElementsRef={calloutElementsRef} />
+          <SceneCanvas
+            calloutHandlesRef={calloutHandlesRef}
+            compassNeedleRef={compassNeedleRef}
+          />
         </Suspense>
 
-        {/* Zero-portal projected 3D callout overlay (hidden in free sandbox mode to keep bench clear) */}
+        {/* Dashed SVG leader lines + pulsing anchor dots pointing from peripheral cards to 3D parts */}
+        {showLabels && !sandboxMode && (
+          <svg className="leaders" aria-hidden="true">
+            {scene.callouts.map((c, idx) => {
+              const accent = CALLOUT_PALETTE[idx % CALLOUT_PALETTE.length]
+              const isHot = hoveredCalloutId === c.id || (c.componentId && c.componentId === selectedId)
+              return (
+                <g
+                  key={c.id}
+                  className={`leader${isHot ? ' is-hot' : ''}`}
+                  style={{ ['--c']: accent }}
+                >
+                  <path
+                    ref={(node) => {
+                      if (node) calloutHandlesRef.current.paths.set(c.id, node)
+                      else calloutHandlesRef.current.paths.delete(c.id)
+                    }}
+                  />
+                  <g
+                    className="hotspot"
+                    ref={(node) => {
+                      if (node) calloutHandlesRef.current.hotspots.set(c.id, node)
+                      else calloutHandlesRef.current.hotspots.delete(c.id)
+                    }}
+                  >
+                    <circle className="dot-halo" r="8" />
+                    <circle className="dot-anchor" r="5.5" />
+                  </g>
+                </g>
+              )
+            })}
+          </svg>
+        )}
+
+        {/* Peripheral Floating Icon Callout Cards */}
         {showLabels && !sandboxMode && (
           <div className="callout-overlay-layer" aria-label="3D component callouts">
-            {scene.callouts.map((c) => {
+            {scene.callouts.map((c, idx) => {
+              const accent = CALLOUT_PALETTE[idx % CALLOUT_PALETTE.length]
               const isSelected = Boolean(c.componentId && c.componentId === selectedId)
+              const iconName = inferFeatureIcon(`${c.title} ${c.subtitle}`, idx)
               return (
                 <button
                   key={c.id}
                   ref={(node) => {
-                    if (node) calloutElementsRef.current.set(c.id, node)
-                    else calloutElementsRef.current.delete(c.id)
+                    if (node) calloutHandlesRef.current.cards.set(c.id, node)
+                    else calloutHandlesRef.current.cards.delete(c.id)
                   }}
                   type="button"
-                  className={`scene-callout${isSelected ? ' is-selected' : ''}`}
+                  className={`scene-callout callout has-dot${isSelected ? ' is-selected' : ''}`}
+                  style={{ ['--c']: accent, ['--w']: '226px' }}
+                  onPointerEnter={() => setHoveredCalloutId(c.id)}
+                  onPointerLeave={() => setHoveredCalloutId((prev) => (prev === c.id ? null : prev))}
                   onClick={() => {
                     if (c.componentId) {
                       setSelected(c.componentId)
@@ -74,10 +128,10 @@ export default function Circuit({ lesson, onOpenSchematic }) {
                     }
                   }}
                 >
-                  <span className="callout-dot" style={{ background: c.color }} />
+                  <FeatureIconSvg name={iconName} className="callout-icon" />
                   <span className="callout-copy">
-                    <strong>{c.title}</strong>
-                    <small>{c.subtitle}</small>
+                    <h3>{c.title}</h3>
+                    <p>{c.subtitle}</p>
                   </span>
                 </button>
               )
@@ -85,24 +139,19 @@ export default function Circuit({ lesson, onOpenSchematic }) {
           </div>
         )}
 
-        {/* Top-left Free IoT Lab Mode toggle button */}
-        <button
-          type="button"
-          className={`sandbox-launch-btn${sandboxMode ? ' is-active' : ''}`}
-          onClick={() => (sandboxMode ? exitSandbox() : cloneFromLesson(lesson.id, boardVariant))}
-        >
-          {sandboxMode ? '✕ ออกจาก IoT Lab' : '⚡ ทดลองต่อวงจรอิสระ (IoT Lab)'}
-        </button>
+        {/* Optional standalone sandbox toggle (when not hosted in sidebar vertical pill) */}
+        {!hideSandboxLauncher && (
+          <button
+            type="button"
+            className={`sandbox-launch-btn${sandboxMode ? ' is-active' : ''}`}
+            onClick={() => (sandboxMode ? exitSandbox() : cloneFromLesson(lesson.id, boardVariant))}
+          >
+            {sandboxMode ? '✕ ออกจาก IoT Lab' : '⚡ ทดลองต่อวงจรอิสระ (IoT Lab)'}
+          </button>
+        )}
 
         {/* Free IoT Wiring Sandbox Builder & Real-time Fault Alerts */}
         <SandboxPanel />
-
-        {/* Top-right board & interaction hint pill (hidden in sandbox mode to give fault alerts full room) */}
-        {!sandboxMode && (
-          <div className="stage-top-hint" aria-hidden="true">
-            <span>Drag to orbit · Scroll to zoom · WASD pan</span>
-          </div>
-        )}
 
         {/* Selected Component floating inspector pill */}
         {selectedDef && selectedInst && (
@@ -122,42 +171,91 @@ export default function Circuit({ lesson, onOpenSchematic }) {
           </div>
         )}
 
-        {/* Bottom-center 3D Camera Control Bar matching reference */}
-        <div className="camera-toolbar" role="toolbar" aria-label="3D camera controls">
+        {/* Sleek Interactive Bench Controls Floating Pill */}
+        <LessonControlsBar lesson={lesson} />
+
+        {/* Bottom-Center Reference Viewbar */}
+        <div className="viewbar" id="viewbar" role="toolbar" aria-label="3D view">
+          <p className="view-hint">Drag or WASD to pan · Q / E to rotate · Scroll to zoom</p>
+
           <button
             type="button"
-            title="Rotate Left (Q)"
+            title="Turn left (Q)"
             aria-label="Rotate camera left"
             onClick={() => dispatchCamera('rotateLeft')}
           >
-            ↺
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4.5 10.5A8 8 0 1 1 6 17" />
+              <path d="M4 5v5.8h5.8" />
+            </svg>
           </button>
+
           <button
             type="button"
-            title="Rotate Right (E)"
+            title="Turn right (E)"
             aria-label="Rotate camera right"
             onClick={() => dispatchCamera('rotateRight')}
           >
-            ↻
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19.5 10.5A8 8 0 1 0 18 17" />
+              <path d="M20 5v5.8h-5.8" />
+            </svg>
           </button>
-          <span className="toolbar-sep" aria-hidden="true" />
+
+          <span className="viewbar-sep" aria-hidden="true" />
+
           <button
             type="button"
-            title="Zoom Out (-)"
+            title="Zoom out (−)"
             aria-label="Zoom out"
             onClick={() => dispatchCamera('zoomOut')}
           >
-            −
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12h14" />
+            </svg>
           </button>
+
           <button
             type="button"
-            title="Zoom In (+)"
+            title="Zoom in (+)"
             aria-label="Zoom in"
             onClick={() => dispatchCamera('zoomIn')}
           >
-            +
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
           </button>
-          <span className="toolbar-sep" aria-hidden="true" />
+
+          <span className="viewbar-sep sch-sep" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="sch-toggle"
+            title={showSchematicMini ? 'Hide the schematic' : 'Show the schematic'}
+            aria-label="Schematic"
+            aria-pressed={showSchematicMini}
+            onClick={toggleSchematicMini}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+              <path d="M6.5 12h2.2l1.3-2.6 2 5.2 2-5.2 1.3 2.6h2.2" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className={showLabels ? 'is-toggled' : ''}
+            title="Toggle 3D callout labels"
+            aria-label="Toggle 3D callout labels"
+            aria-pressed={showLabels}
+            onClick={toggleLabels}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6.5h16a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-6l-2 3-2-3H4A1.5 1.5 0 0 1 2.5 15V8A1.5 1.5 0 0 1 4 6.5z" />
+              <path d="M7.5 11.5h9" />
+            </svg>
+          </button>
+
           <button
             type="button"
             className={cameraProjection === 'perspective' ? 'is-toggled' : ''}
@@ -167,28 +265,32 @@ export default function Circuit({ lesson, onOpenSchematic }) {
               setCameraProjection(cameraProjection === 'orthographic' ? 'perspective' : 'orthographic')
             }
           >
-            {cameraProjection === 'orthographic' ? 'ISO' : '3D'}
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3.5 20 8v8l-8 4.5L4 16V8z" />
+              <path d="M4 8l8 4.5L20 8M12 12.5v8" />
+            </svg>
           </button>
+
+          <span className="viewbar-sep" aria-hidden="true" />
+
           <button
             type="button"
-            className={showLabels ? 'is-toggled' : ''}
-            title="Toggle 3D callout labels"
-            aria-label="Toggle 3D callout labels"
-            onClick={toggleLabels}
-          >
-            Labels
-          </button>
-          <button
-            type="button"
-            title="Reset Camera (R)"
+            className="compass"
+            title="Reset view (R)"
             aria-label="Reset camera view"
             onClick={() => dispatchCamera('reset')}
           >
-            Reset
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" />
+              <g className="compass-needle" ref={compassNeedleRef}>
+                <path d="M12 5.2 14.2 12h-4.4z" className="fill" />
+                <path d="M12 18.8 9.8 12h4.4z" />
+              </g>
+            </svg>
           </button>
         </div>
 
-        {/* Bottom-right floating Schematic mini-card */}
+        {/* Bottom-right floating draggable/resizable Schematic card */}
         {showSchematicMini && (
           <SchematicPanel
             schematic={scene.schematic}
@@ -198,9 +300,6 @@ export default function Circuit({ lesson, onOpenSchematic }) {
           />
         )}
       </div>
-
-      {/* Interactive lesson controls strip */}
-      <LessonControlsBar lesson={lesson} />
     </div>
   )
 }

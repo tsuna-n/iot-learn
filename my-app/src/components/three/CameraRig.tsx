@@ -1,24 +1,32 @@
 /**
- * CameraRig — Orthographic & Perspective camera controller with
- * OrbitControls, WASD pan, Q/E rotate, +/- zoom, R reset, and toolbar command dispatch.
+ * CameraRig — Orthographic & Perspective camera controller with:
+ * - OrbitControls, WASD pan, Q/E rotate, +/- zoom, R reset, Space run/stop, [/] lessons, Esc clear
+ * - Optional turntable autoRotate
+ * - Live compass needle rotation synced directly to viewbar SVG without React re-renders
  */
 
-import { type ComponentRef, useEffect, useRef } from 'react'
+import { type ComponentRef, type MutableRefObject, useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import * as THREE from 'three'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
 
-const DEFAULT_POS = new THREE.Vector3(9.2, 10.6, 10.8)
-const DEFAULT_TARGET = new THREE.Vector3(0.15, 0.35, 0.15)
-const DEFAULT_ORTHO_ZOOM = 64
-const SOLO_BOARD_ZOOM = 104
+const DEFAULT_POS = new THREE.Vector3(9.4, 10.6, 11.2)
+const DEFAULT_TARGET = new THREE.Vector3(-0.35, 0.25, -0.35)
+const DEFAULT_AZIMUTH = Math.atan2(DEFAULT_POS.x - DEFAULT_TARGET.x, DEFAULT_POS.z - DEFAULT_TARGET.z)
+const DEFAULT_ORTHO_ZOOM = 56
+const SOLO_BOARD_ZOOM = 96
 
-export function CameraRig() {
+export function CameraRig({
+  compassNeedleRef,
+}: {
+  compassNeedleRef?: MutableRefObject<SVGGElement | null>
+}) {
   const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const projection = useSimulatorStore((s) => s.cameraProjection)
+  const autoRotate = useSimulatorStore((s) => s.autoRotate)
   const cameraCommand = useSimulatorStore((s) => s.cameraCommand)
   const controlsRef = useRef<ComponentRef<typeof OrbitControls> | null>(null)
   const keysRef = useRef<Set<string>>(new Set())
@@ -32,7 +40,6 @@ export function CameraRig() {
   const desiredZoomRef = useRef(initialZoom)
   const animatingRef = useRef(false)
 
-  // Smoothly frame solo-ESP32 Lesson 1 closer like the reference, and full bench for lessons 2..20 or Sandbox Mode
   useEffect(() => {
     const isSolo = !sandboxMode && activeLessonId === 'meet-esp32'
     desiredTargetRef.current.set(isSolo ? 0 : DEFAULT_TARGET.x, 0.35, isSolo ? 0 : DEFAULT_TARGET.z)
@@ -41,7 +48,6 @@ export function CameraRig() {
     animatingRef.current = true
   }, [activeLessonId, sandboxMode])
 
-  // Keyboard bindings: WASD pan, Q/E rotate, +/- zoom, R reset
   useEffect(() => {
     const isTypingTarget = (el: EventTarget | null) => {
       if (!(el instanceof HTMLElement)) return false
@@ -60,6 +66,19 @@ export function CameraRig() {
         useSimulatorStore.getState().dispatchCamera('zoomIn')
       } else if (key === '-' || key === '_') {
         useSimulatorStore.getState().dispatchCamera('zoomOut')
+      } else if (e.key === ' ') {
+        if ((e.target as HTMLElement)?.tagName !== 'BUTTON') {
+          e.preventDefault()
+          useSimulatorStore.getState().toggleRunning()
+        }
+      } else if (e.key === '[') {
+        useSimulatorStore.getState().prevLesson()
+      } else if (e.key === ']') {
+        useSimulatorStore.getState().nextLesson()
+      } else if (e.key === 'Escape') {
+        const st = useSimulatorStore.getState()
+        st.setSelectedComponent(null)
+        if (st.activeDrawer !== 'none') st.setActiveDrawer('none')
       }
     }
 
@@ -81,7 +100,6 @@ export function CameraRig() {
     }
   }, [])
 
-  // Handle toolbar & focus camera commands
   useEffect(() => {
     const controls = controlsRef.current
     if (!controls) return
@@ -178,10 +196,7 @@ export function CameraRig() {
         activeCam.position.copy(controls.target).add(offset)
       }
       controls.update()
-      return
-    }
-
-    if (animatingRef.current) {
+    } else if (animatingRef.current) {
       const lerpFactor = 1 - Math.exp(-8.5 * dt)
       controls.target.lerp(desiredTargetRef.current, lerpFactor)
       const desiredPos = desiredTargetRef.current.clone().add(desiredOffsetRef.current)
@@ -201,6 +216,20 @@ export function CameraRig() {
         animatingRef.current = false
       }
       controls.update()
+    } else if (autoRotate) {
+      const offset = activeCam.position.clone().sub(controls.target)
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.25 * dt)
+      activeCam.position.copy(controls.target).add(offset)
+      controls.update()
+    }
+
+    // Update viewbar compass needle smoothly from current camera azimuth
+    if (compassNeedleRef?.current) {
+      const dx = activeCam.position.x - controls.target.x
+      const dz = activeCam.position.z - controls.target.z
+      const az = Math.atan2(dx, dz) - DEFAULT_AZIMUTH
+      const deg = (az * 180) / Math.PI
+      compassNeedleRef.current.style.transform = `rotate(${deg.toFixed(1)}deg)`
     }
   })
 

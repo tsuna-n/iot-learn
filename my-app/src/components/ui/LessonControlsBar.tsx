@@ -1,5 +1,5 @@
 /**
- * LessonControlsBar — Interactive bench controls synchronized with the 3D scene
+ * LessonControlsBar — Sleek warm parchment floating bench controls synchronized with the 3D scene
  * and single authoritative Zustand simulator store.
  * Includes optional Web Audio API tone output for Piezo Siren & Touch Piano.
  */
@@ -25,7 +25,6 @@ export function LessonControlsBar({ lesson }: { lesson: LessonData }) {
   const toggleRunning = useSimulatorStore((s) => s.toggleRunning)
   const audioEnabled = useSimulatorStore((s) => s.audioEnabled)
 
-  // Optional Web Audio piezo tone synthesizer (only active if user enables Audio in Settings)
   const audioCtxRef = useRef<AudioContext | null>(null)
   const oscRef = useRef<OscillatorNode | null>(null)
   const gainRef = useRef<GainNode | null>(null)
@@ -88,10 +87,14 @@ export function LessonControlsBar({ lesson }: { lesson: LessonData }) {
   const labelId = `bench-ctrl-${lesson.id}`
 
   return (
-    <div className="bench-controls-strip" role="region" aria-label="Interactive bench controls">
+    <div
+      className={`bench-controls-strip${!needsInput && !running ? ' is-idle-compact' : ''}`}
+      role="region"
+      aria-label="Interactive bench controls"
+    >
       <div className="bench-telemetry">
         <span className={`telemetry-dot${running ? ' is-live' : ''}`} />
-        <span className="telemetry-mode">{running ? 'RUNNING' : 'PAUSED'}</span>
+        <span className="telemetry-mode">{running ? 'RUNNING' : 'IDLE'}</span>
         <strong className="telemetry-status" aria-live="polite">{snapshot.status}</strong>
         <span className="telemetry-time">{(elapsed / 1000).toFixed(1)}s</span>
       </div>

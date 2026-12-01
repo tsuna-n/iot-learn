@@ -1,12 +1,22 @@
 /**
- * ComponentsDrawer — Left overlay drawer inside the 3D studio stage,
- * matching learn-esp32.vercel.app's Components explorer.
+ * ComponentsDrawer — Floating Components flyout matching learn-esp32.vercel.app
+ * with green focus crosshair badges, "N in view" counter, scene & full catalog tabs,
+ * and click-to-focus 3D camera action.
  */
 
 import { useMemo, useState } from 'react'
 import { componentRegistry } from '../../engine/componentRegistry.ts'
 import type { LessonSceneConfig } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+
+function FocusCrosshairIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="3.5" />
+      <path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" />
+    </svg>
+  )
+}
 
 export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
   const [scope, setScope] = useState<'scene' | 'all'>('scene')
@@ -27,18 +37,24 @@ export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
   const allItems = useMemo(() => componentRegistry.all(), [])
 
   return (
-    <aside className="stage-drawer" aria-label="Components library">
-      <div className="stage-drawer-head">
-        <div>
-          <h2>COMPONENTS</h2>
-          <span className="drawer-count">
-            {scope === 'scene' ? `${sceneItems.length} in view` : `${allItems.length} in library`}
-          </span>
-        </div>
-        <button type="button" className="mini-close-btn" onClick={() => setActiveDrawer('none')} aria-label="Close components drawer">
+    <aside
+      className="flyout stage-drawer"
+      data-kind="parts"
+      style={{ ['--top' as string]: '108px' }}
+      aria-label="Components library"
+    >
+      <header className="flyout-head">
+        <h2>Components</h2>
+        <span>{scope === 'scene' ? `${sceneItems.length} in view` : `${allItems.length} in library`}</span>
+        <button
+          type="button"
+          className="mini-close-btn"
+          onClick={() => setActiveDrawer('none')}
+          aria-label="Close components drawer"
+        >
           ×
         </button>
-      </div>
+      </header>
 
       <div className="drawer-scope-tabs" role="tablist">
         <button
@@ -61,7 +77,7 @@ export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
         </button>
       </div>
 
-      <ul className="component-drawer-list">
+      <ul className="fly-list">
         {scope === 'scene'
           ? sceneItems.map(({ instance, def }) => {
               const isSelected = selectedId === instance.id
@@ -69,7 +85,7 @@ export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
                 <li key={instance.id}>
                   <button
                     type="button"
-                    className={`comp-drawer-item${isSelected ? ' is-selected' : ''}`}
+                    className={`comp-drawer-item${isSelected ? ' is-current is-selected' : ''}`}
                     onClick={() => {
                       setSelected(instance.id)
                       dispatchCamera('focus', [
@@ -79,9 +95,11 @@ export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
                       ])
                     }}
                   >
-                    <span className="comp-crosshair" aria-hidden="true">⌖</span>
-                    <span className="comp-item-copy">
-                      <strong>{def.name}</strong>
+                    <span className="fly-num" aria-hidden="true">
+                      <FocusCrosshairIcon />
+                    </span>
+                    <span className="fly-text">
+                      <b>{def.name}</b>
                       <small>{def.description}</small>
                     </span>
                   </button>
@@ -90,13 +108,19 @@ export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
             })
           : allItems.map((def) => (
               <li key={def.id}>
-                <div className="comp-drawer-item is-catalog">
-                  <span className="comp-cat-badge">{def.category.slice(0, 3).toUpperCase()}</span>
-                  <span className="comp-item-copy">
-                    <strong>{def.name}</strong>
+                <button
+                  type="button"
+                  className="comp-drawer-item is-catalog"
+                  onClick={() => setActiveDrawer('none')}
+                >
+                  <span className="fly-num" aria-hidden="true">
+                    {def.category.slice(0, 3).toUpperCase()}
+                  </span>
+                  <span className="fly-text">
+                    <b>{def.name}</b>
                     <small>{def.description}</small>
                   </span>
-                </div>
+                </button>
               </li>
             ))}
       </ul>

@@ -1,6 +1,7 @@
 /**
  * PinoutTable — Synchronized with 3D selection, live GPIO telemetry,
- * and ESP32 vs ESP32-C3 hardware variant capability validation.
+ * and ESP32 vs ESP32-C3 hardware variant capability validation,
+ * styled identically to learn-esp32.vercel.app's PINOUT tab.
  */
 
 import { useMemo } from 'react'
@@ -12,6 +13,7 @@ import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
   const snapshot = useSimulatorStore((s) => s.snapshot)
+  const running = useSimulatorStore((s) => s.running)
   const selectedId = useSimulatorStore((s) => s.selectedComponentId)
   const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
 
@@ -34,9 +36,12 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
 
   return (
     <div className="pinout-panel">
-      <div className="pinout-intro">
-        <p>How this circuit is wired on <strong>{variantSpec.name}</strong>.</p>
-      </div>
+      <h2>Pinout</h2>
+      <p className="sub">
+        {scene.lessonId === 'meet-esp32'
+          ? "How the ESP32's headers are grouped."
+          : 'How this circuit is wired.'}
+      </p>
 
       {boardWarnings.length > 0 && (
         <div className="variant-alert" role="status">
@@ -49,19 +54,21 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
         </div>
       )}
 
-      <table className="pinout-table">
+      <table className="pin-table">
         <thead>
           <tr>
-            <th>PIN</th>
-            <th>CONNECTS TO</th>
-            <th>WHAT IT DOES</th>
+            <th>Pin</th>
+            <th>Connects to</th>
+            <th>What it does</th>
           </tr>
         </thead>
         <tbody>
           {scene.pinout.map((row) => {
             const isSelected = Boolean(row.componentId && row.componentId === selectedId)
             const firstToken = row.pin.match(/\b(?:3V3|GND|\d+)\b/i)?.[0]
-            const livePin = firstToken ? snapshot.gpioStates[firstToken.toUpperCase()] ?? snapshot.gpioStates[firstToken] : undefined
+            const livePin = firstToken
+              ? snapshot.gpioStates[firstToken.toUpperCase()] ?? snapshot.gpioStates[firstToken]
+              : undefined
 
             return (
               <tr
@@ -71,17 +78,17 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
                   if (row.componentId) setSelected(row.componentId)
                 }}
               >
-                <td className="pin-cell">
-                  <span className="pin-dot" style={{ background: row.dotColor }} />
+                <td>
+                  <span className="wire-dot" style={{ ['--c' as string]: row.dotColor }} />
                   <code>{row.pin}</code>
-                  {livePin && (
+                  {running && livePin && (
                     <span className={`pin-live-pill${livePin.high ? ' is-high' : ''}`}>
                       {livePin.voltage.toFixed(1)}V
                     </span>
                   )}
                 </td>
-                <td className="connects-cell">{row.connectsTo}</td>
-                <td className="desc-cell">{row.whatItDoes}</td>
+                <td>{row.connectsTo}</td>
+                <td>{row.whatItDoes}</td>
               </tr>
             )
           })}

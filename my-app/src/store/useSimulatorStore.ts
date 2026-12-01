@@ -1,7 +1,7 @@
 /**
  * Single Authoritative Simulator Store (Zustand)
  * Shared by the 3D scene, bench controls, schematic viewer, pinout table,
- * interactive code editor, serial monitor, and lesson carousel.
+ * interactive code editor, serial monitor, flyouts, and lesson carousel.
  */
 
 import { create } from 'zustand'
@@ -19,7 +19,7 @@ import {
 const PROGRESS_STORAGE_KEY = 'esp32-workspace-completed-v1'
 
 export type InfoTab = 'overview' | 'pinout' | 'example' | 'specifications'
-export type DrawerView = 'none' | 'lessons' | 'components' | 'reference' | 'settings' | 'tutor'
+export type DrawerView = 'none' | 'lessons' | 'components' | 'reference' | 'settings' | 'language' | 'tutor'
 export type CameraProjection = 'orthographic' | 'perspective'
 
 export interface SerialEntry {
@@ -58,10 +58,14 @@ interface SimulatorStoreState {
   cameraProjection: CameraProjection
   cameraCommand: CameraCommand
   showLabels: boolean
+  showGrid: boolean
+  autoRotate: boolean
+  reducedMotion: boolean
   showSchematicMini: boolean
   schematicExpanded: boolean
   selectedComponentId: string | null
   hoveredComponentId: string | null
+  layoutVersion: number
 
   // UI navigation & settings
   activeTab: InfoTab
@@ -69,6 +73,9 @@ interface SimulatorStoreState {
   boardVariant: Esp32Variant
   audioEnabled: boolean
   categoryFilter: string
+  language: string
+  infoExpanded: boolean
+  codeExpanded: boolean
 
   // Actions
   selectLesson: (lessonId: string) => void
@@ -84,11 +91,16 @@ interface SimulatorStoreState {
   setSketchParam: (lessonId: string, key: string, value: number) => void
   markComplete: (lessonId?: string) => void
   toggleComplete: (lessonId: string) => void
+  hydrateCompleted: (ids: string[]) => void
+  resetProgress: () => void
 
   // 3D & UI controls
   setCameraProjection: (proj: CameraProjection) => void
   dispatchCamera: (type: CameraCommand['type'], target?: [number, number, number]) => void
   toggleLabels: () => void
+  toggleGrid: () => void
+  toggleAutoRotate: () => void
+  toggleReducedMotion: () => void
   toggleSchematicMini: () => void
   setSchematicExpanded: (open: boolean) => void
   setSelectedComponent: (id: string | null) => void
@@ -99,6 +111,10 @@ interface SimulatorStoreState {
   setBoardVariant: (variant: Esp32Variant) => void
   setAudioEnabled: (enabled: boolean) => void
   setCategoryFilter: (cat: string) => void
+  setLanguage: (code: string) => void
+  setInfoExpanded: (open: boolean) => void
+  setCodeExpanded: (open: boolean) => void
+  resetLayout: () => void
   clearSerial: () => void
 }
 
@@ -189,16 +205,23 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
   cameraProjection: 'orthographic',
   cameraCommand: { seq: 0, type: 'reset' },
   showLabels: true,
+  showGrid: true,
+  autoRotate: false,
+  reducedMotion: false,
   showSchematicMini: true,
   schematicExpanded: false,
   selectedComponentId: null,
   hoveredComponentId: null,
+  layoutVersion: 0,
 
   activeTab: 'overview',
   activeDrawer: 'none',
   boardVariant: 'esp32-wroom-32',
   audioEnabled: false,
   categoryFilter: 'All lessons',
+  language: 'en',
+  infoExpanded: false,
+  codeExpanded: false,
 
   selectLesson(lessonId) {
     const lesson = getLessonById(lessonId)
@@ -478,6 +501,16 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
     set({ completedIds: next })
   },
 
+  hydrateCompleted(ids) {
+    writeCompleted(ids)
+    set({ completedIds: ids })
+  },
+
+  resetProgress() {
+    writeCompleted([])
+    set({ completedIds: [] })
+  },
+
   setCameraProjection(proj) {
     set({ cameraProjection: proj })
   },
@@ -488,6 +521,18 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
 
   toggleLabels() {
     set((s) => ({ showLabels: !s.showLabels }))
+  },
+
+  toggleGrid() {
+    set((s) => ({ showGrid: !s.showGrid }))
+  },
+
+  toggleAutoRotate() {
+    set((s) => ({ autoRotate: !s.autoRotate }))
+  },
+
+  toggleReducedMotion() {
+    set((s) => ({ reducedMotion: !s.reducedMotion }))
   },
 
   toggleSchematicMini() {
@@ -528,6 +573,32 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
 
   setCategoryFilter(cat) {
     set({ categoryFilter: cat })
+  },
+
+  setLanguage(code) {
+    set({ language: code })
+  },
+
+  setInfoExpanded(open) {
+    set((s) => ({
+      infoExpanded: open,
+      codeExpanded: open ? false : s.codeExpanded,
+    }))
+  },
+
+  setCodeExpanded(open) {
+    set((s) => ({
+      codeExpanded: open,
+      infoExpanded: open ? false : s.infoExpanded,
+    }))
+  },
+
+  resetLayout() {
+    set((s) => ({
+      layoutVersion: s.layoutVersion + 1,
+      showSchematicMini: true,
+      cameraCommand: { seq: s.cameraCommand.seq + 1, type: 'reset' },
+    }))
   },
 
   clearSerial() {
