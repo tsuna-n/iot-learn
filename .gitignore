@@ -1,0 +1,4 @@
+/backend-axum/target/
+.env
+.env.*
+!.env.example
