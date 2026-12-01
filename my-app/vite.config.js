@@ -1,11 +1,13 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { env } from 'node:process'
 
-// https://vite.dev/config/
+const proxy = {
+  '/api': { target: env.AXUM_URL || 'http://127.0.0.1:3001', changeOrigin: true },
+}
+
 export default defineConfig({
-  devtools: {
-    // Remove this `apply` property to enable devtools for build as well
-    apply: 'serve',
-  },
   plugins: [react()],
+  server: { proxy },
+  preview: { proxy },
 })
