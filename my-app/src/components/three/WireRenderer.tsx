@@ -11,6 +11,7 @@ import type { ResolvedWire } from '../../engine/circuitGraph.ts'
 interface WireItemProps {
   wire: ResolvedWire
   highlighted: boolean
+  faulty?: boolean
 }
 
 function DupontConnector({ position }: { position: [number, number, number] }) {
@@ -40,7 +41,7 @@ function DupontConnector({ position }: { position: [number, number, number] }) {
   )
 }
 
-function SingleWire({ wire, highlighted }: WireItemProps) {
+function SingleWire({ wire, highlighted, faulty = false }: WireItemProps) {
   const geometry = useMemo(() => {
     const start = new THREE.Vector3(wire.from.x, wire.from.y + 0.28, wire.from.z)
     const end = new THREE.Vector3(wire.to.x, wire.to.y + 0.28, wire.to.z)
@@ -60,8 +61,8 @@ function SingleWire({ wire, highlighted }: WireItemProps) {
     )
 
     const curve = new THREE.CatmullRomCurve3([start, rise1, mid1, mid2, rise2, end])
-    return new THREE.TubeGeometry(curve, 36, highlighted ? 0.058 : 0.046, 10, false)
-  }, [wire.from.x, wire.from.y, wire.from.z, wire.to.x, wire.to.y, wire.to.z, wire.lift, highlighted])
+    return new THREE.TubeGeometry(curve, 36, faulty ? 0.064 : highlighted ? 0.058 : 0.046, 10, false)
+  }, [wire.from.x, wire.from.y, wire.from.z, wire.to.x, wire.to.y, wire.to.z, wire.lift, highlighted, faulty])
 
   useEffect(() => {
     return () => {
@@ -73,13 +74,13 @@ function SingleWire({ wire, highlighted }: WireItemProps) {
     <group>
       <mesh geometry={geometry} castShadow>
         <meshPhysicalMaterial
-          color={wire.color}
+          color={faulty ? '#ff2424' : wire.color}
           roughness={0.36}
           metalness={0.04}
           clearcoat={0.32}
           clearcoatRoughness={0.28}
-          emissive={highlighted ? wire.color : '#000000'}
-          emissiveIntensity={highlighted ? 0.35 : 0}
+          emissive={faulty ? '#ff1f1f' : highlighted ? wire.color : '#000000'}
+          emissiveIntensity={faulty ? 1.45 : highlighted ? 0.35 : 0}
         />
       </mesh>
       <DupontConnector position={[wire.from.x, wire.from.y, wire.from.z]} />
@@ -92,9 +93,16 @@ interface WireRendererProps {
   wires: ResolvedWire[]
   selectedComponentId: string | null
   hoveredComponentId: string | null
+  faultyWireIds?: string[]
 }
 
-export function WireRenderer({ wires, selectedComponentId, hoveredComponentId }: WireRendererProps) {
+export function WireRenderer({
+  wires,
+  selectedComponentId,
+  hoveredComponentId,
+  faultyWireIds = [],
+}: WireRendererProps) {
+  const faultySet = useMemo(() => new Set(faultyWireIds), [faultyWireIds])
   return (
     <group name="circuit-wires">
       {wires.map((wire) => {
@@ -103,7 +111,14 @@ export function WireRenderer({ wires, selectedComponentId, hoveredComponentId }:
           wire.toComponentId === selectedComponentId ||
           wire.fromComponentId === hoveredComponentId ||
           wire.toComponentId === hoveredComponentId
-        return <SingleWire key={wire.id} wire={wire} highlighted={highlighted} />
+        return (
+          <SingleWire
+            key={wire.id}
+            wire={wire}
+            highlighted={highlighted}
+            faulty={faultySet.has(wire.id)}
+          />
+        )
       })}
     </group>
   )

@@ -8,6 +8,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import * as THREE from 'three'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { useSandboxStore } from '../../store/useSandboxStore.ts'
 
 const DEFAULT_POS = new THREE.Vector3(9.2, 10.6, 10.8)
 const DEFAULT_TARGET = new THREE.Vector3(0.15, 0.35, 0.15)
@@ -16,6 +17,7 @@ const SOLO_BOARD_ZOOM = 104
 
 export function CameraRig() {
   const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
+  const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const projection = useSimulatorStore((s) => s.cameraProjection)
   const cameraCommand = useSimulatorStore((s) => s.cameraCommand)
   const controlsRef = useRef<ComponentRef<typeof OrbitControls> | null>(null)
@@ -30,14 +32,14 @@ export function CameraRig() {
   const desiredZoomRef = useRef(initialZoom)
   const animatingRef = useRef(false)
 
-  // Smoothly frame solo-ESP32 Lesson 1 closer like the reference, and full bench for lessons 2..20
+  // Smoothly frame solo-ESP32 Lesson 1 closer like the reference, and full bench for lessons 2..20 or Sandbox Mode
   useEffect(() => {
-    const isSolo = activeLessonId === 'meet-esp32'
+    const isSolo = !sandboxMode && activeLessonId === 'meet-esp32'
     desiredTargetRef.current.set(isSolo ? 0 : DEFAULT_TARGET.x, 0.35, isSolo ? 0 : DEFAULT_TARGET.z)
     desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
     desiredZoomRef.current = isSolo ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
     animatingRef.current = true
-  }, [activeLessonId])
+  }, [activeLessonId, sandboxMode])
 
   // Keyboard bindings: WASD pan, Q/E rotate, +/- zoom, R reset
   useEffect(() => {

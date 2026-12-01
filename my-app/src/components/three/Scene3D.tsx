@@ -14,6 +14,7 @@ import * as THREE from 'three'
 import { resolveSceneWires } from '../../engine/circuitGraph.ts'
 import { getLessonScene } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { useSandboxStore } from '../../store/useSandboxStore.ts'
 import { Component3D } from './ComponentModels.tsx'
 import { WireRenderer } from './WireRenderer.tsx'
 
@@ -81,11 +82,24 @@ export function Scene3D({
   const hoveredId = useSimulatorStore((s) => s.hoveredComponentId)
   const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
   const setHovered = useSimulatorStore((s) => s.setHoveredComponent)
+  const sandboxMode = useSandboxStore((s) => s.sandboxMode)
+  const sandboxComponents = useSandboxStore((s) => s.components)
+  const sandboxWires = useSandboxStore((s) => s.wires)
+  const sandboxCheck = useSandboxStore((s) => s.electricalCheck)
 
   const scene = useMemo(() => getLessonScene(activeLessonId), [activeLessonId])
+  const activeComponents = sandboxMode ? sandboxComponents : scene.components
+  const activeWires = sandboxMode ? sandboxWires : scene.wires
+  const effectiveSnapshot = useMemo(
+    () =>
+      sandboxMode && !sandboxCheck.safeToPower
+        ? { ...snapshot, running: false, active: false, onboardLed: false, leds: [false, false] as [boolean, boolean] }
+        : snapshot,
+    [sandboxMode, sandboxCheck.safeToPower, snapshot],
+  )
   const { resolved: wires } = useMemo(
-    () => resolveSceneWires(scene.components, scene.wires),
-    [scene],
+    () => resolveSceneWires(activeComponents, activeWires),
+    [activeComponents, activeWires],
   )
   const projVecRef = useRef(new THREE.Vector3())
 
@@ -183,8 +197,8 @@ export function Scene3D({
         infiniteGrid
       />
 
-      {/* Declarative lesson components */}
-      {scene.components.map((comp) => (
+      {/* Declarative lesson or sandbox components */}
+      {activeComponents.map((comp) => (
         <group
           key={comp.id}
           position={[comp.transform.position.x, comp.transform.position.y, comp.transform.position.z]}
@@ -206,7 +220,7 @@ export function Scene3D({
         >
           <Component3D
             instance={comp}
-            snapshot={snapshot}
+            snapshot={effectiveSnapshot}
             selected={selectedId === comp.id}
             hovered={hoveredId === comp.id}
           />
@@ -218,6 +232,7 @@ export function Scene3D({
         wires={wires}
         selectedComponentId={selectedId}
         hoveredComponentId={hoveredId}
+        faultyWireIds={sandboxMode ? sandboxCheck.faultyWireIds : []}
       />
 
       {/* Wireless link arcs for Wi-Fi / Bluetooth / ESP-NOW */}

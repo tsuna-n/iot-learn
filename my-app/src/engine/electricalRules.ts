@@ -1,0 +1,585 @@
+/**
+ * Real-Time Electrical Rules Checker (ERC) for Free IoT Wiring & Sandbox Mode.
+ * Detects short circuits, 5V overvoltage on 3.3V pins, LEDs missing current-limiting resistors,
+ * reversed polarity, input-only GPIO misuse, strapping/UART pin conflicts, duplicate GPIO drivers,
+ * and incomplete power/ground return paths.
+ */
+
+import type { ComponentInstance } from './types.ts'
+import type { SceneWireSpec } from './circuitGraph.ts'
+import { componentRegistry } from './componentRegistry.ts'
+import { type Esp32Variant, findBoardPin, normalizePinId } from './esp32Pinout.ts'
+
+export type FaultSeverity = 'error' | 'warning'
+
+export type FaultCode =
+  | 'short-circuit'
+  | 'overvoltage'
+  | 'missing-resistor'
+  | 'reverse-polarity'
+  | 'input-only-pin'
+  | 'strapping-pin'
+  | 'uart-conflict'
+  | 'pin-conflict'
+  | 'missing-ground'
+  | 'missing-power'
+  | 'variant-invalid-pin'
+  | 'self-loop'
+
+export interface CircuitFault {
+  id: string
+  code: FaultCode
+  severity: FaultSeverity
+  title: string
+  message: string
+  wireIds: string[]
+  componentIds: string[]
+}
+
+export interface ElectricalCheckResult {
+  safeToPower: boolean
+  errorCount: number
+  warningCount: number
+  faults: CircuitFault[]
+  faultyWireIds: string[]
+}
+
+function isEsp32(comp: ComponentInstance | undefined): boolean {
+  return comp?.definitionId === 'esp32'
+}
+
+function isBreadboard(comp: ComponentInstance | undefined): boolean {
+  return comp?.definitionId === 'breadboard'
+}
+
+/**
+ * Resolve a breadboard hole ID (e.g. 'a12', 'top_neg5', 'bot_pos10') into its electrically joined net key.
+ * - Rail rows run the full length of the breadboard (top_neg, top_pos, bot_neg, bot_pos)
+ * - Terminal columns join a-e together and f-j together per column
+ */
+function breadboardNetKey(compId: string, pinId: string): string {
+  if (pinId.startsWith('top_neg')) return `${compId}:rail_top_neg`
+  if (pinId.startsWith('top_pos')) return `${compId}:rail_top_pos`
+  if (pinId.startsWith('bot_neg')) return `${compId}:rail_bot_neg`
+  if (pinId.startsWith('bot_pos')) return `${compId}:rail_bot_pos`
+  const match = /^([a-j])(\d+)$/i.exec(pinId)
+  if (match) {
+    const row = match[1].toLowerCase()
+    const col = match[2]
+    const half = row <= 'e' ? 'top' : 'bot'
+    return `${compId}:col_${col}_${half}`
+  }
+  return `${compId}:${pinId}`
+}
+
+function pinNodeKey(comp: ComponentInstance, pinId: string): string {
+  if (isBreadboard(comp)) return breadboardNetKey(comp.id, pinId)
+  if (isEsp32(comp)) return `${comp.id}:${normalizePinId(pinId)}`
+  return `${comp.id}:${pinId}`
+}
+
+function isGroundPinName(pinId: string): boolean {
+  const u = pinId.toUpperCase()
+  return u === 'GND' || u === 'GND_L' || u === 'GND_R' || u === 'NEG' || u === 'CATHODE' || u === 'K'
+}
+
+function isPowerPinName(pinId: string): boolean {
+  const u = pinId.toUpperCase()
+  return u === 'VCC' || u === '3V3' || u === 'VIN' || u === '5V' || u === '12V' || u === 'POS' || u === 'ANODE' || u === 'A'
+}
+
+function is5VPin(comp: ComponentInstance, pinId: string): boolean {
+  if (isEsp32(comp)) {
+    const norm = normalizePinId(pinId)
+    return norm === 'VIN' || norm === '5V'
+  }
+  return false
+}
+
+function is3V3Pin(comp: ComponentInstance, pinId: string): boolean {
+  if (isEsp32(comp)) {
+    return normalizePinId(pinId) === '3V3'
+  }
+  return false
+}
+
+function isEsp32GndPin(comp: ComponentInstance, pinId: string): boolean {
+  if (isEsp32(comp)) {
+    const norm = normalizePinId(pinId)
+    return norm === 'GND' || norm === 'GND_L' || norm === 'GND_R'
+  }
+  return false
+}
+
+function isEsp32GpioPin(comp: ComponentInstance, pinId: string): boolean {
+  if (!isEsp32(comp)) return false
+  const norm = normalizePinId(pinId)
+  return /^\d+$/.test(norm)
+}
+
+const ACTIVE_POWERED_MODULES = new Set([
+  'ultrasonic',
+  'oled',
+  'lcd',
+  'servo',
+  'h-bridge',
+  'relay',
+  'neopixel-ring',
+  'ir-sensor',
+])
+
+const OUTPUT_ACTUATORS = new Set([
+  'led',
+  'rgb-led',
+  'servo',
+  'buzzer',
+  'relay',
+  'dc-motor',
+  'h-bridge',
+  'neopixel-ring',
+  'water-pump',
+  'stepper',
+])
+
+const FIVE_VOLT_TOLERANT_MODULES = new Set([
+  'ultrasonic',
+  'servo',
+  'relay',
+  'h-bridge',
+  'neopixel-ring',
+  'lcd',
+  'water-pump',
+  'dc-motor',
+  'stepper',
+])
+
+/**
+ * Union-Find for electrical connectivity across wires & breadboard internal strips.
+ */
+class NetUnionFind {
+  parent = new Map<string, string>()
+
+  find(x: string): string {
+    if (!this.parent.has(x)) this.parent.set(x, x)
+    const p = this.parent.get(x)!
+    if (p !== x) {
+      const root = this.find(p)
+      this.parent.set(x, root)
+      return root
+    }
+    return x
+  }
+
+  union(a: string, b: string) {
+    const ra = this.find(a)
+    const rb = this.find(b)
+    if (ra !== rb) this.parent.set(ra, rb)
+  }
+}
+
+export function checkElectricalRules(
+  components: ComponentInstance[],
+  wires: SceneWireSpec[],
+  variant: Esp32Variant = 'esp32-wroom-32',
+): ElectricalCheckResult {
+  const byId = new Map(components.map((c) => [c.id, c]))
+  const faults: CircuitFault[] = []
+  const uf = new NetUnionFind()
+
+  // Track wires attached to each net node
+  const nodeWires = new Map<string, string[]>()
+  const addNodeWire = (node: string, wireId: string) => {
+    const list = nodeWires.get(node) ?? []
+    list.push(wireId)
+    nodeWires.set(node, list)
+  }
+
+  // 1. Build electrical nets from wires + check self-loops and variant pins
+  const espGpioDrivers = new Map<string, Array<{ wireId: string; targetCompId: string; targetDef: string }>>()
+
+  for (const w of wires) {
+    const fromComp = byId.get(w.fromComponentId)
+    const toComp = byId.get(w.toComponentId)
+    if (!fromComp || !toComp) continue
+
+    const nA = pinNodeKey(fromComp, w.fromPinId)
+    const nB = pinNodeKey(toComp, w.toPinId)
+
+    if (nA === nB) {
+      faults.push({
+        id: `self-loop-${w.id}`,
+        code: 'self-loop',
+        severity: 'warning',
+        title: 'ต่อสายวนเข้าจุดเดียวกัน (Self-Loop)',
+        message: `สาย ${w.id} เชื่อมต่อขาเดียวกัน (${w.fromComponentId}.${w.fromPinId}) ไม่มีผลทางไฟฟ้า`,
+        wireIds: [w.id],
+        componentIds: [fromComp.id],
+      })
+      continue
+    }
+
+    uf.union(nA, nB)
+    addNodeWire(nA, w.id)
+    addNodeWire(nB, w.id)
+
+    // Check ESP32 pin validity, strapping, UART, and input-only usage
+    const pairs: Array<[ComponentInstance, string, ComponentInstance, string]> = [
+      [fromComp, w.fromPinId, toComp, w.toPinId],
+      [toComp, w.toPinId, fromComp, w.fromPinId],
+    ]
+
+    for (const [a, aPin, b, bPin] of pairs) {
+      if (!isEsp32(a)) continue
+      const normPin = normalizePinId(aPin)
+      const spec = findBoardPin(variant, normPin)
+
+      if (!spec) {
+        faults.push({
+          id: `variant-pin-${w.id}-${normPin}`,
+          code: 'variant-invalid-pin',
+          severity: 'error',
+          title: `ขา ${aPin} ไม่มีบนบอร์ด ${variant}`,
+          message: `บอร์ด ${variant} ไม่รองรับขา ${aPin} — กรุณาเลือกขา GPIO ที่มีอยู่จริงบนบอร์ด`,
+          wireIds: [w.id],
+          componentIds: [a.id, b.id],
+        })
+        continue
+      }
+
+      if (isEsp32GpioPin(a, aPin)) {
+        // Track GPIO pin sharing
+        if (!isBreadboard(b)) {
+          const list = espGpioDrivers.get(`${a.id}:${normPin}`) ?? []
+          list.push({ wireId: w.id, targetCompId: b.id, targetDef: b.definitionId })
+          espGpioDrivers.set(`${a.id}:${normPin}`, list)
+        }
+
+        // Input-only GPIO wired to output actuator
+        if (spec.inputOnly && OUTPUT_ACTUATORS.has(b.definitionId)) {
+          faults.push({
+            id: `input-only-${w.id}-${normPin}`,
+            code: 'input-only-pin',
+            severity: 'error',
+            title: `ต่ออุปกรณ์ Output เข้าขา Input-Only (${spec.label})`,
+            message: `${spec.label} เป็นขา Input-Only ไม่สามารถสั่งจ่ายสัญญาณ Output ให้ ${componentRegistry.get(b.definitionId)?.shortLabel ?? b.definitionId} ได้ — ย้ายไปใช้ขา GPIO อื่น เช่น GPIO 18, 19, 21`,
+            wireIds: [w.id],
+            componentIds: [a.id, b.id],
+          })
+        }
+
+        // UART0 TX0 / RX0 warning
+        if (normPin === '1' || normPin === '3') {
+          faults.push({
+            id: `uart-conflict-${w.id}-${normPin}`,
+            code: 'uart-conflict',
+            severity: 'warning',
+            title: `ใช้ขา Serial USB (${spec.label})`,
+            message: `ขา ${spec.label} ใช้สื่อสารกับ USB Serial Monitor และอัปโหลดโค้ด การต่ออุปกรณ์ที่ขานี้อาจทำให้แฟลชโค้ดไม่ผ่าน`,
+            wireIds: [w.id],
+            componentIds: [a.id, b.id],
+          })
+        }
+
+        // Strapping pin warning (especially GPIO 12)
+        if (spec.strapping && normPin === '12') {
+          faults.push({
+            id: `strapping-${w.id}-${normPin}`,
+            code: 'strapping-pin',
+            severity: 'warning',
+            title: `ระวัง Strapping Pin (${spec.label})`,
+            message: `GPIO 12 เป็นขา Boot Strapping หากถูกดึงเป็น HIGH ตอนเปิดเครื่อง ESP32 จะบูตไม่ขึ้น`,
+            wireIds: [w.id],
+            componentIds: [a.id, b.id],
+          })
+        }
+      }
+
+      // Direct 5V VIN to 3.3V-only component check
+      if (is5VPin(a, aPin) && !isBreadboard(b) && !FIVE_VOLT_TOLERANT_MODULES.has(b.definitionId) && !isEsp32(b)) {
+        if (b.definitionId === 'led' || b.definitionId === 'rgb-led') {
+          faults.push({
+            id: `overvolt-led-${w.id}`,
+            code: 'overvoltage',
+            severity: 'error',
+            title: 'ไฟเกิน 5V เข้า LED โดยตรง! (Overvoltage)',
+            message: `ต่อ VIN (5V) เข้า ${b.id} โดยตรงจะทำให้ LED ไหม้ทันที — ควรต่อผ่านตัวต้านทาน 220–330 Ω หรือใช้ไฟ 3V3 ผ่านตัวต้านทาน`,
+            wireIds: [w.id],
+            componentIds: [a.id, b.id],
+          })
+        } else if (b.definitionId !== 'resistor') {
+          faults.push({
+            id: `overvolt-3v3-${w.id}`,
+            code: 'overvoltage',
+            severity: 'error',
+            title: `จ่ายไฟ 5V เข้าอุปกรณ์ 3.3V (${componentRegistry.get(b.definitionId)?.shortLabel ?? b.definitionId})`,
+            message: `ขา VIN จ่ายไฟ 5V ซึ่งสูงเกินพิกัด 3.3V ของ ${b.id} (${bPin}) — กรุณาย้ายไปต่อขา 3V3`,
+            wireIds: [w.id],
+            componentIds: [a.id, b.id],
+          })
+        }
+      }
+    }
+  }
+
+  // 2. Group all component pins into electrical nets
+  const netMembers = new Map<string, Array<{ comp: ComponentInstance; pinId: string; nodeKey: string }>>()
+  const registerNode = (comp: ComponentInstance, pinId: string) => {
+    const key = pinNodeKey(comp, pinId)
+    const root = uf.find(key)
+    const list = netMembers.get(root) ?? []
+    if (!list.some((m) => m.comp.id === comp.id && m.pinId === pinId)) {
+      list.push({ comp, pinId, nodeKey: key })
+    }
+    netMembers.set(root, list)
+  }
+
+  for (const w of wires) {
+    const fromComp = byId.get(w.fromComponentId)
+    const toComp = byId.get(w.toComponentId)
+    if (fromComp) registerNode(fromComp, w.fromPinId)
+    if (toComp) registerNode(toComp, w.toPinId)
+  }
+
+  // Helper: collect all wire IDs belonging to a net root
+  const wiresInNet = (root: string): string[] => {
+    const members = netMembers.get(root) ?? []
+    const ids = new Set<string>()
+    for (const m of members) {
+      for (const wid of nodeWires.get(m.nodeKey) ?? []) ids.add(wid)
+    }
+    return Array.from(ids)
+  }
+
+  // Identify power/ground/gpio roots
+  const gndRoots = new Set<string>()
+  const v33Roots = new Set<string>()
+  const v5Roots = new Set<string>()
+  const gpioRoots = new Map<string, string[]>() // root -> ['GPIO 18', ...]
+
+  for (const [root, members] of netMembers.entries()) {
+    for (const m of members) {
+      if (isEsp32GndPin(m.comp, m.pinId)) gndRoots.add(root)
+      if (is3V3Pin(m.comp, m.pinId)) v33Roots.add(root)
+      if (is5VPin(m.comp, m.pinId)) v5Roots.add(root)
+      if (isEsp32GpioPin(m.comp, m.pinId)) {
+        const list = gpioRoots.get(root) ?? []
+        list.push(`GPIO ${normalizePinId(m.pinId)}`)
+        gpioRoots.set(root, list)
+      }
+    }
+  }
+
+  // 3. CRITICAL: Short-circuit detection (3V3-GND, VIN-GND, 3V3-VIN, 5V-GPIO)
+  for (const root of gndRoots) {
+    if (v33Roots.has(root)) {
+      faults.push({
+        id: `short-3v3-gnd-${root}`,
+        code: 'short-circuit',
+        severity: 'error',
+        title: 'ไฟฟ้าลัดวงจร! 3V3 ชน GND (Short Circuit)',
+        message: 'ตรวจพบการต่อขา 3V3 เข้ากับ GND โดยตรง จะทำให้เรกูเลเตอร์ AMS1117 ร้อนจัดและบอร์ดดับทันที — กรุณาถอดสายที่ลัดวงจรออก',
+        wireIds: wiresInNet(root),
+        componentIds: (netMembers.get(root) ?? []).map((m) => m.comp.id),
+      })
+    }
+    if (v5Roots.has(root)) {
+      faults.push({
+        id: `short-5v-gnd-${root}`,
+        code: 'short-circuit',
+        severity: 'error',
+        title: 'ไฟฟ้าลัดวงจร! VIN (5V) ชน GND (Short Circuit)',
+        message: 'ตรวจพบการต่อไฟ 5V (VIN) ชนกับ GND โดยตรง เสี่ยงทำให้พอร์ต USB-C เสียหาย — กรุณาถอดสายที่ลัดวงจรออก',
+        wireIds: wiresInNet(root),
+        componentIds: (netMembers.get(root) ?? []).map((m) => m.comp.id),
+      })
+    }
+  }
+
+  for (const root of v5Roots) {
+    if (v33Roots.has(root)) {
+      faults.push({
+        id: `short-5v-3v3-${root}`,
+        code: 'overvoltage',
+        severity: 'error',
+        title: 'ไฟ 5V ชนราง 3.3V! (Power Rail Conflict)',
+        message: 'ห้ามต่อขา VIN (5V) เข้ากับขา 3V3 โดยตรง จะทำให้ชิป ESP32 เสียหายถาวร',
+        wireIds: wiresInNet(root),
+        componentIds: (netMembers.get(root) ?? []).map((m) => m.comp.id),
+      })
+    }
+    if (gpioRoots.has(root)) {
+      const pins = gpioRoots.get(root)!.join(', ')
+      faults.push({
+        id: `overvolt-5v-gpio-${root}`,
+        code: 'overvoltage',
+        severity: 'error',
+        title: `ไฟ 5V ย้อนเข้าขา ${pins}! (Overvoltage)`,
+        message: `ขา GPIO ของ ESP32 รับแรงดันได้สูงสุด 3.3V เท่านั้น การต่อ VIN (5V) เข้า ${pins} จะทำให้ขา GPIO เสียหาย`,
+        wireIds: wiresInNet(root),
+        componentIds: (netMembers.get(root) ?? []).map((m) => m.comp.id),
+      })
+    }
+  }
+
+  // 4. Duplicate GPIO pin conflict (two non-I2C components driven on same GPIO)
+  for (const [pinKey, drivers] of espGpioDrivers.entries()) {
+    const uniqueTargets = new Set(drivers.map((d) => d.targetCompId))
+    const pinNum = pinKey.split(':')[1]
+    const isI2cBus = pinNum === '21' || pinNum === '22'
+    if (uniqueTargets.size > 1 && !isI2cBus) {
+      faults.push({
+        id: `pin-conflict-${pinKey}`,
+        code: 'pin-conflict',
+        severity: 'error',
+        title: `ต่ออุปกรณ์ซ้ำบนขา GPIO ${pinNum} (Pin Conflict)`,
+        message: `มีอุปกรณ์ ${uniqueTargets.size} ชิ้นต่อเข้าขา GPIO ${pinNum} พร้อมกัน ซึ่งอาจเกิดสัญญาณชนกัน — ควรแยกใช้คนละขา GPIO`,
+        wireIds: drivers.map((d) => d.wireId),
+        componentIds: Array.from(uniqueTargets),
+      })
+    }
+  }
+
+  // 5. Per-component checks: LEDs without resistor, reversed polarity, missing GND/VCC
+  for (const comp of components) {
+    if (isEsp32(comp) || isBreadboard(comp) || comp.definitionId === 'resistor') continue
+
+    // Find all nets connected to this component's pins
+    const compPins = new Map<string, string>() // pinId -> netRoot
+    for (const w of wires) {
+      if (w.fromComponentId === comp.id) {
+        compPins.set(w.fromPinId, uf.find(pinNodeKey(comp, w.fromPinId)))
+      }
+      if (w.toComponentId === comp.id) {
+        compPins.set(w.toPinId, uf.find(pinNodeKey(comp, w.toPinId)))
+      }
+    }
+
+    if (compPins.size === 0) continue
+
+    // 5a. LED checks (polarity & missing current-limiting resistor)
+    if (comp.definitionId === 'led') {
+      const anodeRoot = compPins.get('anode')
+      const cathodeRoot = compPins.get('cathode')
+
+      if (anodeRoot && cathodeRoot && anodeRoot === cathodeRoot) {
+        faults.push({
+          id: `led-short-${comp.id}`,
+          code: 'short-circuit',
+          severity: 'warning',
+          title: `ขาบวกและขาลบของ LED (${comp.id}) ลัดถึงกัน`,
+          message: 'ขา Anode (+) และ Cathode (−) ต่ออยู่บนรางเดียวกัน กระแสจะไม่ไหลผ่านตัว LED',
+          wireIds: wiresInNet(anodeRoot),
+          componentIds: [comp.id],
+        })
+      }
+
+      // Reversed polarity: anode on GND, cathode on power/GPIO
+      if (
+        anodeRoot &&
+        gndRoots.has(anodeRoot) &&
+        cathodeRoot &&
+        (v33Roots.has(cathodeRoot) || v5Roots.has(cathodeRoot) || gpioRoots.has(cathodeRoot))
+      ) {
+        faults.push({
+          id: `led-reverse-${comp.id}`,
+          code: 'reverse-polarity',
+          severity: 'error',
+          title: `ต่อขั้ว LED กลับด้าน! (${comp.id})`,
+          message: 'ขา Anode (+) ต่ออยู่กับ GND และขา Cathode (−) ต่อกับไฟเลี้ยง/GPIO — LED จะไม่สว่าง กรุณาสลับขั้ว Anode (+) ไปฝั่งสัญญาณ และ Cathode (−) ลง GND',
+          wireIds: [...wiresInNet(anodeRoot), ...wiresInNet(cathodeRoot)],
+          componentIds: [comp.id],
+        })
+      }
+
+      // Direct GPIO/3V3/5V -> LED -> GND with NO resistor in series
+      if (
+        anodeRoot &&
+        cathodeRoot &&
+        (v33Roots.has(anodeRoot) || v5Roots.has(anodeRoot) || gpioRoots.has(anodeRoot)) &&
+        gndRoots.has(cathodeRoot)
+      ) {
+        // Check if a resistor is actually bridging either side (if anodeRoot is directly on ESP32 GPIO/power AND cathodeRoot is directly on GND, there is no resistor in series!)
+        faults.push({
+          id: `led-no-resistor-${comp.id}`,
+          code: 'missing-resistor',
+          severity: 'error',
+          title: `LED ไม่มีตัวต้านทานจำกัดกระแส! (${comp.id})`,
+          message: 'ต่อ LED ตรงระหว่างขา GPIO/ไฟเลี้ยง กับ GND โดยไม่ผ่านตัวต้านทาน (220–330 Ω) จะทำให้กระแสเกินและ LED หรือขา ESP32 เสียหายได้',
+          wireIds: [...wiresInNet(anodeRoot), ...wiresInNet(cathodeRoot)],
+          componentIds: [comp.id],
+        })
+      }
+    }
+
+    // 5b. Polarized active modules: reversed VCC/GND or missing power/ground
+    if (ACTIVE_POWERED_MODULES.has(comp.definitionId)) {
+      let hasV = false
+      let hasG = false
+      let reversed = false
+      const relatedWires: string[] = []
+
+      for (const [pinId, root] of compPins.entries()) {
+        for (const wid of wiresInNet(root)) relatedWires.push(wid)
+        if (isPowerPinName(pinId)) {
+          hasV = v33Roots.has(root) || v5Roots.has(root)
+          if (gndRoots.has(root)) reversed = true
+        }
+        if (isGroundPinName(pinId)) {
+          hasG = gndRoots.has(root)
+          if (v33Roots.has(root) || v5Roots.has(root)) reversed = true
+        }
+      }
+
+      if (reversed) {
+        faults.push({
+          id: `mod-reverse-${comp.id}`,
+          code: 'reverse-polarity',
+          severity: 'error',
+          title: `ต่อไฟเลี้ยงกลับขั้ว! (${componentRegistry.get(comp.definitionId)?.shortLabel ?? comp.id})`,
+          message: `ตรวจพบการสลับสาย VCC กับ GND บนโมดูล ${comp.id} — อาจทำให้วงจรภายในโมดูลไหม้ทันที กรุณาตรวจสอบสายแดง (VCC) และสายดำ (GND)`,
+          wireIds: Array.from(new Set(relatedWires)),
+          componentIds: [comp.id],
+        })
+      } else {
+        if (!hasG) {
+          faults.push({
+            id: `mod-no-gnd-${comp.id}`,
+            code: 'missing-ground',
+            severity: 'warning',
+            title: `ยังไม่ได้ต่อสายกราวด์ GND (${componentRegistry.get(comp.definitionId)?.shortLabel ?? comp.id})`,
+            message: `โมดูล ${comp.id} ยังไม่มีเส้นทางลง GND ร่วมกับ ESP32 — กรุณาต่อขา GND เพื่อปิดวงจร`,
+            wireIds: Array.from(new Set(relatedWires)),
+            componentIds: [comp.id],
+          })
+        }
+        if (!hasV) {
+          faults.push({
+            id: `mod-no-vcc-${comp.id}`,
+            code: 'missing-power',
+            severity: 'warning',
+            title: `ยังไม่ได้ต่อไฟเลี้ยง VCC/3V3 (${componentRegistry.get(comp.definitionId)?.shortLabel ?? comp.id})`,
+            message: `โมดูล ${comp.id} ยังไม่ได้รับไฟเลี้ยงจาก 3V3 หรือ VIN — กรุณาต่อสายไฟเลี้ยงก่อนรันจำลอง`,
+            wireIds: Array.from(new Set(relatedWires)),
+            componentIds: [comp.id],
+          })
+        }
+      }
+    }
+  }
+
+  // Deduplicate faults by ID
+  const uniqueFaults = Array.from(new Map(faults.map((f) => [f.id, f])).values())
+  const errorCount = uniqueFaults.filter((f) => f.severity === 'error').length
+  const warningCount = uniqueFaults.filter((f) => f.severity === 'warning').length
+  const faultyWireIds = Array.from(
+    new Set(uniqueFaults.filter((f) => f.severity === 'error').flatMap((f) => f.wireIds)),
+  )
+
+  return {
+    safeToPower: errorCount === 0,
+    errorCount,
+    warningCount,
+    faults: uniqueFaults,
+    faultyWireIds,
+  }
+}

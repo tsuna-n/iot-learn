@@ -6,6 +6,7 @@
 
 import { create } from 'zustand'
 import { lessons } from '../lessons.js'
+import { useSandboxStore } from './useSandboxStore.ts'
 import type { Esp32Variant } from '../engine/esp32Pinout.ts'
 import { getLessonScene } from '../engine/lessonScenes.ts'
 import {
@@ -249,6 +250,24 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
     const now = performance.now()
 
     if (run) {
+      const sb = useSandboxStore.getState()
+      if (sb.sandboxMode && !sb.electricalCheck.safeToPower) {
+        const faultLogs = sb.electricalCheck.faults
+          .filter((f) => f.severity === 'error')
+          .slice(0, 3)
+          .map((f, idx) => ({
+            id: state.serialSeq + idx,
+            timestamp: formatClock(state.elapsed),
+            text: `[FAULT] ${f.title}: ${f.message}`,
+            kind: 'system' as const,
+          }))
+        set({
+          running: false,
+          serialLogs: [...state.serialLogs.slice(-36), ...faultLogs],
+          serialSeq: state.serialSeq + faultLogs.length,
+        })
+        return
+      }
       const startedAt = now - state.elapsed
       const doorOpenedAt = lesson.simulation === 'switch' && state.input >= 50 ? state.elapsed : null
       const snap = computeSimulationSnapshot(

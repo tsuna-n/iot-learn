@@ -9,8 +9,10 @@ import { Suspense, lazy, useRef } from 'react'
 import { componentRegistry } from './engine/componentRegistry.ts'
 import { getLessonScene } from './engine/lessonScenes.ts'
 import { useSimulatorStore } from './store/useSimulatorStore.ts'
+import { useSandboxStore } from './store/useSandboxStore.ts'
 import { LessonControlsBar } from './components/ui/LessonControlsBar.tsx'
 import { SchematicPanel } from './components/ui/SchematicPanel.tsx'
+import { SandboxPanel } from './components/ui/SandboxPanel.tsx'
 
 const SceneCanvas = lazy(() =>
   import('./components/three/SceneCanvas.tsx').then((m) => ({ default: m.SceneCanvas })),
@@ -27,9 +29,15 @@ export default function Circuit({ lesson, onOpenSchematic }) {
   const toggleSchematicMini = useSimulatorStore((s) => s.toggleSchematicMini)
   const selectedId = useSimulatorStore((s) => s.selectedComponentId)
   const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
+  const boardVariant = useSimulatorStore((s) => s.boardVariant)
+  const sandboxMode = useSandboxStore((s) => s.sandboxMode)
+  const sandboxComponents = useSandboxStore((s) => s.components)
+  const cloneFromLesson = useSandboxStore((s) => s.cloneFromLesson)
+  const exitSandbox = useSandboxStore((s) => s.exitSandbox)
   const calloutElementsRef = useRef(new Map())
 
-  const selectedInst = selectedId ? scene.components.find((c) => c.id === selectedId) : null
+  const activeParts = sandboxMode ? sandboxComponents : scene.components
+  const selectedInst = selectedId ? activeParts.find((c) => c.id === selectedId) : null
   const selectedDef = selectedInst ? componentRegistry.get(selectedInst.definitionId) : null
 
   return (
@@ -45,8 +53,8 @@ export default function Circuit({ lesson, onOpenSchematic }) {
           <SceneCanvas calloutElementsRef={calloutElementsRef} />
         </Suspense>
 
-        {/* Zero-portal projected 3D callout overlay */}
-        {showLabels && (
+        {/* Zero-portal projected 3D callout overlay (hidden in free sandbox mode to keep bench clear) */}
+        {showLabels && !sandboxMode && (
           <div className="callout-overlay-layer" aria-label="3D component callouts">
             {scene.callouts.map((c) => {
               const isSelected = Boolean(c.componentId && c.componentId === selectedId)
@@ -77,10 +85,24 @@ export default function Circuit({ lesson, onOpenSchematic }) {
           </div>
         )}
 
-        {/* Top-right board & interaction hint pill */}
-        <div className="stage-top-hint" aria-hidden="true">
-          <span>Drag to orbit · Scroll to zoom · WASD pan</span>
-        </div>
+        {/* Top-left Free IoT Lab Mode toggle button */}
+        <button
+          type="button"
+          className={`sandbox-launch-btn${sandboxMode ? ' is-active' : ''}`}
+          onClick={() => (sandboxMode ? exitSandbox() : cloneFromLesson(lesson.id, boardVariant))}
+        >
+          {sandboxMode ? '✕ ออกจาก IoT Lab' : '⚡ ทดลองต่อวงจรอิสระ (IoT Lab)'}
+        </button>
+
+        {/* Free IoT Wiring Sandbox Builder & Real-time Fault Alerts */}
+        <SandboxPanel />
+
+        {/* Top-right board & interaction hint pill (hidden in sandbox mode to give fault alerts full room) */}
+        {!sandboxMode && (
+          <div className="stage-top-hint" aria-hidden="true">
+            <span>Drag to orbit · Scroll to zoom · WASD pan</span>
+          </div>
+        )}
 
         {/* Selected Component floating inspector pill */}
         {selectedDef && selectedInst && (
