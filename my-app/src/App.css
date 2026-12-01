@@ -2385,13 +2385,13 @@
 
 .lesson {
   flex: none;
-  width: 244px;
+  width: calc(var(--w, 260) * 1px);
   border: 1.5px solid var(--line);
   background: var(--card-soft);
   border-radius: 13px;
   align-items: center;
   height: 86px;
-  padding: 0 30px 0 10px;
+  padding: 0 26px 0 12px;
   transition: border-color 0.22s, box-shadow 0.22s, transform 0.22s, background 0.22s;
   display: flex;
   position: relative;
@@ -2409,28 +2409,35 @@
   background: var(--card);
 }
 
+.lesson-list.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .carousel-card-main {
   flex: 1;
   min-width: 0;
   height: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  text-align: left;
+  gap: 6px;
+  text-align: center;
   padding: 0;
   border: 0;
   background: transparent;
 }
 
 .lesson-thumb {
-  width: 78px;
-  height: 68px;
+  width: calc(var(--tw, 88) * 1px);
+  height: 78px;
+  object-fit: contain;
   flex: none;
-  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  margin-right: 2px;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s;
 }
 
 .lesson:hover .lesson-thumb {
-  transform: scale(1.06) rotate(-2deg);
+  transform: scale(1.05);
 }
 
 .lesson-title {
@@ -2438,15 +2445,12 @@
   letter-spacing: 0.03em;
   text-transform: uppercase;
   color: #3c4657;
-  text-align: left;
+  text-align: center;
   flex: 1;
-  font-size: 15.5px;
-  font-weight: 600;
-  line-height: 19px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 21px;
+  white-space: nowrap;
 }
 
 .lesson.is-active .lesson-title {
@@ -3129,9 +3133,9 @@
 }
 
 .sandbox-part-img {
-  width: 42px !important;
-  height: 42px !important;
-  border-radius: 8px !important;
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 9px !important;
 }
 
 .sandbox-part-card .lab-part-name {
@@ -4505,7 +4509,14 @@ html.compact .flyout {
   border: 1.5px solid rgba(25, 32, 48, 0.12);
   background: #fbf6ec;
   object-fit: contain;
+  box-sizing: border-box;
   flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.lab-part-img.is-3d-ready {
+  padding: 2px;
+  background: radial-gradient(circle at 50% 42%, #fffcf6 0%, #f5eedf 100%);
 }
 
 .lab-part-meta {
@@ -4579,4 +4590,560 @@ html.compact .flyout {
   background: rgba(255, 255, 255, 0.24);
   font-family: var(--mono);
   font-size: 10px;
+}
+
+
+/* ── Reference 3D Stage, Callout Rig, Tags, Inspector & Schematics ──────── */
+
+.ref-stage-root {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: default;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ref-stage-root.is-pointing {
+  cursor: pointer;
+}
+
+.ref-stage-root[data-drag='pan'],
+.ref-stage-root[data-drag='touch'],
+.ref-stage-root[data-drag='part'] {
+  cursor: grabbing;
+}
+
+.ref-stage-root[data-drag='rotate'] {
+  cursor: ew-resize;
+}
+
+#board-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ref-stage-root .rig {
+  width: 0;
+  height: 0;
+  position: absolute;
+  top: calc(50% + 70px);
+  left: calc(50% + 10px);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.ref-stage-root .callout {
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  border: 1.5px solid var(--line);
+  background: var(--card-soft);
+  box-shadow: var(--shadow), 0 1px 0 #fffc inset;
+  border-radius: 13px;
+  gap: 14px;
+  padding: 15px 14px 14px 15px;
+  display: flex;
+  align-items: flex-start;
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 0.3s, transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.2s, box-shadow 0.2s;
+}
+
+.ref-stage-root .callout:hover,
+.ref-stage-root .callout:focus-visible {
+  border-color: var(--line-strong);
+  outline: none;
+  box-shadow: 0 14px 28px -18px #6e4e268c;
+}
+
+.ref-stage-root .callout h3 {
+  font-family: var(--cond);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--navy);
+  margin: 0 0 3px;
+  line-height: 18px;
+}
+
+.ref-stage-root .callout p {
+  font-size: 13.5px;
+  line-height: 18px;
+  color: var(--muted);
+  margin: 0;
+}
+
+.ref-stage-root .callout.has-dot::after {
+  content: '';
+  background: var(--c);
+  width: 11px;
+  height: 11px;
+  box-shadow: 0 0 0 2px var(--card);
+  border-radius: 50%;
+  position: absolute;
+}
+
+.ref-stage-root .callout.has-dot[data-side='bottom']::after {
+  left: calc(var(--at) - 6px);
+  bottom: -6.5px;
+}
+
+.ref-stage-root .callout.has-dot[data-side='top']::after {
+  left: calc(var(--at) - 6px);
+  top: -6.5px;
+}
+
+.ref-stage-root .callout.has-dot[data-side='left']::after {
+  top: calc(var(--at) - 6px);
+  left: -6.5px;
+}
+
+.ref-stage-root .callout.has-dot[data-side='right']::after {
+  top: calc(var(--at) - 6px);
+  right: -6.5px;
+}
+
+.ref-stage-root .callout-icon {
+  fill: none;
+  width: 34px;
+  height: 34px;
+  stroke: var(--navy);
+  stroke-width: 2.1px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  flex: none;
+  margin-top: 2px;
+}
+
+.ref-stage-root .callout-icon.wide {
+  width: 38px;
+}
+
+.ref-stage-root .callout-icon .fill {
+  fill: var(--navy);
+  stroke: none;
+}
+
+.ref-stage-root .rig.is-free .callout {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.96);
+}
+
+.ref-stage-root .leaders.is-free .leader path {
+  opacity: 0;
+}
+
+.ref-stage-root .leaders.is-off {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ref-stage-root .leaders .hotspot {
+  pointer-events: all;
+  cursor: pointer;
+}
+
+.ref-stage-root .leaders .hotspot.is-passive {
+  pointer-events: none;
+}
+
+.ref-stage-root .leaders .dot-hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.ref-stage-root .tags {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 3;
+}
+
+.ref-stage-root .tag {
+  border: 1.5px solid var(--line);
+  background: var(--card-soft);
+  font-family: var(--cond);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--navy);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  border-radius: 8px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: opacity 0.25s, border-color 0.15s;
+  display: flex;
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-shadow: 0 4px 10px -8px #6e4e2680;
+  cursor: pointer;
+}
+
+.ref-stage-root .tag::before {
+  content: '';
+  background: var(--c, var(--accent));
+  border-radius: 50%;
+  flex: none;
+  width: 8px;
+  height: 8px;
+}
+
+.ref-stage-root .tags.is-free .tag {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ref-stage-root .tags.is-off .tag {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.ref-stage-root .readout {
+  background: var(--navy);
+  color: #f8f1e4;
+  font-family: var(--mono);
+  white-space: nowrap;
+  opacity: 0;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: opacity 0.22s;
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-shadow: 0 4px 10px -6px #18213d99;
+}
+
+.ref-stage-root .readout.is-on {
+  opacity: 1;
+}
+
+.stage-hover-tip {
+  border: 1.5px solid var(--line);
+  pointer-events: none;
+  z-index: 4;
+  background: rgba(255, 251, 245, 0.97);
+  border-radius: 11px;
+  max-width: 248px;
+  padding: 9px 12px 10px;
+  position: absolute;
+  box-shadow: 0 10px 22px -14px #6e4e268c;
+}
+
+.stage-hover-tip strong {
+  font-family: var(--cond);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--navy);
+  font-size: 14.5px;
+  font-weight: 700;
+  display: block;
+}
+
+.stage-hover-tip span {
+  color: #5c6066;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 17px;
+  display: block;
+}
+
+.insp-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.insp-lines path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+  stroke-dasharray: 5 4;
+}
+
+.insp-lines circle {
+  fill: var(--accent);
+  stroke: #fffdf9;
+  stroke-width: 2.2px;
+}
+
+.ref-stage-root .inspector {
+  position: absolute;
+  top: 112px;
+  right: 24px;
+  left: auto;
+  width: 288px;
+  border: 1.5px solid var(--line);
+  background: rgba(255, 251, 245, 0.98);
+  border-radius: 14px;
+  padding: 14px 14px 14px 16px;
+  box-shadow: 0 18px 34px -22px #6e4e2699, inset 0 1px #ffffffb3;
+  z-index: 5;
+  pointer-events: auto;
+}
+
+.insp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.insp-head h3 {
+  font-family: var(--cond);
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--navy);
+  margin: 0;
+}
+
+.insp-desc {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+  margin: 5px 0 0;
+}
+
+.insp-controls {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.insp-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.insp-range-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.insp-label {
+  font-family: var(--cond);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--navy);
+}
+
+.insp-val {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-deep);
+}
+
+.insp-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 16px;
+}
+
+.insp-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.swatch-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(25, 32, 48, 0.2);
+  cursor: pointer;
+  transition: transform 0.14s, box-shadow 0.14s;
+}
+
+.swatch-dot:hover {
+  transform: scale(1.1);
+}
+
+.swatch-dot.is-active {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent);
+}
+
+.choice-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.choice-chip {
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--navy);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-family: var(--cond);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.choice-chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+/* Live executing line trace highlight in Try It Yourself */
+.code .line.is-running {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background: rgba(248, 107, 29, 0.14);
+}
+
+.code .line.is-running .ln {
+  color: var(--accent-deep);
+  font-weight: 700;
+}
+
+/* Inline code pills in Overview / Example / Callouts */
+.info-content code,
+.steps code,
+.ref-stage-root .callout code {
+  font-family: var(--mono);
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+  border-radius: 5px;
+  padding: 0.05em 0.35em;
+  font-size: 0.86em;
+}
+
+/* Exact Reference Vector Schematic SVG Typography & Shapes */
+.ref-sch-svg-host {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ref-sch-svg-host svg {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  display: block;
+}
+
+.ref-sch-svg-host svg text {
+  font-family: var(--cond);
+  fill: var(--ink);
+  font-size: 11.5px;
+}
+
+.ref-sch-svg-host svg .sch-m {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.ref-sch-svg-host svg .sch-b {
+  letter-spacing: 0.02em;
+  fill: var(--navy);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.ref-sch-svg-host svg .sch-esp-name {
+  font-size: 14px;
+}
+
+.ref-sch-svg-host svg .sch-pin {
+  fill: var(--navy);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ref-sch-svg-host svg .sch-pwr {
+  fill: #d64a3a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ref-sch-svg-host svg .sch-s {
+  fill: var(--navy);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ref-sch-svg-host svg .sch-g {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  fill: var(--faint);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ref-sch-svg-host svg .sch-bg {
+  fill: var(--card);
+}
+
+.ref-sch-svg-host svg .sch-box {
+  fill: #fff;
+  stroke: #24324a;
+  stroke-width: 1.6px;
+}
+
+.ref-sch-svg-host svg .sch-esp {
+  fill: #f6f1e9;
+  stroke: #24324a;
+  stroke-width: 1.8px;
+}
+
+.ref-sch-svg-host svg .sch-group {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.2px;
+  stroke-dasharray: 4 3;
+}
+
+
+/* Keep Overview action pills compact so all 3 feature bullets + actions fit cleanly inside info-card */
+.info-content .features {
+  margin-top: 12px;
+  gap: 8px;
+}
+
+.info-content .info-section-actions {
+  margin-top: 10px;
+}
+
+.info-content .schematic-open-btn,
+.info-content .overview-pill-btn {
+  padding: 5px 10px;
+  font-size: 12px;
 }

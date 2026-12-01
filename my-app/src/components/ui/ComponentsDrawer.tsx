@@ -1,13 +1,14 @@
 /**
- * ComponentsDrawer — Floating Components flyout matching learn-esp32.vercel.app
- * with green focus crosshair badges, "N in view" counter, scene & full catalog tabs,
- * and click-to-focus 3D camera action.
+ * ComponentsDrawer — Floating Components flyout matching https://learn-esp32.vercel.app/
+ * with live 3D hardware parts in view, green focus crosshair badges, "N in view" counter,
+ * full library catalog tab, and click-to-focus 3D camera action.
  */
 
 import { useMemo, useState } from 'react'
 import { componentRegistry } from '../../engine/componentRegistry.ts'
 import type { LessonSceneConfig } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { useSandboxStore } from '../../store/useSandboxStore.ts'
 
 function FocusCrosshairIcon() {
   return (
@@ -20,12 +21,16 @@ function FocusCrosshairIcon() {
 
 export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
   const [scope, setScope] = useState<'scene' | 'all'>('scene')
+  const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const selectedId = useSimulatorStore((s) => s.selectedComponentId)
+  const selectedStagePart = useSimulatorStore((s) => s.selectedStagePart)
+  const stageParts = useSimulatorStore((s) => s.stageParts)
   const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
   const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
+  const dispatchStageAction = useSimulatorStore((s) => s.dispatchStageAction)
   const setActiveDrawer = useSimulatorStore((s) => s.setActiveDrawer)
 
-  const sceneItems = useMemo(() => {
+  const fallbackSceneItems = useMemo(() => {
     return scene.components
       .map((inst) => ({
         instance: inst,
@@ -34,6 +39,8 @@ export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
       .filter((entry): entry is { instance: typeof entry.instance; def: NonNullable<typeof entry.def> } => Boolean(entry.def))
   }, [scene])
 
+  const useLiveStageParts = !sandboxMode && stageParts.length > 0
+  const inViewCount = useLiveStageParts ? stageParts.length : fallbackSceneItems.length
   const allItems = useMemo(() => componentRegistry.all(), [])
 
   return (
@@ -45,7 +52,7 @@ export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
     >
       <header className="flyout-head">
         <h2>Components</h2>
-        <span>{scope === 'scene' ? `${sceneItems.length} in view` : `${allItems.length} in library`}</span>
+        <span>{scope === 'scene' ? `${inViewCount} in view` : `${allItems.length} in library`}</span>
         <button
           type="button"
           className="mini-close-btn"
@@ -64,7 +71,7 @@ export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
           className={scope === 'scene' ? 'is-active' : ''}
           onClick={() => setScope('scene')}
         >
-          In view ({sceneItems.length})
+          In view ({inViewCount})
         </button>
         <button
           type="button"
@@ -78,8 +85,32 @@ export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
       </div>
 
       <ul className="fly-list">
-        {scope === 'scene'
-          ? sceneItems.map(({ instance, def }) => {
+        {scope === 'scene' ? (
+          useLiveStageParts ? (
+            stageParts.map((part) => {
+              const isSelected = selectedStagePart?.id === part.id
+              return (
+                <li key={part.id}>
+                  <button
+                    type="button"
+                    className={`comp-drawer-item${isSelected ? ' is-current is-selected' : ''}`}
+                    onClick={() => {
+                      dispatchStageAction('focusPart', part.id)
+                    }}
+                  >
+                    <span className="fly-num" aria-hidden="true">
+                      <FocusCrosshairIcon />
+                    </span>
+                    <span className="fly-text">
+                      <b>{part.name}</b>
+                      <small>{part.desc}</small>
+                    </span>
+                  </button>
+                </li>
+              )
+            })
+          ) : (
+            fallbackSceneItems.map(({ instance, def }) => {
               const isSelected = selectedId === instance.id
               return (
                 <li key={instance.id}>
@@ -106,23 +137,26 @@ export function ComponentsDrawer({ scene }: { scene: LessonSceneConfig }) {
                 </li>
               )
             })
-          : allItems.map((def) => (
-              <li key={def.id}>
-                <button
-                  type="button"
-                  className="comp-drawer-item is-catalog"
-                  onClick={() => setActiveDrawer('none')}
-                >
-                  <span className="fly-num" aria-hidden="true">
-                    {def.category.slice(0, 3).toUpperCase()}
-                  </span>
-                  <span className="fly-text">
-                    <b>{def.name}</b>
-                    <small>{def.description}</small>
-                  </span>
-                </button>
-              </li>
-            ))}
+          )
+        ) : (
+          allItems.map((def) => (
+            <li key={def.id}>
+              <button
+                type="button"
+                className="comp-drawer-item is-catalog"
+                onClick={() => setActiveDrawer('none')}
+              >
+                <span className="fly-num" aria-hidden="true">
+                  {def.category.slice(0, 3).toUpperCase()}
+                </span>
+                <span className="fly-text">
+                  <b>{def.name}</b>
+                  <small>{def.description}</small>
+                </span>
+              </button>
+            </li>
+          ))
+        )}
       </ul>
     </aside>
   )

@@ -21,6 +21,7 @@ import {
   useSandboxStore,
 } from '../../store/useSandboxStore.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { ensureLabThumbnails, useThumbnailStore } from '../three/referenceStage/thumbnailStore.ts'
 import {
   LAB_CATALOG,
   LAB_CATEGORY_TABS,
@@ -260,6 +261,13 @@ export function SandboxPanel() {
         : null,
     [sandboxMode, components, wires, gpioModes, gpioPwm, elapsed, electricalCheck.safeToPower, running],
   )
+
+  const labUrls = useThumbnailStore((s) => s.labUrls)
+
+  useEffect(() => {
+    if (!sandboxMode) return
+    void ensureLabThumbnails()
+  }, [sandboxMode])
 
   const filteredCatalog = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -631,14 +639,16 @@ export function SandboxPanel() {
               {filteredCatalog.map((item) => {
                 const onBenchCount = countMatchingItem(item)
                 const justAdded = lastAdded?.key === item.key
+                const thumbSrc = labUrls[item.key] ?? item.thumbSvg
+                const is3dReady = Boolean(labUrls[item.key])
                 return (
                   <li key={item.key} className="lab-part-card sandbox-part-card">
                     <img
-                      className="lab-part-img sandbox-part-img"
-                      src={item.thumbSvg}
+                      className={`lab-part-img sandbox-part-img${is3dReady ? ' is-3d-ready' : ''}`}
+                      src={thumbSrc}
                       alt={`${item.name} (${item.model})`}
-                      width={42}
-                      height={42}
+                      width={44}
+                      height={44}
                       loading="lazy"
                     />
                     <div className="lab-part-meta">

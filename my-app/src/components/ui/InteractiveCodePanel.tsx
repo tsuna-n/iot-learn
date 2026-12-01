@@ -1,15 +1,24 @@
 /**
  * InteractiveCodePanel — "TRY IT YOURSELF" Arduino C++ sketch card
- * matching learn-esp32.vercel.app:
+ * matching https://learn-esp32.vercel.app/:
  * - Header with Expand, Copy, and bright orange Play / red Stop button
  * - Crisp JetBrains Mono syntax highlighting with 41px left gutter divider
- * - Inline clickable editable parameter values with live slider popover
+ * - Inline clickable {{param}} tokens for every reference parameter (range, choice, swatch, toggle)
+ * - Live executing line trace highlight (.line.is-running) synced with BoardStage
  * - Slide-up resizable Serial Monitor console with top drag grip
  */
 
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import type { EditableSketchParam, LessonSceneConfig } from '../../engine/lessonScenes.ts'
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type RawRefParam,
+  getDefaultLessonValues,
+  getRefLesson,
+  renderLessonCodePlain,
+  renderLessonCodeTemplate,
+} from '../../data/referenceLessons.ts'
+import type { LessonSceneConfig } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { useSandboxStore } from '../../store/useSandboxStore.ts'
 import { CheckSvg, ExpandIcon } from './RefIcons.tsx'
 import { t } from './i18n.ts'
 
@@ -20,72 +29,133 @@ interface InteractiveCodePanelProps {
 }
 
 const KEYWORDS = new Set([
-  'const', 'int', 'void', 'bool', 'float', 'unsigned', 'long', 'char', 'static', 'for', 'if', 'else', 'return', 'true', 'false',
+  'void', 'int', 'long', 'const', 'for', 'if', 'else', 'while', 'return', 'unsigned', 'bool',
+  'float', 'char', 'byte', 'sizeof', 'String', 'Servo', 'WebServer', 'BluetoothSerial',
+  'uint8_t', 'uint32_t', 'esp_now_peer_info_t', 'esp_now_recv_info_t', 'Adafruit_NeoPixel',
+  'Adafruit_SSD1306', 'Adafruit_SH1106G', 'Keypad', 'AccelStepper',
+  'HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'INPUT_PULLDOWN', 'LED_BUILTIN',
+  'WL_CONNECTED', 'WIFI_STA', 'SSD1306_SWITCHCAPVCC', 'SSD1306_WHITE', 'SH110X_WHITE',
+  'DRIVER', 'PI', 'true', 'false',
 ])
-const BUILTINS = new Set([
+
+const BUILTIN_FNS = new Set([
   'pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogReadResolution', 'delay', 'delayMicroseconds',
   'millis', 'tone', 'noTone', 'touchRead', 'ledcAttach', 'ledcWrite', 'map', 'constrain', 'pulseIn', 'Serial',
-  'OUTPUT', 'INPUT', 'INPUT_PULLUP', 'OUTPUT_OPEN_DRAIN', 'HIGH', 'LOW', 'WiFi', 'WebServer', 'BluetoothSerial',
+  'WiFi', 'ledcSetup', 'ledcAttachPin',
 ])
 
-function highlightLine(
+function highlightTemplateLine(
   line: string,
-  editableParams: EditableSketchParam[],
-  paramValues: Record<string, number>,
-  onEditParam: (param: EditableSketchParam) => void,
+  params: RawRefParam[],
+  values: Record<string, string | number | boolean>,
+  onClickParam: (param: RawRefParam) => void,
 ): ReactNode[] {
-  const commentIdx = line.indexOf('//')
-  const codePart = commentIdx >= 0 ? line.slice(0, commentIdx) : line
-  const commentPart = commentIdx >= 0 ? line.slice(commentIdx) : ''
+  const preproc = /^(\s*)(#\w+)(.*)$/.exec(line)
+  if (preproc) {
+    return [
+      preproc[1],
+      <span key="pp-kw" className="kw">{preproc[2]}</span>,
+      <span key="pp-str" className="str">{preproc[3]}</span>,
+    ]
+  }
 
-  const tokens = codePart.split(/("[^"]*"|\b\w+\b)/g)
+  // Split around inline {{paramKey}} tokens first, then syntax-highlight text pieces
+  const parts = line.split(/(\{\{\w+\}\})/g)
   const nodes: ReactNode[] = []
+  let inComment = false
 
-  tokens.forEach((tok, idx) => {
-    if (!tok) return
-    if (tok.startsWith('"')) {
-      nodes.push(<span key={`s-${idx}`} className="str">{tok}</span>)
+  parts.forEach((part, pIdx) => {
+    if (!part) return
+    const paramMatch = /^\{\{(\w+)\}\}$/.exec(part)
+    if (paramMatch && !inComment) {
+      const key = paramMatch[1]
+      const param = params.find((p) => p.key === key)
+      const val = values[key] ?? param?.value ?? ''
+      if (param) {
+        nodes.push(
+          <button
+            key={`param-${pIdx}`}
+            type="button"
+            className="param inline-param-btn"
+            data-param={key}
+            title={`Click to change ${param.label}`}
+            onClick={() => onClickParam(param)}
+          >
+            {String(val)}
+          </button>,
+        )
+      } else {
+        nodes.push(<span key={`param-raw-${pIdx}`} className="num">{String(val)}</span>)
+      }
       return
     }
-    const matchingParam = editableParams.find((p) => p.tokenPattern === tok)
-    if (matchingParam) {
-      const currentVal = paramValues[matchingParam.key] ?? matchingParam.defaultValue
-      nodes.push(
-        <button
-          key={`p-${idx}`}
-          type="button"
-          className="param inline-param-btn"
-          title={`Adjust ${matchingParam.label} (${matchingParam.min}–${matchingParam.max} ${matchingParam.unit})`}
-          onClick={() => onEditParam(matchingParam)}
-        >
-          {currentVal}
-        </button>,
-      )
+
+    if (inComment) {
+      nodes.push(<span key={`cm-cont-${pIdx}`} className="cm">{part}</span>)
       return
     }
-    if (KEYWORDS.has(tok)) {
-      nodes.push(<span key={`k-${idx}`} className="kw">{tok}</span>)
-    } else if (BUILTINS.has(tok)) {
-      nodes.push(<span key={`b-${idx}`} className="fn">{tok}</span>)
-    } else if (/^\d+(\.\d+)?f?$/.test(tok)) {
-      nodes.push(<span key={`n-${idx}`} className="num">{tok}</span>)
-    } else {
-      nodes.push(<span key={`t-${idx}`} className="id">{tok}</span>)
+
+    const commentIdx = part.indexOf('//')
+    const codeSeg = commentIdx >= 0 ? part.slice(0, commentIdx) : part
+    const commentSeg = commentIdx >= 0 ? part.slice(commentIdx) : ''
+    if (commentIdx >= 0) inComment = true
+
+    const tokenRe = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b(?:0[xX][\dA-Fa-f]+|\d+(?:\.\d+)?)[uUlLfF]*\b|\b[A-Za-z_]\w*\b(?:\s*\()?)/g
+    let last = 0
+    let m: RegExpExecArray | null
+    let tIdx = 0
+    while ((m = tokenRe.exec(codeSeg)) !== null) {
+      if (m.index > last) {
+        nodes.push(codeSeg.slice(last, m.index))
+      }
+      const tok = m[0]
+      const key = `t-${pIdx}-${tIdx++}`
+      if (tok.startsWith('"') || tok.startsWith("'")) {
+        nodes.push(<span key={key} className="str">{tok}</span>)
+      } else if (/^(?:0[xX]|\d)/.test(tok)) {
+        nodes.push(<span key={key} className="num">{tok}</span>)
+      } else if (tok.endsWith('(')) {
+        const fnName = tok.slice(0, -1).trimEnd()
+        const tail = tok.slice(fnName.length)
+        const cls = KEYWORDS.has(fnName)
+          ? 'kw'
+          : fnName !== 'setup' && fnName !== 'loop'
+            ? 'fn'
+            : 'id'
+        nodes.push(
+          <span key={key}>
+            <span className={cls}>{fnName}</span>
+            {tail}
+          </span>,
+        )
+      } else if (KEYWORDS.has(tok)) {
+        nodes.push(<span key={key} className="kw">{tok}</span>)
+      } else if (BUILTIN_FNS.has(tok)) {
+        nodes.push(<span key={key} className="fn">{tok}</span>)
+      } else {
+        nodes.push(<span key={key} className="id">{tok}</span>)
+      }
+      last = tokenRe.lastIndex
+    }
+    if (last < codeSeg.length) {
+      nodes.push(codeSeg.slice(last))
+    }
+    if (commentSeg) {
+      nodes.push(<span key={`cm-${pIdx}`} className="cm">{commentSeg}</span>)
     }
   })
 
-  if (commentPart) {
-    nodes.push(<span key="cmt" className="cm">{commentPart}</span>)
-  }
   return nodes
 }
 
-export function InteractiveCodePanel({ lessonId, sketch, scene }: InteractiveCodePanelProps) {
+export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelProps) {
+  const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const running = useSimulatorStore((s) => s.running)
   const toggleRunning = useSimulatorStore((s) => s.toggleRunning)
   const setRunning = useSimulatorStore((s) => s.setRunning)
-  const sketchParams = useSimulatorStore((s) => s.sketchParams[lessonId] ?? {})
-  const setSketchParam = useSimulatorStore((s) => s.setSketchParam)
+  const lessonValuesMap = useSimulatorStore((s) => s.lessonValues)
+  const setLessonValue = useSimulatorStore((s) => s.setLessonValue)
+  const tracedLine = useSimulatorStore((s) => s.tracedLine)
   const serialLogs = useSimulatorStore((s) => s.serialLogs)
   const clearSerial = useSimulatorStore((s) => s.clearSerial)
   const codeExpanded = useSimulatorStore((s) => s.codeExpanded)
@@ -93,11 +163,43 @@ export function InteractiveCodePanel({ lessonId, sketch, scene }: InteractiveCod
   const setCodeExpanded = useSimulatorStore((s) => s.setCodeExpanded)
   const language = useSimulatorStore((s) => s.language)
 
+  const refLesson = useMemo(() => getRefLesson(lessonId), [lessonId])
+  const currentValues = useMemo(
+    () => ({
+      ...getDefaultLessonValues(refLesson),
+      ...(lessonValuesMap[lessonId] ?? {}),
+    }),
+    [refLesson, lessonValuesMap, lessonId],
+  )
+
+  const templateSource = useMemo(
+    () => (sandboxMode ? sketch : renderLessonCodeTemplate(refLesson, currentValues)),
+    [sandboxMode, sketch, refLesson, currentValues],
+  )
+
+  const lines = useMemo(() => templateSource.split('\n'), [templateSource])
+
+  // Determine which line index is actively traced during live sketch execution
+  const activeLineIndex = useMemo(() => {
+    if (!tracedLine || sandboxMode) return -1
+    const matches: number[] = []
+    lines.forEach((line, idx) => {
+      const resolved = line.replace(/\{\{(\w+)\}\}/g, (_, k) => String(currentValues[k] ?? ''))
+      if (resolved.includes(tracedLine.text)) matches.push(idx)
+    })
+    if (!matches.length) return -1
+    return matches[Math.min(tracedLine.nth ?? 0, matches.length - 1)]
+  }, [tracedLine, sandboxMode, lines, currentValues])
+
   const [copied, setCopied] = useState(false)
-  const [editingParam, setEditingParam] = useState<EditableSketchParam | null>(null)
+  const [editingParamState, setEditingParamState] = useState<{ lessonId: string; param: RawRefParam } | null>(null)
   const [consoleHeight, setConsoleHeight] = useState(96)
   const [sizingConsole, setSizingConsole] = useState(false)
   const serialEndRef = useRef<HTMLDivElement | null>(null)
+
+  const editingParam = editingParamState?.lessonId === lessonId ? editingParamState.param : null
+  const setEditingParam = (param: RawRefParam | null) =>
+    setEditingParamState(param ? { lessonId, param } : null)
 
   const consoleOpen = running || serialLogs.length > 0
 
@@ -108,16 +210,8 @@ export function InteractiveCodePanel({ lessonId, sketch, scene }: InteractiveCod
     }
   }, [serialLogs.length])
 
-  const lines = sketch.split('\n')
-
   async function handleCopy() {
-    let effectiveSketch = sketch
-    for (const p of scene.editableParams) {
-      const val = sketchParams[p.key]
-      if (val !== undefined && String(val) !== p.tokenPattern) {
-        effectiveSketch = effectiveSketch.replace(new RegExp(`\\b${p.tokenPattern}\\b`, 'g'), String(val))
-      }
-    }
+    const effectiveSketch = sandboxMode ? sketch : renderLessonCodePlain(refLesson, currentValues)
     try {
       await navigator.clipboard.writeText(effectiveSketch)
       setCopied(true)
@@ -145,6 +239,8 @@ export function InteractiveCodePanel({ lessonId, sketch, scene }: InteractiveCod
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
   }
+
+  const activeParams = sandboxMode ? [] : refLesson.params ?? []
 
   return (
     <section
@@ -210,7 +306,8 @@ export function InteractiveCodePanel({ lessonId, sketch, scene }: InteractiveCod
             <div className="param-popover-row">
               <strong>{editingParam.label}</strong>
               <span>
-                {sketchParams[editingParam.key] ?? editingParam.defaultValue} {editingParam.unit}
+                {String(currentValues[editingParam.key] ?? editingParam.value)}
+                {editingParam.unit ? ` ${editingParam.unit}` : ''}
               </span>
               <button
                 type="button"
@@ -221,23 +318,59 @@ export function InteractiveCodePanel({ lessonId, sketch, scene }: InteractiveCod
                 ×
               </button>
             </div>
-            <input
-              type="range"
-              min={editingParam.min}
-              max={editingParam.max}
-              step={editingParam.step}
-              value={sketchParams[editingParam.key] ?? editingParam.defaultValue}
-              onChange={(e) => setSketchParam(lessonId, editingParam.key, Number(e.target.value))}
-            />
+            {editingParam.type === 'range' && (
+              <input
+                type="range"
+                min={editingParam.min ?? 0}
+                max={editingParam.max ?? 100}
+                step={editingParam.step ?? 1}
+                value={Number(currentValues[editingParam.key] ?? editingParam.value)}
+                onChange={(e) => setLessonValue(lessonId, editingParam.key, Number(e.target.value))}
+              />
+            )}
+            {editingParam.type === 'choice' && editingParam.options && (
+              <div className="choice-chips">
+                {editingParam.options.map((opt) => {
+                  const active = (currentValues[editingParam.key] ?? editingParam.value) === opt.value
+                  return (
+                    <button
+                      key={String(opt.value)}
+                      type="button"
+                      className={`choice-chip${active ? ' is-active' : ''}`}
+                      onClick={() => setLessonValue(lessonId, editingParam.key, opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {editingParam.type === 'swatch' && editingParam.options && (
+              <div className="led-swatches">
+                {editingParam.options.map((opt) => {
+                  const active = (currentValues[editingParam.key] ?? editingParam.value) === opt.value
+                  return (
+                    <button
+                      key={String(opt.value)}
+                      type="button"
+                      className={`swatch-dot${active ? ' is-active' : ''}`}
+                      style={{ background: opt.color }}
+                      title={opt.label}
+                      onClick={() => setLessonValue(lessonId, editingParam.key, opt.value)}
+                    />
+                  )
+                })}
+              </div>
+            )}
           </div>
         )}
 
         <pre className="code" tabIndex={0}>
           <code>
             {lines.map((line, i) => (
-              <span key={i} className="line">
+              <span key={i} className={`line${i === activeLineIndex ? ' is-running' : ''}`}>
                 <span className="ln">{i + 1}</span>
-                {highlightLine(line, scene.editableParams, sketchParams, (p) => setEditingParam(p))}
+                {highlightTemplateLine(line, activeParams, currentValues, (p) => setEditingParam(p))}
               </span>
             ))}
           </code>
@@ -253,26 +386,27 @@ export function InteractiveCodePanel({ lessonId, sketch, scene }: InteractiveCod
           />
           <div className="console-head" onPointerDown={startConsoleResize}>
             <span className="console-dot" />
-            <span className="console-title">{t(language, 'Serial monitor')}</span>
-            <span className="console-status">{running ? 'Streaming' : 'Stopped'}</span>
-            <button
-              type="button"
-              className="console-clear"
-              onClick={(e) => {
-                e.stopPropagation()
-                clearSerial()
-              }}
-              disabled={serialLogs.length === 0}
-            >
-              Clear
-            </button>
+            <span className="console-title">Serial monitor</span>
+            <span className="console-status">{running ? 'Running' : 'Stopped'}</span>
+            {serialLogs.length > 0 && (
+              <button
+                type="button"
+                className="console-clear-btn"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  clearSerial()
+                }}
+              >
+                Clear
+              </button>
+            )}
             <button
               type="button"
               className="console-close"
-              aria-label="Close serial monitor"
+              aria-label="Stop sketch"
               onClick={(e) => {
                 e.stopPropagation()
-                if (running) setRunning(false)
+                setRunning(false)
                 clearSerial()
               }}
             >
@@ -283,12 +417,10 @@ export function InteractiveCodePanel({ lessonId, sketch, scene }: InteractiveCod
           </div>
           <div className="console-lines serial-body" role="log" aria-live="polite">
             {serialLogs.length === 0 ? (
-              <p className="serial-empty">
-                {running ? 'Listening on UART0 (115200 baud)...' : 'Press Run to start simulation.'}
-              </p>
+              <p className="serial-empty">Press Run to start simulation and view Serial output.</p>
             ) : (
               serialLogs.map((entry) => (
-                <div key={entry.id} className={`serial-line is-${entry.kind}`}>
+                <div key={entry.id} className={`serial-line kind-${entry.kind}`}>
                   <span className="serial-ts">[{entry.timestamp}]</span>
                   <span>{entry.text}</span>
                 </div>

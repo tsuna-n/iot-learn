@@ -78,12 +78,12 @@ const FRAGMENT_SHADER = /* glsl */ `
     e = max(e, edgePair(vUv, vec2(o.x, o.y) * 0.7071, d0, n0));
     e = max(e, edgePair(vUv, vec2(o.x, -o.y) * 0.7071, d0, n0));
 
-    // Softer outer sample ring for crisp anti-aliased architectural linework
-    vec2 o2 = o * 1.28;
+    // Softer outer sample ring for smooth architectural line edges matching learn-esp32.vercel.app
+    vec2 o2 = o * 1.5;
     float e2 = 0.0;
     e2 = max(e2, edgePair(vUv, vec2(o2.x, 0.0), d0, n0));
     e2 = max(e2, edgePair(vUv, vec2(0.0, o2.y), d0, n0));
-    e = max(e, e2 * 0.22);
+    e = max(e, e2 * 0.35);
     e *= lineOpacity;
 
     // Color target stores linear premultiplied color over alpha=0 background
@@ -99,8 +99,8 @@ const FRAGMENT_SHADER = /* glsl */ `
 
 export function InkOutlinePostProcess({
   lineColor = '#141a2c',
-  thickness = 0.92,
-  opacity = 0.92,
+  thickness = 1.24,
+  opacity = 1.0,
 }: {
   lineColor?: string
   thickness?: number
@@ -145,8 +145,8 @@ export function InkOutlinePostProcess({
         texel: { value: new THREE.Vector2(1, 1) },
         thickness: { value: thickness },
         depthRange: { value: 180 },
-        depthThreshold: { value: 0.46 },
-        normalThreshold: { value: 0.28 },
+        depthThreshold: { value: 0.35 },
+        normalThreshold: { value: 0.22 },
         lineColor: { value: new THREE.Color(lineColor) },
         lineOpacity: { value: opacity },
       },
@@ -201,8 +201,8 @@ export function InkOutlinePostProcess({
     const dpr = renderer.getPixelRatio() || state.viewport.dpr || 1
     const zoomScale =
       camera instanceof THREE.OrthographicCamera
-        ? Math.min(1.0, Math.max(0.62, Math.sqrt(camera.zoom / 68)))
-        : 0.88
+        ? Math.min(1.08, Math.max(0.72, Math.sqrt(camera.zoom / 62)))
+        : 0.92
 
     const uniforms = pipeline.material.uniforms
     Object.assign(uniforms.thickness, { value: thickness * dpr * zoomScale })

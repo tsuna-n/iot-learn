@@ -12,13 +12,27 @@ import * as THREE from 'three'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
 
-const DEFAULT_POS = new THREE.Vector3(9.4, 10.6, 11.2)
-const DEFAULT_TARGET = new THREE.Vector3(-0.35, 0.25, -0.35)
-const SANDBOX_TARGET = new THREE.Vector3(-3.35, 0.25, 1.95)
-const DEFAULT_AZIMUTH = Math.atan2(DEFAULT_POS.x - DEFAULT_TARGET.x, DEFAULT_POS.z - DEFAULT_TARGET.z)
-const DEFAULT_ORTHO_ZOOM = 56
-const SANDBOX_ORTHO_ZOOM = 53
+// Exact learn-esp32.vercel.app isometric camera angle: azimuth = 36°, elevation = 43°
+const REF_AZ = (36 * Math.PI) / 180
+const REF_EL = (43 * Math.PI) / 180
+const CAM_DIST = 28
+const DEFAULT_OFFSET = new THREE.Vector3(
+  Math.sin(REF_AZ) * Math.cos(REF_EL) * CAM_DIST,
+  Math.sin(REF_EL) * CAM_DIST,
+  Math.cos(REF_AZ) * Math.cos(REF_EL) * CAM_DIST,
+)
+const DEFAULT_TARGET = new THREE.Vector3(3.0, 0.25, -0.6)
+const DEFAULT_POS = DEFAULT_TARGET.clone().add(DEFAULT_OFFSET)
+const SANDBOX_TARGET = new THREE.Vector3(-3.2, 0.25, 1.45)
+const DEFAULT_AZIMUTH = REF_AZ
+const DEFAULT_ORTHO_ZOOM = 62
+const SANDBOX_ORTHO_ZOOM = 46
 const SOLO_BOARD_ZOOM = 96
+
+function resolveLessonCamera(lessonId: string): { target: [number, number, number]; zoom: number } {
+  if (lessonId === 'meet-esp32') return { target: [0, 0.3, 0.36], zoom: SOLO_BOARD_ZOOM }
+  return { target: [DEFAULT_TARGET.x, DEFAULT_TARGET.y, DEFAULT_TARGET.z], zoom: DEFAULT_ORTHO_ZOOM }
+}
 
 export function CameraRig({
   compassNeedleRef,
@@ -36,24 +50,23 @@ export function CameraRig({
   const keysRef = useRef<Set<string>>(new Set())
   const { camera, size } = useThree()
 
-  const initialZoom = activeLessonId === 'meet-esp32' ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
-  const desiredTargetRef = useRef(
-    activeLessonId === 'meet-esp32' ? new THREE.Vector3(0, 0.35, 0) : DEFAULT_TARGET.clone(),
-  )
-  const desiredOffsetRef = useRef(DEFAULT_POS.clone().sub(DEFAULT_TARGET))
+  const initView = resolveLessonCamera(activeLessonId)
+  const initialZoom = initView.zoom
+  const desiredTargetRef = useRef(new THREE.Vector3(...initView.target))
+  const desiredOffsetRef = useRef(DEFAULT_OFFSET.clone())
   const desiredZoomRef = useRef(initialZoom)
   const animatingRef = useRef(false)
 
   useEffect(() => {
-    const isSolo = !sandboxMode && activeLessonId === 'meet-esp32'
     if (sandboxMode) {
       desiredTargetRef.current.copy(SANDBOX_TARGET)
-      desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
+      desiredOffsetRef.current.copy(DEFAULT_OFFSET)
       desiredZoomRef.current = SANDBOX_ORTHO_ZOOM
     } else {
-      desiredTargetRef.current.set(isSolo ? 0 : DEFAULT_TARGET.x, 0.35, isSolo ? 0 : DEFAULT_TARGET.z)
-      desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
-      desiredZoomRef.current = isSolo ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
+      const view = resolveLessonCamera(activeLessonId)
+      desiredTargetRef.current.set(...view.target)
+      desiredOffsetRef.current.copy(DEFAULT_OFFSET)
+      desiredZoomRef.current = view.zoom
     }
     animatingRef.current = true
   }, [activeLessonId, sandboxMode])
@@ -134,15 +147,15 @@ export function CameraRig({
     switch (cameraCommand.type) {
       case 'reset': {
         const inSandbox = useSandboxStore.getState().sandboxMode
-        const isSolo = !inSandbox && useSimulatorStore.getState().activeLessonId === 'meet-esp32'
         if (inSandbox) {
           desiredTargetRef.current.copy(SANDBOX_TARGET)
-          desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
+          desiredOffsetRef.current.copy(DEFAULT_OFFSET)
           desiredZoomRef.current = SANDBOX_ORTHO_ZOOM
         } else {
-          desiredTargetRef.current.set(isSolo ? 0 : DEFAULT_TARGET.x, 0.35, isSolo ? 0 : DEFAULT_TARGET.z)
-          desiredOffsetRef.current.copy(DEFAULT_POS).sub(DEFAULT_TARGET)
-          desiredZoomRef.current = isSolo ? SOLO_BOARD_ZOOM : DEFAULT_ORTHO_ZOOM
+          const view = resolveLessonCamera(useSimulatorStore.getState().activeLessonId)
+          desiredTargetRef.current.set(...view.target)
+          desiredOffsetRef.current.copy(DEFAULT_OFFSET)
+          desiredZoomRef.current = view.zoom
         }
         animatingRef.current = true
         break

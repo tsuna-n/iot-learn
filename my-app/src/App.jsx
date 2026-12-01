@@ -14,9 +14,9 @@
 
 import { useEffect, useState } from 'react'
 import { lessons } from './lessons.js'
+import { getRefLesson } from './data/referenceLessons.ts'
 import Circuit from './Circuit.jsx'
 import { getLessonScene } from './engine/lessonScenes.ts'
-import { ESP32_VARIANTS } from './engine/esp32Pinout.ts'
 import { evaluateSandboxCircuit, generateSandboxSketch } from './engine/sandboxRuntime.ts'
 import { useSimulatorStore } from './store/useSimulatorStore.ts'
 import { useSandboxStore } from './store/useSandboxStore.ts'
@@ -36,7 +36,7 @@ import {
   SideDesertSvg,
   SideNavIcon,
 } from './components/ui/RefIcons.tsx'
-import { inferFeatureIcon } from './components/ui/iconMap.ts'
+import { renderRichText } from './components/ui/RichText.tsx'
 import { t } from './components/ui/i18n.ts'
 import './App.css'
 
@@ -108,9 +108,9 @@ export default function App() {
   const [loaded, setLoaded] = useState(false)
 
   const activeLesson = lessons.find((l) => l.id === activeLessonId) ?? lessons[0]
+  const refLesson = getRefLesson(activeLesson.id)
   const scene = getLessonScene(activeLesson.id)
   const isDone = completedIds.includes(activeLesson.id)
-  const variantSpec = ESP32_VARIANTS[boardVariant]
   const lessonInitialInput = activeLesson.initialInput ?? 0
 
   // Smooth scaled artboard & compact mode detection matching learn-esp32.vercel.app fit()
@@ -213,10 +213,9 @@ export default function App() {
         transform: `scale(${artboard.scale})`,
       }
 
-  const exampleSteps = [
-    ...scene.exampleNotes,
-    ...activeLesson.wiring,
-  ]
+  const exampleSteps = refLesson.example?.length
+    ? refLesson.example
+    : [...scene.exampleNotes, ...activeLesson.wiring]
 
   return (
     <>
@@ -390,7 +389,7 @@ export default function App() {
 
         {/* Top-Right Status Card (Progress + Live Clock + Cactus) */}
         <StatusHeader
-          categoryLabel={activeLesson.category}
+          categoryLabel="Basics"
           completedCount={completedIds.length}
           totalCount={lessons.length}
         />
@@ -434,15 +433,15 @@ export default function App() {
             <div className="info-content">
               {activeTab === 'overview' && (
                 <>
-                  <h2>{scene.referenceTitle}</h2>
-                  <p className="lede">{activeLesson.summary}</p>
+                  <h2>{refLesson.heading}</h2>
+                  <p className="lede">{renderRichText(refLesson.lede)}</p>
                   <ul className="features">
-                    {scene.overviewBullets.map((bullet, i) => (
+                    {refLesson.features.map(([iconName, text], i) => (
                       <li key={i}>
                         <span className="feature-icon">
-                          <FeatureIconSvg name={inferFeatureIcon(bullet, i)} />
+                          <FeatureIconSvg name={iconName} />
                         </span>
-                        <span>{bullet}</span>
+                        <span>{renderRichText(text)}</span>
                       </li>
                     ))}
                   </ul>
@@ -471,10 +470,9 @@ export default function App() {
               {activeTab === 'example' && (
                 <>
                   <h2>{t(language, 'How the code works')}</h2>
-                  <p className="sub">{activeLesson.goal}</p>
                   <ol className="steps">
                     {exampleSteps.map((step, i) => (
-                      <li key={i}>{step}</li>
+                      <li key={i}>{renderRichText(step)}</li>
                     ))}
                   </ol>
                 </>
@@ -484,20 +482,12 @@ export default function App() {
                 <>
                   <h2>{t(language, 'Specifications')}</h2>
                   <dl className="spec-grid">
-                    {scene.specifications.map((row) => (
-                      <div key={row.label}>
-                        <dt>{row.label}</dt>
-                        <dd>{row.value}</dd>
+                    {refLesson.specs.map(([label, value]) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>{renderRichText(value)}</dd>
                       </div>
                     ))}
-                    <div>
-                      <dt>Target MCU</dt>
-                      <dd>{variantSpec.name} ({variantSpec.architecture})</dd>
-                    </div>
-                    <div>
-                      <dt>Flash / RAM</dt>
-                      <dd>{variantSpec.flashMb} MB Flash · {variantSpec.sramKb} KB SRAM</dd>
-                    </div>
                   </dl>
                 </>
               )}

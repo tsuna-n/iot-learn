@@ -12,6 +12,8 @@ import {
 } from './esp32Pinout.ts'
 import type { ComponentInstance, Vector3 } from './types.ts'
 
+export type WireRenderStyle = 'dupont' | 'bridge' | 'cable'
+
 export interface SceneWireSpec {
   id: string
   fromComponentId: string
@@ -21,6 +23,7 @@ export interface SceneWireSpec {
   color: string
   lift?: number
   label?: string
+  style?: WireRenderStyle
 }
 
 export interface PinoutEntry {
@@ -39,6 +42,7 @@ export interface ResolvedWire {
   color: string
   lift: number
   label?: string
+  style: WireRenderStyle
   fromComponentId: string
   toComponentId: string
 }
@@ -111,6 +115,7 @@ export function resolveSceneWires(
       color: w.color,
       lift: w.lift ?? 1.15,
       label: w.label,
+      style: w.style ?? 'dupont',
       fromComponentId: w.fromComponentId,
       toComponentId: w.toComponentId,
     })

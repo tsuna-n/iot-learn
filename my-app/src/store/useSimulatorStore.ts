@@ -6,6 +6,11 @@
 
 import { create } from 'zustand'
 import { lessons } from '../lessons.js'
+import {
+  REFERENCE_LESSONS,
+  getDefaultLessonValues,
+  getRefLesson,
+} from '../data/referenceLessons.ts'
 import { useSandboxStore } from './useSandboxStore.ts'
 import type { Esp32Variant } from '../engine/esp32Pinout.ts'
 import { getLessonScene } from '../engine/lessonScenes.ts'
@@ -15,6 +20,19 @@ import {
   computeSimulationSnapshot,
   formatSerialLine,
 } from '../engine/simulationEngine.ts'
+
+export interface StagePartItem {
+  id: string
+  name: string
+  desc: string
+  key?: string
+}
+
+export interface StageActionCommand {
+  seq: number
+  kind: 'focusPart' | 'focusAnchor' | 'selectPart' | 'clearSelect'
+  target?: string
+}
 
 const PROGRESS_STORAGE_KEY = 'esp32-workspace-completed-v1'
 
@@ -45,6 +63,12 @@ interface SimulatorStoreState {
   keypadCode: string
   doorOpenedAt: number | null
   sketchParams: Record<string, SketchParameterOverride>
+  lessonValues: Record<string, Record<string, string | number | boolean>>
+  tracedLine: { text: string; nth: number } | null
+  stageParts: StagePartItem[]
+  selectedStagePart: StagePartItem | null
+  stageAction: StageActionCommand
+  activeParamPopover: string | null
 
   // Derived authoritative snapshot
   snapshot: SimulationSnapshot
@@ -91,6 +115,13 @@ interface SimulatorStoreState {
   pressKeypadDigit: (digit: string) => void
   clearKeypad: () => void
   setSketchParam: (lessonId: string, key: string, value: number) => void
+  setLessonValue: (lessonId: string, key: string, value: string | number | boolean) => void
+  setTracedLine: (trace: { text: string; nth: number } | null) => void
+  setStageParts: (parts: StagePartItem[]) => void
+  setSelectedStagePart: (part: StagePartItem | null) => void
+  dispatchStageAction: (kind: StageActionCommand['kind'], target?: string) => void
+  setActiveParamPopover: (paramKey: string | null) => void
+  appendSerialLog: (text: string, kind?: 'boot' | 'data' | 'system') => void
   markComplete: (lessonId?: string) => void
   toggleComplete: (lessonId: string) => void
   hydrateCompleted: (ids: string[]) => void
@@ -159,7 +190,17 @@ function initialLessonFromHash(): string {
   const hash = window.location.hash.replace(/^#/, '').trim()
   if (!hash) return lessons[0].id
   const direct = lessons.find((l) => l.id === hash || l.simulation === hash)
-  return direct ? direct.id : lessons[0].id
+  if (direct) return direct.id
+  const refMatch = REFERENCE_LESSONS.find((r) => r.refId === hash || r.lessonId === hash)
+  return refMatch ? refMatch.lessonId : lessons[0].id
+}
+
+function buildInitialLessonValues(): Record<string, Record<string, string | number | boolean>> {
+  const map: Record<string, Record<string, string | number | boolean>> = {}
+  for (const rl of REFERENCE_LESSONS) {
+    map[rl.lessonId] = getDefaultLessonValues(rl)
+  }
+  return map
 }
 
 function buildInitialParams(): Record<string, SketchParameterOverride> {
@@ -179,6 +220,7 @@ const firstLessonId = initialLessonFromHash()
 const firstLesson = getLessonById(firstLessonId)
 const firstInput = firstLesson.initialInput ?? 0
 const initialParams = buildInitialParams()
+const initialLessonValues = buildInitialLessonValues()
 const firstSnapshot = computeSimulationSnapshot(
   firstLesson,
   false,
@@ -200,6 +242,12 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
   keypadCode: '',
   doorOpenedAt: null,
   sketchParams: initialParams,
+  lessonValues: initialLessonValues,
+  tracedLine: null,
+  stageParts: [],
+  selectedStagePart: null,
+  stageAction: { seq: 0, kind: 'clearSelect' },
+  activeParamPopover: null,
   snapshot: firstSnapshot,
 
   serialLogs: [],
@@ -253,6 +301,9 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       serialLogs: [],
       selectedComponentId: null,
       hoveredComponentId: null,
+      selectedStagePart: null,
+      tracedLine: null,
+      activeParamPopover: null,
       cameraCommand: { seq: state.cameraCommand.seq + 1, type: 'reset' },
     }))
   },
@@ -341,6 +392,7 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
         startedAt: null,
         elapsed,
         snapshot: snap,
+        tracedLine: null,
       })
     }
   },
@@ -491,7 +543,85 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       { code: state.keypadCode, doorOpenedAt: state.doorOpenedAt },
       nextAll[lesson.id] ?? {},
     )
-    set({ sketchParams: nextAll, snapshot: snap })
+    const refLesson = getRefLesson(lessonId)
+    const refKey =
+      key === 'blinkDelay'
+        ? 'rate'
+        : key === 'alarmDelay'
+          ? 'wait'
+          : key === 'darkThreshold'
+            ? 'dark'
+            : key === 'dryThreshold'
+              ? 'low'
+              : key === 'sweepDelay'
+                ? 'sweep'
+                : key
+    const hasRefKey = (refLesson.params ?? []).some((p) => p.key === refKey)
+    const nextValues = hasRefKey
+      ? {
+          ...state.lessonValues,
+          [lessonId]: { ...(state.lessonValues[lessonId] ?? getDefaultLessonValues(refLesson)), [refKey]: value },
+        }
+      : state.lessonValues
+    set({ sketchParams: nextAll, lessonValues: nextValues, snapshot: snap })
+  },
+
+  setLessonValue(lessonId, key, value) {
+    const state = get()
+    const refLesson = getRefLesson(lessonId)
+    const current = state.lessonValues[lessonId] ?? getDefaultLessonValues(refLesson)
+    const nextForLesson = { ...current, [key]: value }
+    const nextValues = { ...state.lessonValues, [lessonId]: nextForLesson }
+    let nextSketchParams = state.sketchParams
+    if (typeof value === 'number') {
+      const legacyKey =
+        key === 'rate'
+          ? 'blinkDelay'
+          : key === 'wait'
+            ? 'alarmDelay'
+            : key === 'dark'
+              ? 'darkThreshold'
+              : key === 'sweep'
+                ? 'sweepDelay'
+                : key
+      nextSketchParams = {
+        ...state.sketchParams,
+        [lessonId]: { ...(state.sketchParams[lessonId] ?? {}), [legacyKey]: value, [key]: value },
+      }
+    }
+    const extraResistor = key === 'ohms' && typeof value === 'number' ? { resistorOhms: value } : {}
+    set({ lessonValues: nextValues, sketchParams: nextSketchParams, ...extraResistor })
+  },
+
+  setTracedLine(trace) {
+    set({ tracedLine: trace })
+  },
+
+  setStageParts(parts) {
+    set({ stageParts: parts })
+  },
+
+  setSelectedStagePart(part) {
+    set({ selectedStagePart: part })
+  },
+
+  dispatchStageAction(kind, target) {
+    set((s) => ({ stageAction: { seq: s.stageAction.seq + 1, kind, target } }))
+  },
+
+  setActiveParamPopover(paramKey) {
+    set({ activeParamPopover: paramKey })
+  },
+
+  appendSerialLog(text, kind = 'data') {
+    const state = get()
+    set({
+      serialLogs: [
+        ...state.serialLogs.slice(-59),
+        { id: state.serialSeq, timestamp: formatClock(state.elapsed), text, kind },
+      ],
+      serialSeq: state.serialSeq + 1,
+    })
   },
 
   markComplete(lessonId) {

@@ -1,8 +1,8 @@
 /**
- * Circuit.jsx — Interactive 3D Studio Stage matching learn-esp32.vercel.app
- * Hosts seamless transparent 3D Canvas, animated dashed SVG callout leader lines,
- * peripheral icon callout cards, SVG compass viewbar, draggable/resizable schematic card,
- * sleek floating bench controls, and Free IoT Lab Sandbox overlay.
+ * Circuit.jsx — Interactive 3D Studio Stage matching https://learn-esp32.vercel.app/
+ * - Lesson Mode: hosts ReferenceStageCanvas (exact procedural Three.js ESP32, Breadboard & all 20 lesson IoT models,
+ *   ink-outline post-process, peripheral callouts & leaders, direct 3D interaction, part inspector, 3D thumbnails)
+ * - Free IoT Lab / Sandbox Mode: hosts SceneCanvas with 3D pin-click wiring, drag-to-move, and ERC fault alerts
  */
 
 import { Suspense, lazy, useRef, useState } from 'react'
@@ -13,14 +13,13 @@ import { useSandboxStore } from './store/useSandboxStore.ts'
 import { LessonControlsBar } from './components/ui/LessonControlsBar.tsx'
 import { SchematicPanel } from './components/ui/SchematicPanel.tsx'
 import { SandboxPanel } from './components/ui/SandboxPanel.tsx'
-import { FeatureIconSvg } from './components/ui/RefIcons.tsx'
-import { inferFeatureIcon } from './components/ui/iconMap.ts'
 
+const ReferenceStageCanvas = lazy(() =>
+  import('./components/three/ReferenceStageCanvas.tsx').then((m) => ({ default: m.ReferenceStageCanvas })),
+)
 const SceneCanvas = lazy(() =>
   import('./components/three/SceneCanvas.tsx').then((m) => ({ default: m.SceneCanvas })),
 )
-
-const CALLOUT_PALETTE = ['#8f45b8', '#eeb12e', '#f86b1d', '#e0463c', '#2f78c4', '#26a586']
 
 const LED_SWATCHES = [
   { name: 'Red', hex: '#e8392e' },
@@ -53,8 +52,6 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
   const setLedColor = useSimulatorStore((s) => s.setLedColor)
   const resistorOhms = useSimulatorStore((s) => s.resistorOhms)
   const setResistorOhms = useSimulatorStore((s) => s.setResistorOhms)
-  const sketchParams = useSimulatorStore((s) => s.sketchParams[lesson.id] ?? {})
-  const setSketchParam = useSimulatorStore((s) => s.setSketchParam)
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const sandboxComponents = useSandboxStore((s) => s.components)
   const pendingPin = useSandboxStore((s) => s.pendingPin)
@@ -66,7 +63,6 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
   const removeComponent = useSandboxStore((s) => s.removeComponent)
   const setLabToolMode = useSandboxStore((s) => s.setLabToolMode)
 
-  const [hoveredCalloutId, setHoveredCalloutId] = useState(null)
   const [hoveredPinLabel, setHoveredPinLabel] = useState(null)
 
   const calloutHandlesRef = useRef({
@@ -76,8 +72,7 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
   })
   const compassNeedleRef = useRef(null)
 
-  const activeParts = sandboxMode ? sandboxComponents : scene.components
-  const selectedInst = selectedId ? activeParts.find((c) => c.id === selectedId) : null
+  const selectedInst = sandboxMode && selectedId ? sandboxComponents.find((c) => c.id === selectedId) : null
   const selectedDef = selectedInst ? componentRegistry.get(selectedInst.definitionId) : null
 
   return (
@@ -90,11 +85,15 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
             </div>
           }
         >
-          <SceneCanvas
-            calloutHandlesRef={calloutHandlesRef}
-            compassNeedleRef={compassNeedleRef}
-            onHoverPinLabel={setHoveredPinLabel}
-          />
+          {sandboxMode ? (
+            <SceneCanvas
+              calloutHandlesRef={calloutHandlesRef}
+              compassNeedleRef={compassNeedleRef}
+              onHoverPinLabel={setHoveredPinLabel}
+            />
+          ) : (
+            <ReferenceStageCanvas compassNeedleRef={compassNeedleRef} />
+          )}
         </Suspense>
 
         {/* Live 3D Pin Hover & Active Wiring Guide Pill in Lab Wire Mode */}
@@ -133,78 +132,7 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
           </div>
         )}
 
-        {/* Dashed SVG leader lines + pulsing anchor dots pointing from peripheral cards to 3D parts */}
-        {showLabels && !sandboxMode && (
-          <svg className="leaders" aria-hidden="true">
-            {scene.callouts.map((c, idx) => {
-              const accent = CALLOUT_PALETTE[idx % CALLOUT_PALETTE.length]
-              const isHot = hoveredCalloutId === c.id || (c.componentId && c.componentId === selectedId)
-              return (
-                <g
-                  key={c.id}
-                  className={`leader${isHot ? ' is-hot' : ''}`}
-                  style={{ ['--c']: accent }}
-                >
-                  <path
-                    ref={(node) => {
-                      if (node) calloutHandlesRef.current.paths.set(c.id, node)
-                      else calloutHandlesRef.current.paths.delete(c.id)
-                    }}
-                  />
-                  <g
-                    className="hotspot"
-                    ref={(node) => {
-                      if (node) calloutHandlesRef.current.hotspots.set(c.id, node)
-                      else calloutHandlesRef.current.hotspots.delete(c.id)
-                    }}
-                  >
-                    <circle className="dot-halo" r="8" />
-                    <circle className="dot-anchor" r="5.5" />
-                  </g>
-                </g>
-              )
-            })}
-          </svg>
-        )}
-
-        {/* Peripheral Floating Icon Callout Cards */}
-        {showLabels && !sandboxMode && (
-          <div className="callout-overlay-layer" aria-label="3D component callouts">
-            {scene.callouts.map((c, idx) => {
-              const accent = CALLOUT_PALETTE[idx % CALLOUT_PALETTE.length]
-              const isSelected = Boolean(c.componentId && c.componentId === selectedId)
-              const iconName = inferFeatureIcon(`${c.title} ${c.subtitle}`, idx)
-              return (
-                <button
-                  key={c.id}
-                  ref={(node) => {
-                    if (node) calloutHandlesRef.current.cards.set(c.id, node)
-                    else calloutHandlesRef.current.cards.delete(c.id)
-                  }}
-                  type="button"
-                  className={`scene-callout callout has-dot${isSelected ? ' is-selected' : ''}`}
-                  style={{ ['--c']: accent, ['--w']: '226px' }}
-                  onPointerEnter={() => setHoveredCalloutId(c.id)}
-                  onPointerLeave={() => setHoveredCalloutId((prev) => (prev === c.id ? null : prev))}
-                  onClick={() => {
-                    if (c.componentId) {
-                      setSelected(c.componentId)
-                      dispatchCamera('focus', [c.position.x, 0.4, c.position.z])
-                    }
-                  }}
-                >
-                  <FeatureIconSvg name={iconName} className="callout-icon" />
-                  <span className="callout-copy">
-                    <h3>{c.title}</h3>
-                    <p>{c.subtitle}</p>
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        )}
-
-        {/* Optional standalone sandbox toggle (when not hosted in sidebar vertical pill) */}
+        {/* Optional standalone sandbox toggle */}
         {!hideSandboxLauncher && (
           <button
             type="button"
@@ -218,9 +146,9 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
         {/* Free IoT Wiring Sandbox Builder & Real-time Fault Alerts */}
         <SandboxPanel />
 
-        {/* Selected Component floating inspector & live 3D parameter popover (LED color/rate, Resistor Ω) */}
-        {selectedDef && selectedInst && (
-          <div className={`selected-part-pill${sandboxMode ? ' is-sandbox' : ''}`} role="status" aria-live="polite">
+        {/* Selected Component floating inspector in Sandbox Mode */}
+        {sandboxMode && selectedDef && selectedInst && (
+          <div className="selected-part-pill is-sandbox" role="status" aria-live="polite">
             <div className="selected-part-head">
               <div>
                 <strong>{selectedDef.name}</strong>
@@ -260,28 +188,12 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
                     })}
                   </div>
                 </div>
-
-                {scene.editableParams.some((p) => p.key === 'blinkDelay') && (
-                  <label className="part-rate-row">
-                    <span>
-                      Each lamp lit for <b>{sketchParams.blinkDelay ?? 500} ms</b>
-                    </span>
-                    <input
-                      type="range"
-                      min={100}
-                      max={1500}
-                      step={50}
-                      value={sketchParams.blinkDelay ?? 500}
-                      onChange={(e) => setSketchParam(lesson.id, 'blinkDelay', Number(e.target.value))}
-                    />
-                  </label>
-                )}
               </div>
             )}
 
             {selectedInst.definitionId === 'resistor' && (
               <div className="part-popover-controls">
-                <span className="part-control-label">Resistance (changes 3D bands &amp; LED brightness)</span>
+                <span className="part-control-label">Resistance</span>
                 <div className="resistor-choices" role="radiogroup" aria-label="Resistance value">
                   {RESISTOR_CHOICES.map((ch) => {
                     const isCurrent = resistorOhms === ch.ohms
@@ -302,37 +214,36 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
                 </div>
               </div>
             )}
-            {sandboxMode && (
-              <div className="part-popover-controls lab-part-quick-actions">
-                <span className="part-control-label">ขยับ / จัดวางอุปกรณ์นี้บน 3D</span>
-                <div className="lab-quick-move-row">
-                  <button type="button" onClick={() => moveComponent(selectedInst.id, -0.45, 0)} title="ซ้าย">←</button>
-                  <button type="button" onClick={() => moveComponent(selectedInst.id, 0, -0.45)} title="ขึ้น">↑</button>
-                  <button type="button" onClick={() => moveComponent(selectedInst.id, 0, 0.45)} title="ลง">↓</button>
-                  <button type="button" onClick={() => moveComponent(selectedInst.id, 0.45, 0)} title="ขวา">→</button>
-                  {selectedInst.id !== 'esp32-1' && selectedInst.id !== 'bb-1' && (
-                    <button type="button" onClick={() => rotateComponent(selectedInst.id)} title="หมุน 90°">↻ หมุน</button>
-                  )}
-                  <button type="button" className="is-drag" onClick={() => setLabToolMode('move')}>✋ ลากบน 3D</button>
-                  {selectedInst.id !== 'esp32-1' && (
-                    <button
-                      type="button"
-                      className="is-del"
-                      onClick={() => {
-                        removeComponent(selectedInst.id, boardVariant)
-                        setSelected(null)
-                      }}
-                    >
-                      🗑 ลบ
-                    </button>
-                  )}
-                </div>
+
+            <div className="part-popover-controls lab-part-quick-actions">
+              <span className="part-control-label">ขยับ / จัดวางอุปกรณ์นี้บน 3D</span>
+              <div className="lab-quick-move-row">
+                <button type="button" onClick={() => moveComponent(selectedInst.id, -0.45, 0)} title="ซ้าย">←</button>
+                <button type="button" onClick={() => moveComponent(selectedInst.id, 0, -0.45)} title="ขึ้น">↑</button>
+                <button type="button" onClick={() => moveComponent(selectedInst.id, 0, 0.45)} title="ลง">↓</button>
+                <button type="button" onClick={() => moveComponent(selectedInst.id, 0.45, 0)} title="ขวา">→</button>
+                {selectedInst.id !== 'esp32-1' && selectedInst.id !== 'bb-1' && (
+                  <button type="button" onClick={() => rotateComponent(selectedInst.id)} title="หมุน 90°">↻ หมุน</button>
+                )}
+                <button type="button" className="is-drag" onClick={() => setLabToolMode('move')}>✋ ลากบน 3D</button>
+                {selectedInst.id !== 'esp32-1' && (
+                  <button
+                    type="button"
+                    className="is-del"
+                    onClick={() => {
+                      removeComponent(selectedInst.id, boardVariant)
+                      setSelected(null)
+                    }}
+                  >
+                    🗑 ลบ
+                  </button>
+                )}
               </div>
-            )}
+            </div>
           </div>
         )}
 
-        {/* Sleek Interactive Bench Controls Floating Pill (hidden in DIY Lab mode to keep stage clean) */}
+        {/* Compact Interactive Bench Controls (hidden in Sandbox mode) */}
         {!sandboxMode && <LessonControlsBar lesson={lesson} />}
 
         {/* Bottom-Center Reference Viewbar */}

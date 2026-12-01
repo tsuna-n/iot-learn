@@ -392,7 +392,14 @@ export function evaluateSandboxCircuit(
       }
       const drv = drivingPin ? isGpioHigh(drivingPin) : { high: false, intensity: 0, duty: 0 }
       if (drv.high) anyActive = true
-      componentStates[c.id] = { energized: drv.high, intensity: drv.intensity, drivenByPin: drivingPin }
+      componentStates[c.id] = {
+        energized: drv.high,
+        intensity: drv.intensity,
+        drivenByPin: drivingPin,
+        ...(c.definitionId === 'solar-panel'
+          ? { angle: drv.high ? Math.round(20 + drv.intensity * 140) : 90 }
+          : {}),
+      }
     }
   }
 

@@ -233,15 +233,32 @@ export function validateGpioUsage(
 }
 
 /**
+ * Shared geometric pin layout matching the Lesson createEsp32Board() 3D model
+ * (28.3 × 51.5 mm PCB, 2.54 mm pin pitch, ±12.7 mm header rows, scaled 0.108 mm→cm,
+ * rotated +90° around Y, shifted +0.115 along X so pins sit symmetrically along X).
+ */
+export const ESP32_PIN_LAYOUT = {
+  scale: 0.108,
+  offsetX: 0.115,
+  offsetY: 0.175,
+  startX: -1.921,
+  pitch: 0.2743,
+  rowZ: 1.372,
+  pinY: 0.62,
+  beadY: 0.74,
+  stripWidth: 5.562,
+  stripDepth: 1.12,
+  stripCenterZ: 2.14,
+} as const
+
+/**
  * Local 3D coordinates (in Three.js scene units, 1 unit = ~1 cm) for an ESP32 DevKit header pin.
- * Board center at (0, 0, 0), length along X (-2.75 to +2.75), width along Z (-1.35 to +1.35).
+ * Aligned 1:1 with the physical gold header pins of the Lesson createEsp32Board() 3D model.
  */
 export function getEsp32PinLocalPosition(pinId: string): { x: number; y: number; z: number } {
   const pin = findBoardPin('esp32-wroom-32', pinId)
-  if (!pin) return { x: 0, y: 0.42, z: 0 }
-  const startX = -1.95
-  const pitch = 0.278
-  const x = startX + pin.row * pitch
-  const z = pin.side === 'left' ? 1.12 : -1.12
-  return { x, y: 0.44, z }
+  if (!pin) return { x: 0, y: ESP32_PIN_LAYOUT.pinY, z: 0 }
+  const x = ESP32_PIN_LAYOUT.startX + pin.row * ESP32_PIN_LAYOUT.pitch
+  const z = pin.side === 'left' ? ESP32_PIN_LAYOUT.rowZ : -ESP32_PIN_LAYOUT.rowZ
+  return { x, y: ESP32_PIN_LAYOUT.pinY, z }
 }

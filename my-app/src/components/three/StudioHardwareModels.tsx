@@ -17,6 +17,7 @@ import type { SimulationSnapshot } from '../../engine/simulationEngine.ts'
 import type { SandboxComponentLiveState } from '../../engine/sandboxRuntime.ts'
 import type { ComponentInstance } from '../../engine/types.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { useSandboxStore } from '../../store/useSandboxStore.ts'
 
 export interface StudioModelProps {
   instance: ComponentInstance
@@ -228,6 +229,7 @@ function makePinStripTex(
 
 export function StudioEsp32Model({ snapshot, selected, hovered }: StudioModelProps) {
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
+  const sandboxMode = useSandboxStore((s) => s.sandboxMode)
   const variant = ESP32_VARIANTS[boardVariant]
   const pwrOn = true
   const io2On = Boolean(snapshot.running && snapshot.onboardLed)
@@ -246,7 +248,7 @@ export function StudioEsp32Model({ snapshot, selected, hovered }: StudioModelPro
   useEffect(() => {
     rightStripRef.current?.layers.set(1)
     leftStripRef.current?.layers.set(1)
-  }, [boardVariant])
+  }, [boardVariant, sandboxMode])
 
   const pcbTex = useMemo(() => {
     const tex = makeCanvasTex(1024, 512, (ctx, w, h) => {
@@ -593,25 +595,29 @@ export function StudioEsp32Model({ snapshot, selected, hovered }: StudioModelPro
         </mesh>
       ))}
 
-      {/* Crisp Layer-1 External Pinout Ruler Strips along BOTH header edges (no ink-outline smudge!) */}
-      <mesh
-        ref={rightStripRef}
-        position={[0, 0.24, -1.92]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        renderOrder={4}
-      >
-        <planeGeometry args={[5.52, 1.12]} />
-        <meshBasicMaterial map={rightStripTex} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
-      <mesh
-        ref={leftStripRef}
-        position={[0, 0.24, 1.92]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        renderOrder={4}
-      >
-        <planeGeometry args={[5.52, 1.12]} />
-        <meshBasicMaterial map={leftStripTex} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
+      {/* Crisp Layer-1 External Pinout Ruler Strips shown in Free IoT Lab mode (Lessons match clean learn-esp32.vercel.app board) */}
+      {sandboxMode && (
+        <>
+          <mesh
+            ref={rightStripRef}
+            position={[0, 0.24, -1.92]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            renderOrder={4}
+          >
+            <planeGeometry args={[5.52, 1.12]} />
+            <meshBasicMaterial map={rightStripTex} transparent depthWrite={false} toneMapped={false} />
+          </mesh>
+          <mesh
+            ref={leftStripRef}
+            position={[0, 0.24, 1.92]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            renderOrder={4}
+          >
+            <planeGeometry args={[5.52, 1.12]} />
+            <meshBasicMaterial map={leftStripTex} transparent depthWrite={false} toneMapped={false} />
+          </mesh>
+        </>
+      )}
 
       <SelectionRing radius={2.85} visible={selected || hovered} />
     </group>
@@ -621,45 +627,81 @@ export function StudioEsp32Model({ snapshot, selected, hovered }: StudioModelPro
 /* ── 2. Solderless Breadboard (Warm Ivory #f5efe3 + Red/Blue Rails) ─────── */
 
 export function StudioBreadboardModel({ selected, hovered }: StudioModelProps) {
-  const topTex = useMemo(() => {
-    const tex = makeCanvasTex(1600, 860, (ctx, w, h) => {
-      ctx.fillStyle = '#f5efe3'
-      ctx.fillRect(0, 0, w, h)
+  const { topHalfTex, botHalfTex } = useMemo(() => {
+    const buildHalf = (
+      zMin: number,
+      zMax: number,
+      rows: Array<[string, number]>,
+      redLineZ: number,
+      blueLineZ: number,
+      colNumZ: number,
+      railSignNegZ: number,
+      railSignPosZ: number,
+    ) => {
+      const zSpan = zMax - zMin
+      const texH = Math.round((zSpan / 4.36) * 860)
+      const tex = makeCanvasTex(1600, texH, (ctx, w, h) => {
+        ctx.fillStyle = '#f5efe3'
+        ctx.fillRect(0, 0, w, h)
 
-      const toPx = (wx: number) => ((wx + 4.1) / 8.2) * w
-      const toPz = (wz: number) => ((wz + 2.18) / 4.36) * h
+        const toPx = (wx: number) => ((wx + 4.1) / 8.2) * w
+        const toPz = (wz: number) => ((wz - zMin) / zSpan) * h
 
-      // Recessed center DIP gutter
-      const gTop = toPz(0.06)
-      const gBot = toPz(0.26)
-      ctx.fillStyle = '#e5dcc9'
-      ctx.fillRect(0, gTop, w, gBot - gTop)
-      ctx.fillStyle = '#d3c8b2'
-      ctx.fillRect(0, gTop, w, 4)
+        // Power rail red (+) and blue (−) lines matching learn-esp32.vercel.app
+        ctx.fillStyle = '#d64538'
+        ctx.fillRect(58, toPz(redLineZ) - 4, w - 116, 8)
+        ctx.fillStyle = '#2d63c4'
+        ctx.fillRect(58, toPz(blueLineZ) - 4, w - 116, 8)
 
-      // Power rail red (+) and blue (−) lines matching learn-esp32.vercel.app Ff()
-      ctx.fillStyle = '#d64538'
-      ctx.fillRect(58, toPz(-1.38) - 4, w - 116, 8)
-      ctx.fillRect(58, toPz(1.58) - 4, w - 116, 8)
-      ctx.fillStyle = '#2d63c4'
-      ctx.fillRect(58, toPz(-1.92) - 4, w - 116, 8)
-      ctx.fillRect(58, toPz(2.11) - 4, w - 116, 8)
+        // Rail polarity signs
+        ctx.font = '800 36px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        for (const xEdge of [32, w - 32]) {
+          ctx.fillStyle = '#2563eb'
+          ctx.fillText('−', xEdge, toPz(railSignNegZ))
+          ctx.fillStyle = '#dc3c2e'
+          ctx.fillText('+', xEdge, toPz(railSignPosZ))
+        }
 
-      // High-contrast rail polarity signs
-      ctx.font = '800 38px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      for (const xEdge of [32, w - 32]) {
-        ctx.fillStyle = '#2563eb'
-        ctx.fillText('−', xEdge, toPz(-1.78))
-        ctx.fillText('−', xEdge, toPz(1.98))
-        ctx.fillStyle = '#dc3c2e'
-        ctx.fillText('+', xEdge, toPz(-1.52))
-        ctx.fillText('+', xEdge, toPz(1.72))
-      }
+        // Tie-point sockets aligned 1:1 with getBreadboardHoleLocal(col, row)
+        for (const [rowName, z] of rows) {
+          const pz = toPz(z)
+          const isRail = rowName.includes('pos') || rowName.includes('neg')
+          for (let col = 1; col <= 30; col++) {
+            if (isRail && col % 6 === 0) continue
+            const wx = -3.7 + (col - 1) * 0.255
+            const px = toPx(wx)
+            ctx.fillStyle = '#d6ccb8'
+            ctx.fillRect(px - 10, pz - 10, 20, 20)
+            ctx.fillStyle = '#242731'
+            ctx.fillRect(px - 7, pz - 7, 14, 14)
+          }
 
-      // Tie-point sockets aligned 1:1 with getBreadboardHoleLocal(col, row)
-      const rows: Array<[string, number]> = [
+          if (!isRail) {
+            ctx.fillStyle = '#3b4254'
+            ctx.font = '700 26px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif'
+            ctx.fillText(rowName, 32, pz)
+            ctx.fillText(rowName, w - 32, pz)
+          }
+        }
+
+        // Column index numbers (1, 5, 10, 15, 20, 25, 30)
+        ctx.fillStyle = '#3b4254'
+        ctx.font = '700 26px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif'
+        for (const col of [1, 5, 10, 15, 20, 25, 30]) {
+          const px = toPx(-3.7 + (col - 1) * 0.255)
+          ctx.fillText(String(col), px, toPz(colNumZ))
+        }
+      })
+      tex.anisotropy = 8
+      return tex
+    }
+
+    const topHalf = buildHalf(
+      -2.18,
+      0.06,
+      [
         ['top_neg', -1.78],
         ['top_pos', -1.52],
         ['a', -1.08],
@@ -667,6 +709,18 @@ export function StudioBreadboardModel({ selected, hovered }: StudioModelProps) {
         ['c', -0.56],
         ['d', -0.3],
         ['e', -0.04],
+      ],
+      -1.38,
+      -1.92,
+      -1.26,
+      -1.78,
+      -1.52,
+    )
+
+    const botHalf = buildHalf(
+      0.26,
+      2.18,
+      [
         ['f', 0.36],
         ['g', 0.62],
         ['h', 0.88],
@@ -674,54 +728,59 @@ export function StudioBreadboardModel({ selected, hovered }: StudioModelProps) {
         ['j', 1.4],
         ['bot_pos', 1.72],
         ['bot_neg', 1.98],
-      ]
+      ],
+      1.58,
+      2.11,
+      1.56,
+      1.98,
+      1.72,
+    )
 
-      for (const [rowName, z] of rows) {
-        const pz = toPz(z)
-        const isRail = rowName.includes('pos') || rowName.includes('neg')
-        for (let col = 1; col <= 30; col++) {
-          if (isRail && col % 6 === 0) continue // Authentic 5-hole power bus gaps
-          const wx = -3.7 + (col - 1) * 0.255
-          const px = toPx(wx)
-          ctx.fillStyle = '#cfc5b2'
-          ctx.fillRect(px - 10, pz - 10, 20, 20)
-          ctx.fillStyle = '#242731'
-          ctx.fillRect(px - 7, pz - 7, 14, 14)
-        }
-
-        if (!isRail) {
-          ctx.fillStyle = '#1f2636'
-          ctx.font = '800 28px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif'
-          ctx.fillText(rowName.toUpperCase(), 32, pz)
-          ctx.fillText(rowName.toUpperCase(), w - 32, pz)
-        }
-      }
-
-      // Crisp high-contrast column index numbers (1, 5, 10, 15, 20, 25, 30)
-      ctx.fillStyle = '#1f2636'
-      ctx.font = '800 27px "IBM Plex Mono", "Barlow Semi Condensed", sans-serif'
-      for (const col of [1, 5, 10, 15, 20, 25, 30]) {
-        const px = toPx(-3.7 + (col - 1) * 0.255)
-        ctx.fillText(String(col), px, toPz(-1.26))
-        ctx.fillText(String(col), px, toPz(1.56))
-      }
-    })
-    tex.anisotropy = 8
-    return tex
+    return { topHalfTex: topHalf, botHalfTex: botHalf }
   }, [])
+
+  useEffect(() => {
+    return () => {
+      topHalfTex.dispose()
+      botHalfTex.dispose()
+    }
+  }, [topHalfTex, botHalfTex])
 
   return (
     <group>
-      {/* Main Ivory Breadboard Block */}
-      <mesh position={[0, 0.23, 0]} castShadow receiveShadow>
-        <boxGeometry args={[8.2, 0.46, 4.36]} />
+      {/* Split 3D Breadboard Halves with TRUE recessed center DIP trough matching learn-esp32.vercel.app If() */}
+      {/* Top half (top_neg .. row e: z = -2.18 .. +0.06, depth = 2.24, center z = -1.06) */}
+      <mesh position={[0, 0.23, -1.06]} castShadow receiveShadow>
+        <boxGeometry args={[8.2, 0.46, 2.24]} />
         <meshStandardMaterial attach="material-0" color="#ebe3d2" roughness={0.75} />
         <meshStandardMaterial attach="material-1" color="#ebe3d2" roughness={0.75} />
-        <meshStandardMaterial attach="material-2" map={topTex} roughness={0.7} />
+        <meshStandardMaterial attach="material-2" map={topHalfTex} roughness={0.7} />
         <meshStandardMaterial attach="material-3" color="#d9cfbb" roughness={0.82} />
         <meshStandardMaterial attach="material-4" color="#ebe3d2" roughness={0.75} />
         <meshStandardMaterial attach="material-5" color="#ebe3d2" roughness={0.75} />
       </mesh>
+      {/* Bottom half (row f .. bot_neg: z = +0.26 .. +2.18, depth = 1.92, center z = +1.22) */}
+      <mesh position={[0, 0.23, 1.22]} castShadow receiveShadow>
+        <boxGeometry args={[8.2, 0.46, 1.92]} />
+        <meshStandardMaterial attach="material-0" color="#ebe3d2" roughness={0.75} />
+        <meshStandardMaterial attach="material-1" color="#ebe3d2" roughness={0.75} />
+        <meshStandardMaterial attach="material-2" map={botHalfTex} roughness={0.7} />
+        <meshStandardMaterial attach="material-3" color="#d9cfbb" roughness={0.82} />
+        <meshStandardMaterial attach="material-4" color="#ebe3d2" roughness={0.75} />
+        <meshStandardMaterial attach="material-5" color="#ebe3d2" roughness={0.75} />
+      </mesh>
+      {/* Recessed DIP center channel floor (z = +0.06 .. +0.26, center z = +0.16, height = 0.28) */}
+      <mesh position={[0, 0.14, 0.16]} castShadow receiveShadow>
+        <boxGeometry args={[8.2, 0.28, 0.26]} />
+        <meshStandardMaterial color="#e5dcc9" roughness={0.78} />
+      </mesh>
+      {/* Subtle interlocking dove-tail notches on ends */}
+      {[-1.1, 1.1].map((zOff, idx) => (
+        <mesh key={idx} position={[4.14, 0.23, zOff]} castShadow>
+          <boxGeometry args={[0.08, 0.44, 0.28]} />
+          <meshStandardMaterial color="#ebe3d2" roughness={0.75} />
+        </mesh>
+      ))}
       {/* Bottom Foam Adhesive Pad */}
       <mesh position={[0, 0.015, 0]} receiveShadow>
         <boxGeometry args={[7.96, 0.03, 4.14]} />

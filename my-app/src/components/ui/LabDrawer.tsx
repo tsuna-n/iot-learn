@@ -3,9 +3,10 @@
  * Summons components onto a clean blank DIY Lab bench (ESP32 + Breadboard) for manual wiring.
  */
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { ensureLabThumbnails, useThumbnailStore } from '../three/referenceStage/thumbnailStore.ts'
 import {
   LAB_CATALOG,
   LAB_CATEGORY_TABS,
@@ -30,6 +31,11 @@ export function LabDrawer() {
   const setActiveDrawer = useSimulatorStore((s) => s.setActiveDrawer)
   const setSelectedComponent = useSimulatorStore((s) => s.setSelectedComponent)
   const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
+  const labUrls = useThumbnailStore((s) => s.labUrls)
+
+  useEffect(() => {
+    void ensureLabThumbnails()
+  }, [])
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -137,11 +143,13 @@ export function LabDrawer() {
         {filteredItems.map((item) => {
           const onBenchCount = sandboxMode ? (countsByDef.get(item.definitionId) ?? 0) : 0
           const justAdded = recentAddedKey === item.key
+          const thumbSrc = labUrls[item.key] ?? item.thumbSvg
+          const is3dReady = Boolean(labUrls[item.key])
           return (
             <li key={item.key} className="lab-part-card">
               <img
-                className="lab-part-img"
-                src={item.thumbSvg}
+                className={`lab-part-img${is3dReady ? ' is-3d-ready' : ''}`}
+                src={thumbSrc}
                 alt={`${item.name} (${item.model})`}
                 width={54}
                 height={54}

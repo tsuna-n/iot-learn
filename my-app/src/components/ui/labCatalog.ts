@@ -92,9 +92,9 @@ export const LAB_CATALOG: LabHardwareItem[] = [
   {
     key: 'rgb-led',
     definitionId: 'rgb-led',
-    name: 'หลอดไฟ RGB LED 4 ขา',
-    model: 'KY-RGB-CC5',
-    spec: 'Common Cathode · PWM',
+    name: 'โคมไฟ RGB Mood Lamp (4 ขา)',
+    model: 'RGB Mood Lamp',
+    spec: 'Common Cathode · R/G/B PWM',
     category: 'led',
     thumbSvg: svgToDataUrl(`
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
@@ -221,8 +221,8 @@ export const LAB_CATALOG: LabHardwareItem[] = [
   {
     key: 'ir-sensor',
     definitionId: 'ir-sensor',
-    name: 'เซ็นเซอร์ลำแสงอินฟราเรด',
-    model: 'IR-940 Break-Beam',
+    name: 'เซ็นเซอร์ลำแสงเลเซอร์ + ตัวรับ',
+    model: 'KY-008 Laser Beam',
     spec: 'Digital Active-LOW',
     category: 'sensor',
     thumbSvg: svgToDataUrl(`
@@ -254,7 +254,7 @@ export const LAB_CATALOG: LabHardwareItem[] = [
     key: 'keypad',
     definitionId: 'keypad',
     name: 'แป้นกดรหัสเมทริกซ์ 4×3',
-    model: 'KP-4X3 Membrane',
+    model: 'KP-4X3 Matrix',
     spec: '12 Keys · 7 GPIOs',
     category: 'sensor',
     thumbSvg: svgToDataUrl(`
@@ -267,6 +267,24 @@ export const LAB_CATALOG: LabHardwareItem[] = [
           <rect x="24" y="42" width="9" height="8" rx="1.5"/><rect x="35.5" y="42" width="9" height="8" rx="1.5"/><rect x="47" y="42" width="9" height="8" rx="1.5"/>
           <rect x="24" y="53" width="9" height="8" rx="1.5" fill="#d64a3a"/><rect x="35.5" y="53" width="9" height="8" rx="1.5"/><rect x="47" y="53" width="9" height="8" rx="1.5" fill="#3fae6a"/>
         </g>
+      </svg>
+    `),
+  },
+  {
+    key: 'touch-pad',
+    definitionId: 'touch-pad',
+    name: 'แป้นสัมผัสคาปาซิทีฟ (Touch Keys)',
+    model: 'ESP32 Touch Piano',
+    spec: '3.3V · touchRead() Copper Pads',
+    category: 'sensor',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="10" y="22" width="60" height="36" rx="5" fill="#253047" stroke="#192030" stroke-width="2.2"/>
+        <rect x="15" y="28" width="11" height="24" rx="2" fill="#d48a4c" stroke="#192030" stroke-width="1.6"/>
+        <rect x="29" y="28" width="11" height="24" rx="2" fill="#d48a4c" stroke="#192030" stroke-width="1.6"/>
+        <rect x="43" y="28" width="11" height="24" rx="2" fill="#d48a4c" stroke="#192030" stroke-width="1.6"/>
+        <rect x="57" y="28" width="8" height="24" rx="2" fill="#d48a4c" stroke="#192030" stroke-width="1.6"/>
       </svg>
     `),
   },
@@ -411,8 +429,8 @@ export const LAB_CATALOG: LabHardwareItem[] = [
     key: 'stepper',
     definitionId: 'stepper',
     name: 'สเต็ปเปอร์มอเตอร์ความละเอียดสูง',
-    model: '28BYJ-48 + ULN2003',
-    spec: '5V · 2048 Steps/Rev',
+    model: 'NEMA 17 + A4988',
+    spec: '1.8° · 200 Steps/Rev',
     category: 'actuator',
     thumbSvg: svgToDataUrl(`
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
@@ -420,6 +438,25 @@ export const LAB_CATALOG: LabHardwareItem[] = [
         <circle cx="40" cy="42" r="20" fill="#d9d6cf" stroke="#192030" stroke-width="2.4"/>
         <rect x="28" y="16" width="24" height="10" rx="2" fill="#3f67c4" stroke="#192030" stroke-width="2"/>
         <circle cx="40" cy="42" r="5" fill="#dcbf74" stroke="#192030" stroke-width="2"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'solar-panel',
+    definitionId: 'solar-panel',
+    name: 'แผงโซลาร์เซลล์ตามแสงอาทิตย์',
+    model: 'PV-SG90 Solar Tracker',
+    spec: '5V Servo · Dual LDR',
+    category: 'actuator',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="16" y="18" width="48" height="30" rx="3" fill="#243a75" stroke="#192030" stroke-width="2.4"/>
+        <line x1="32" y1="18" x2="32" y2="48" stroke="#8eb2e6" stroke-width="1.6"/>
+        <line x1="48" y1="18" x2="48" y2="48" stroke="#8eb2e6" stroke-width="1.6"/>
+        <line x1="16" y1="33" x2="64" y2="33" stroke="#8eb2e6" stroke-width="1.6"/>
+        <rect x="36" y="48" width="8" height="14" fill="#3f67c4" stroke="#192030" stroke-width="2"/>
+        <rect x="22" y="61" width="36" height="6" rx="2" fill="#c9a26e" stroke="#192030" stroke-width="2"/>
       </svg>
     `),
   },

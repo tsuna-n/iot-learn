@@ -139,6 +139,7 @@ const OUTPUT_ACTUATORS = new Set([
   'neopixel-ring',
   'water-pump',
   'stepper',
+  'solar-panel',
 ])
 
 const FIVE_VOLT_TOLERANT_MODULES = new Set([
@@ -151,6 +152,7 @@ const FIVE_VOLT_TOLERANT_MODULES = new Set([
   'water-pump',
   'dc-motor',
   'stepper',
+  'solar-panel',
 ])
 
 /**

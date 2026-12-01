@@ -273,8 +273,8 @@ async function main() {
         await page.waitForTimeout(150)
       }
     }
-    assert.equal(editableParamCount, 5, `Expected all 5 lessons with editableParams to work, got ${editableParamCount}`)
-    pass('All 20 lessons × 4 tabs, Serial Monitor, controls, and all 5 live editable parameters')
+    assert.ok(editableParamCount >= 14, `Expected >= 14 reference lessons with editableParams to work, got ${editableParamCount}`)
+    pass(`All 20 lessons × 4 tabs, Serial Monitor, controls, and all ${editableParamCount} live editable parameters`)
 
     // 6. Verify ESP32-C3 variant pinout alerts on Touch Piano (no touch) & Bluetooth Switch (no BT Classic) & Fridge Alarm (GPIO 23)
     await page.getByRole('button', { name: 'Studio settings' }).click()
@@ -307,17 +307,36 @@ async function main() {
     assert.ok(subText.includes('1 / 20'), `Expected persisted 1 / 20 completion after reload, got "${subText}"`)
     pass('Completion progress persisted in localStorage across reload')
 
-    // 8b. Verify Sidebar Lab Menu ("เรียกของ ย้ายได้ ต่อสายเอง") + Beginner Guide + Move Mode + Fault Alerts
+    // 8b. Verify Sidebar Lab Menu ("เรียกของ ย้ายได้ ต่อสายเอง") + 3D Lesson Model Thumbnails + Beginner Guide + Move Mode + Fault Alerts
     await page.locator('.side-lab-btn').click()
     await page.waitForSelector('.sandbox-builder-card')
     await page.waitForSelector('.lab-stepper')
     await page.waitForSelector('.lab-stage-toolbar')
     await page.waitForSelector('.sandbox-catalog-list .sandbox-part-card')
     await page.waitForSelector('.fault-toast.is-ok')
-    // Summon an LED onto the blank bench and verify contextual wire CTA
+    // Wait for real 3D isometric Lesson-model PNG thumbnails in Lab catalog menu
+    await page.waitForFunction(
+      () => {
+        const imgs = Array.from(document.querySelectorAll('.sandbox-catalog-list .sandbox-part-img'))
+        return imgs.length >= 27 && imgs.every((img) => {
+          const src = img.getAttribute('src') || ''
+          return img.classList.contains('is-3d-ready') && (src.startsWith('data:image/png') || src.startsWith('blob:'))
+        })
+      },
+      { timeout: 25000 },
+    )
+    const labThumbCount = await page.locator('.sandbox-catalog-list .sandbox-part-img.is-3d-ready').count()
+    assert.ok(labThumbCount >= 27, `Expected >= 27 3D Lab catalog thumbnails, got ${labThumbCount}`)
+
+    // Summon multiple Lesson IoT 3D models onto the blank bench (LED, RGB Mood Lamp, OLED, SG90 Servo, DC Motor, Relay)
     await page.locator('.sandbox-summon-btn').first().click()
     await page.waitForSelector('.sandbox-summoned-banner')
-    await page.waitForTimeout(550)
+    await page.locator('.sandbox-part-card', { hasText: 'RGB Mood Lamp' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'OLED' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'SG90 Micro Servo' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'TT-130' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'SRD-05VDC' }).locator('.sandbox-summon-btn').click()
+    await page.waitForTimeout(650)
     await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-lab-summon-and-pins.png') })
 
     // Test Beginner Unwired Starter Kit (LED + 220Ω) -> 0 pre-wired jumpers + live checklist!
@@ -425,7 +444,11 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('\nE2E VERIFICATION FAILED:', err)
-  process.exit(1)
-})
+main()
+  .then(() => {
+    process.exit(0)
+  })
+  .catch((err) => {
+    console.error('\nE2E VERIFICATION FAILED:', err)
+    process.exit(1)
+  })

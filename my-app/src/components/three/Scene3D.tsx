@@ -225,10 +225,12 @@ export function Scene3D({
       status: sandboxEval.statusSummary,
     }
   }, [sandboxMode, sandboxCheck.safeToPower, sandboxEval, snapshot, running])
+
   const { resolved: wires } = useMemo(
     () => resolveSceneWires(activeComponents, activeWires),
     [activeComponents, activeWires],
   )
+
   const projVecRef = useRef(new THREE.Vector3())
 
   // Project 3D part anchors to 2D stage pixels and draw crisp dashed SVG leader lines
@@ -340,27 +342,31 @@ export function Scene3D({
         </mesh>
       )}
       <StudioEnvironment />
-      <InkOutlinePostProcess lineColor="#141a2c" thickness={sandboxMode ? 0.86 : 0.96} opacity={0.92} />
+      <InkOutlinePostProcess lineColor="#141a2c" thickness={sandboxMode ? 0.96 : 1.24} opacity={1.0} />
 
-      {/* Warm studio 3-point PBR lighting matching learn-esp32.vercel.app */}
-      <hemisphereLight args={['#fffaf3', '#c2ae90', 0.65 * lightLevel + 0.18]} />
+      {/* Warm studio lighting matching learn-esp32.vercel.app setupLights() */}
+      <hemisphereLight args={['#fffaf3', '#c2ae90', 0.54 * lightLevel + 0.14]} />
       <directionalLight
-        position={[-6.5, 12.5, 7.5]}
-        intensity={1.32 * lightLevel + 0.22}
+        position={[-5.5, 10.0, 6.2]}
+        intensity={1.22 * lightLevel + 0.18}
         color="#fff6ea"
+      />
+      <directionalLight
+        position={[8.0, 20.8, -6.8]}
+        intensity={0.04}
+        color="#ffffff"
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-left={-11}
-        shadow-camera-right={11}
-        shadow-camera-top={11}
-        shadow-camera-bottom={-11}
-        shadow-camera-near={1}
-        shadow-camera-far={34}
+        shadow-camera-left={-18}
+        shadow-camera-right={18}
+        shadow-camera-top={18}
+        shadow-camera-bottom={-18}
+        shadow-camera-near={2}
+        shadow-camera-far={54}
         shadow-bias={-0.0004}
-        shadow-radius={5}
+        shadow-radius={6}
       />
-      <directionalLight position={[8, 6, -7]} intensity={0.32 * lightLevel} color="#e7eefc" />
 
       <DraftingFloor showGrid={showGrid} />
 
@@ -432,24 +438,34 @@ export function Scene3D({
         onDoubleClickWire={sandboxMode ? (wireId) => removeWire(wireId, boardVariant) : undefined}
       />
 
-      {scene.simulation === 'espnow' && (
-        <WirelessArc
-          from={[-2.2, 0.7, 0.2]}
-          to={[2.2, 0.7, -0.2]}
-          color="#f86b1d"
-          active={snapshot.active}
-          running={snapshot.running}
-        />
-      )}
-      {(scene.simulation === 'wifi' || scene.simulation === 'bluetooth') && (
-        <WirelessArc
-          from={[-2.2, 0.7, 0.4]}
-          to={[3.5, 0.7, 0.1]}
-          color={scene.simulation === 'wifi' ? '#f86b1d' : '#2f78c4'}
-          active={snapshot.active}
-          running={snapshot.running}
-        />
-      )}
+      {!sandboxMode && scene.simulation === 'espnow' && (() => {
+        const bA = activeComponents.find((c) => c.id === 'esp32-1')?.transform.position
+        const bB = activeComponents.find((c) => c.id === 'esp32-2')?.transform.position
+        if (!bA || !bB) return null
+        return (
+          <WirelessArc
+            from={[bA.x, 0.95, bA.z]}
+            to={[bB.x, 0.95, bB.z]}
+            color="#f86b1d"
+            active={snapshot.active}
+            running={snapshot.running}
+          />
+        )
+      })()}
+      {!sandboxMode && (scene.simulation === 'wifi' || scene.simulation === 'bluetooth') && (() => {
+        const bA = activeComponents.find((c) => c.id === 'esp32-1')?.transform.position
+        const phone = activeComponents.find((c) => c.definitionId === 'phone')?.transform.position
+        if (!bA || !phone) return null
+        return (
+          <WirelessArc
+            from={[bA.x, 0.95, bA.z]}
+            to={[phone.x, 2.2, phone.z]}
+            color={scene.simulation === 'wifi' ? '#f86b1d' : '#2f78c4'}
+            active={snapshot.active}
+            running={snapshot.running}
+          />
+        )
+      })()}
     </group>
   )
 }

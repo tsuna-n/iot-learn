@@ -130,6 +130,10 @@ const LARGE_OFF_BREADBOARD = new Set([
   'keypad',
   'ir-sensor',
   'lcd',
+  'relay',
+  'oled',
+  'rgb-led',
+  'touch-pad',
 ])
 
 export type LabPanelTab = 'parts' | 'wire' | 'run' | 'list'

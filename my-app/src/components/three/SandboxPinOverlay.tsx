@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { componentRegistry } from '../../engine/componentRegistry.ts'
-import { ESP32_VARIANTS } from '../../engine/esp32Pinout.ts'
+import { ESP32_PIN_LAYOUT, ESP32_VARIANTS } from '../../engine/esp32Pinout.ts'
 import type { ComponentInstance } from '../../engine/types.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
@@ -506,17 +506,17 @@ export function SandboxPinOverlay({
 
       if (comp.definitionId === 'esp32') {
         for (const p of variantSpec.pins) {
-          const lx = -1.95 + p.row * 0.278
-          const lz = p.side === 'left' ? 1.12 : -1.12
-          const ly = 0.56
+          const lx = ESP32_PIN_LAYOUT.startX + p.row * ESP32_PIN_LAYOUT.pitch
+          const lz = p.side === 'left' ? ESP32_PIN_LAYOUT.rowZ : -ESP32_PIN_LAYOUT.rowZ
+          const ly = ESP32_PIN_LAYOUT.beadY
           localVec.set(lx, ly, lz).multiply(scaleVec).applyEuler(euler).add(basePos)
 
-          // Match exact staggered external pin-number pill position from StudioEsp32Model
+          // Match exact staggered external pin-number pill position from LessonEsp32Model
           const isOuter = p.row % 2 === 1
           const pillLocalZ =
             p.side === 'left'
-              ? 1.92 + (isOuter ? 0.28 : -0.24)
-              : -1.92 + (isOuter ? -0.28 : 0.24)
+              ? ESP32_PIN_LAYOUT.stripCenterZ + (isOuter ? 0.28 : -0.24)
+              : -ESP32_PIN_LAYOUT.stripCenterZ + (isOuter ? -0.28 : 0.24)
           pillVec.set(lx, 0.24, pillLocalZ).multiply(scaleVec).applyEuler(euler).add(basePos)
 
           const direction = p.capabilities.includes('ground')

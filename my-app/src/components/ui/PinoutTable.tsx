@@ -1,21 +1,22 @@
 /**
- * PinoutTable — Synchronized with 3D selection, live GPIO telemetry,
- * and ESP32 vs ESP32-C3 hardware variant capability validation,
- * styled identically to learn-esp32.vercel.app's PINOUT tab.
+ * PinoutTable — Exact Pinout table matching https://learn-esp32.vercel.app/
+ * with live GPIO telemetry and ESP32 vs ESP32-C3 hardware variant capability validation.
  */
 
 import { useMemo } from 'react'
+import { getRefLesson } from '../../data/referenceLessons.ts'
 import { validateCircuit } from '../../engine/circuitGraph.ts'
 import { ESP32_VARIANTS } from '../../engine/esp32Pinout.ts'
 import type { LessonSceneConfig } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { renderRichText } from './RichText.tsx'
 
 export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
   const snapshot = useSimulatorStore((s) => s.snapshot)
   const running = useSimulatorStore((s) => s.running)
-  const selectedId = useSimulatorStore((s) => s.selectedComponentId)
-  const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
+
+  const refLesson = useMemo(() => getRefLesson(scene.lessonId), [scene.lessonId])
 
   const report = useMemo(
     () => validateCircuit(scene.components, scene.wires, scene.pinout, boardVariant, Boolean(scene.requiresWifi)),
@@ -38,8 +39,8 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
     <div className="pinout-panel">
       <h2>Pinout</h2>
       <p className="sub">
-        {scene.lessonId === 'meet-esp32'
-          ? "How the ESP32's headers are grouped."
+        {refLesson.refId === 'board'
+          ? 'How the ESP32’s headers are grouped.'
           : 'How this circuit is wired.'}
       </p>
 
@@ -63,32 +64,25 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
           </tr>
         </thead>
         <tbody>
-          {scene.pinout.map((row) => {
-            const isSelected = Boolean(row.componentId && row.componentId === selectedId)
-            const firstToken = row.pin.match(/\b(?:3V3|GND|\d+)\b/i)?.[0]
+          {refLesson.pinout.map(([pin, connectsTo, whatItDoes, dotColor], idx) => {
+            const firstToken = pin.match(/\b(?:3V3|GND|\d+)\b/i)?.[0]
             const livePin = firstToken
               ? snapshot.gpioStates[firstToken.toUpperCase()] ?? snapshot.gpioStates[firstToken]
               : undefined
 
             return (
-              <tr
-                key={row.pin}
-                className={isSelected ? 'is-highlighted' : undefined}
-                onClick={() => {
-                  if (row.componentId) setSelected(row.componentId)
-                }}
-              >
+              <tr key={`${pin}-${idx}`}>
                 <td>
-                  <span className="wire-dot" style={{ ['--c' as string]: row.dotColor }} />
-                  <code>{row.pin}</code>
+                  <span className="wire-dot" style={{ ['--c' as string]: dotColor }} />
+                  <code>{pin}</code>
                   {running && livePin && (
                     <span className={`pin-live-pill${livePin.high ? ' is-high' : ''}`}>
                       {livePin.voltage.toFixed(1)}V
                     </span>
                   )}
                 </td>
-                <td>{row.connectsTo}</td>
-                <td>{row.whatItDoes}</td>
+                <td>{renderRichText(connectsTo)}</td>
+                <td>{renderRichText(whatItDoes)}</td>
               </tr>
             )
           })}

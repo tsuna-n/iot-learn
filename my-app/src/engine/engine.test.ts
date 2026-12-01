@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { lessons } from '../lessons.js'
+import { LAB_CATALOG } from '../components/ui/labCatalog.ts'
 import { componentRegistry } from './componentRegistry.ts'
 import { resolveSceneWires, validateCircuit } from './circuitGraph.ts'
-import { ESP32_VARIANTS, validateGpioUsage } from './esp32Pinout.ts'
+import { ESP32_PIN_LAYOUT, ESP32_VARIANTS, getEsp32PinLocalPosition, validateGpioUsage } from './esp32Pinout.ts'
 import { LESSON_SCENES, getLessonScene } from './lessonScenes.ts'
 import { computeSimulationSnapshot, formatSerialLine } from './simulationEngine.ts'
 
@@ -148,4 +149,25 @@ test('simulation engine supports live sketch parameter overrides and serial tele
     const line = formatSerialLine(snap)
     assert.ok(typeof line === 'string' && line.length > 0, `Serial line missing for ${lesson.id}`)
   }
+})
+
+test('every IoT Lab catalog entry maps to a registered 3D component and Lesson ESP32 pin layout aligns', () => {
+  assert.ok(LAB_CATALOG.length >= 27, `Expected >= 27 Lab catalog entries, got ${LAB_CATALOG.length}`)
+  const seenKeys = new Set<string>()
+  for (const item of LAB_CATALOG) {
+    assert.ok(!seenKeys.has(item.key), `Duplicate LAB_CATALOG key: ${item.key}`)
+    seenKeys.add(item.key)
+    const def = componentRegistry.get(item.definitionId)
+    assert.ok(def, `LAB_CATALOG item ${item.key} references unknown component ${item.definitionId}`)
+    assert.ok(def.pins.length > 0, `LAB_CATALOG item ${item.key} must expose clickable 3D pins`)
+  }
+
+  // Verify Lesson ESP32 header alignment matches ESP32_PIN_LAYOUT
+  const enPos = getEsp32PinLocalPosition('EN')
+  const g23Pos = getEsp32PinLocalPosition('23')
+  const g18Pos = getEsp32PinLocalPosition('18')
+  assert.equal(enPos.x, ESP32_PIN_LAYOUT.startX)
+  assert.equal(enPos.z, ESP32_PIN_LAYOUT.rowZ)
+  assert.equal(g23Pos.z, -ESP32_PIN_LAYOUT.rowZ)
+  assert.equal(g18Pos.y, ESP32_PIN_LAYOUT.pinY)
 })

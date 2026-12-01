@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useRef } from 'react'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
@@ -53,7 +53,7 @@ export function StudioEnvironment() {
 
     Object.assign(targetScene, {
       environment: envRT.texture,
-      environmentIntensity: 0.42,
+      environmentIntensity: 0.4,
     })
 
     room.dispose()
@@ -81,12 +81,12 @@ export function DraftingFloor({ showGrid }: { showGrid: boolean }) {
         vertexShader: GRID_VERT,
         fragmentShader: GRID_FRAG,
         uniforms: {
-          color: { value: new THREE.Color('#cfc0aa') },
-          cell: { value: 1.0 },
+          color: { value: new THREE.Color('#e0d0b9') },
+          cell: { value: 0.9 },
           center: { value: new THREE.Vector2(0, 0) },
-          inner: { value: 5.5 },
-          outer: { value: 14.5 },
-          strength: { value: 0.46 },
+          inner: { value: 6.2 },
+          outer: { value: 15.5 },
+          strength: { value: 0.88 },
         },
         transparent: true,
         depthWrite: false,
@@ -95,6 +95,26 @@ export function DraftingFloor({ showGrid }: { showGrid: boolean }) {
   )
 
   useEffect(() => () => gridMaterial.dispose(), [gridMaterial])
+
+  // Keep the radial fade centered smoothly around camera look area and scale fade with ortho zoom
+  useFrame(({ camera }) => {
+    const dir = new THREE.Vector3()
+    camera.getWorldDirection(dir)
+    if (Math.abs(dir.y) > 0.05) {
+      const t = -camera.position.y / dir.y
+      if (t > 0 && t < 120) {
+        const cx = camera.position.x + dir.x * t
+        const cz = camera.position.z + dir.z * t
+        gridMaterial.uniforms.center.value.set(cx, cz)
+      }
+    }
+    if (camera instanceof THREE.OrthographicCamera) {
+      const scale = Math.max(0.75, Math.min(2.6, 56 / Math.max(18, camera.zoom)))
+      const uniforms = gridMaterial.uniforms
+      Object.assign(uniforms.inner, { value: 5.2 * scale })
+      Object.assign(uniforms.outer, { value: 12.2 * scale })
+    }
+  })
 
   // Put drafting grid and shadow receiver on Layer 1 so the Depth+Normal Ink Pass ignores them
   useEffect(() => {
@@ -108,20 +128,22 @@ export function DraftingFloor({ showGrid }: { showGrid: boolean }) {
         <mesh
           ref={gridRef}
           rotation={[-Math.PI / 2, 0, 0]}
-          position={[0, -0.004, 0]}
+          position={[0, -0.008, 0]}
           material={gridMaterial}
+          renderOrder={-2}
         >
-          <planeGeometry args={[36, 36]} />
+          <planeGeometry args={[120, 120]} />
         </mesh>
       )}
       <mesh
         ref={shadowRef}
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -0.002, 0]}
+        position={[0, -0.003, 0]}
         receiveShadow
+        renderOrder={-1}
       >
-        <planeGeometry args={[32, 32]} />
-        <shadowMaterial transparent opacity={0.14} color="#3a2d1d" depthWrite={false} />
+        <planeGeometry args={[120, 120]} />
+        <shadowMaterial transparent opacity={0.28} color="#7a5532" depthWrite={false} />
       </mesh>
     </group>
   )

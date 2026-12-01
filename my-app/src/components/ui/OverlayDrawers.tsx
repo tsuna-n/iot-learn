@@ -8,8 +8,8 @@
  */
 
 import { lessons } from '../../lessons.js'
+import { getRefLesson } from '../../data/referenceLessons.ts'
 import { ESP32_VARIANTS, type Esp32Variant } from '../../engine/esp32Pinout.ts'
-import { LESSON_SCENE_MAP } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import Tutor from '../../Tutor.jsx'
 import { CheckSvg } from './RefIcons.tsx'
@@ -88,7 +88,7 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
         <>
           <header className="flyout-head">
             <h2>{t(language, 'Lessons')}</h2>
-            <span>{completedIds.length}/{lessons.length}</span>
+            <span>{completedIds.length}/{lessons.length} done</span>
             <button
               type="button"
               className="mini-close-btn"
@@ -113,7 +113,7 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
           <ol className="fly-list">
             {filtered.map((item) => {
               const idx = lessons.findIndex((l) => l.id === item.id)
-              const scene = LESSON_SCENE_MAP.get(item.id)
+              const refLesson = getRefLesson(item.id)
               const isActive = item.id === activeLessonId
               const isDone = completedIds.includes(item.id)
               return (
@@ -130,8 +130,8 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
                       {isDone ? <CheckSvg /> : idx + 1}
                     </span>
                     <span className="fly-text">
-                      <b>{scene?.referenceTitle ?? item.title}</b>
-                      <small>{item.category}</small>
+                      <b>{refLesson.title}</b>
+                      <small>{refLesson.heading}</small>
                     </span>
                   </button>
                 </li>

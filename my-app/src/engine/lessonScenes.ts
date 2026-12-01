@@ -65,6 +65,7 @@ export interface LessonSceneConfig {
   callouts: CalloutSpec[]
   schematic: SchematicSpec
   editableParams: EditableSketchParam[]
+  cameraView?: { target: [number, number, number]; zoom: number }
 }
 
 function inst(
@@ -271,7 +272,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       notes: ['Internal pull-up prevents a floating pin when the magnetic door switch opens.'],
     },
     editableParams: [
-      { key: 'alarmDelay', label: 'Alarm delay', tokenPattern: '20', defaultValue: 20, min: 0, max: 5000, step: 20, unit: 'ms' },
+      { key: 'alarmDelay', label: 'Alarm delay', tokenPattern: '3000', defaultValue: 3000, min: 0, max: 10000, step: 500, unit: 'ms' },
     ],
   },
 
@@ -606,7 +607,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       notes: ['Higher room brightness lowers LDR resistance, raising voltage at GPIO 34.'],
     },
     editableParams: [
-      { key: 'darkThreshold', label: 'DARK threshold', tokenPattern: '1500', defaultValue: 1500, min: 500, max: 3500, step: 100, unit: 'ADC' },
+      { key: 'darkThreshold', label: 'DARK threshold', tokenPattern: '1000', defaultValue: 1000, min: 200, max: 2400, step: 50, unit: 'ADC' },
     ],
   },
 
@@ -777,7 +778,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
   {
     lessonId: 'bluetooth-switch',
     number: 13,
-    shortTitle: 'Bluetooth',
+    shortTitle: 'Talk over Bluetooth',
     referenceTitle: 'Talk over Bluetooth',
     simulation: 'bluetooth',
     requiresBluetoothClassic: true,
@@ -874,7 +875,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
   {
     lessonId: 'parking-bay',
     number: 15,
-    shortTitle: 'Parking bay',
+    shortTitle: 'Smart parking bay',
     referenceTitle: 'Smart parking bay',
     simulation: 'parking',
     overviewBullets: [
@@ -981,7 +982,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       notes: ['Never power a water pump directly from an ESP32 pin — inductive kickback can damage the chip.'],
     },
     editableParams: [
-      { key: 'dryThreshold', label: 'Dry ADC cutoff', tokenPattern: '2800', defaultValue: 2800, min: 1400, max: 3600, step: 100, unit: 'ADC' },
+      { key: 'dryThreshold', label: 'Low water cutoff', tokenPattern: '25', defaultValue: 25, min: 10, max: 60, step: 5, unit: '%' },
     ],
   },
 
@@ -1141,7 +1142,7 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       notes: ['Pair each ultrasonic ping with its servo angle to map obstacles in 2D polar coordinates.'],
     },
     editableParams: [
-      { key: 'sweepDelay', label: 'Step delay', tokenPattern: '90', defaultValue: 90, min: 40, max: 200, step: 10, unit: 'ms' },
+      { key: 'sweepDelay', label: 'Step delay', tokenPattern: '12', defaultValue: 12, min: 5, max: 40, step: 1, unit: 'ms' },
     ],
   },
 
