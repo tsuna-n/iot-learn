@@ -38,7 +38,6 @@ const THAI: Record<string, string> = {
   Reference: 'คีย์ลัด',
   Settings: 'ตั้งค่า',
   Language: 'ภาษา',
-  Tutor: 'ผู้ช่วย AI',
   Explore: 'สำรวจ',
   Build: 'ต่อวงจร',
   Connect: 'เชื่อมต่อ',

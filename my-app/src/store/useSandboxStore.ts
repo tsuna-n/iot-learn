@@ -162,7 +162,7 @@ const LARGE_OFF_BREADBOARD = new Set([
   'as5600-module',
 ])
 
-export type LabPanelTab = 'parts' | 'wire' | 'run' | 'list'
+export type LabPanelTab = 'parts' | 'wire' | 'run' | 'list' | 'guide'
 export type LabToolMode = 'wire' | 'move'
 export type BeginnerGuideId =
   | 'led-basic'
@@ -213,6 +213,7 @@ interface SandboxState {
   addComponent: (definitionId: string, properties?: Record<string, unknown>, variant?: Esp32Variant) => string
   removeComponent: (id: string, variant?: Esp32Variant) => void
   moveComponent: (id: string, dx: number, dz: number) => void
+  nudgeComponentElevation: (id: string, dy: number, variant?: Esp32Variant) => void
   rotateComponent: (id: string) => void
   addWire: (
     fromComponentId: string,
@@ -611,6 +612,31 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
 
   endDragComponent: () => set({ draggingComponentId: null }),
 
+  nudgeComponentElevation: (id, dy, variant = 'esp32-wroom-32') =>
+    set((state) => {
+      if (id === 'esp32-1' || id === 'bb-1') return state
+      const nextComponents = state.components.map((c) => {
+        if (c.id !== id) return c
+        const rawY = dy < -99 ? 0 : c.transform.position.y + dy
+        const nextY = Math.round(Math.max(0, Math.min(6, rawY)) * 100) / 100
+        return {
+          ...c,
+          transform: {
+            ...c.transform,
+            position: {
+              ...c.transform.position,
+              y: nextY,
+            },
+          },
+        }
+      })
+      return {
+        history: pushHistory(state),
+        components: nextComponents,
+        electricalCheck: checkElectricalRules(nextComponents, state.wires, variant),
+      }
+    }),
+
   loadTemplate: (templateId, variant = 'esp32-wroom-32') => {
     const tpl = SANDBOX_TEMPLATES.find((t) => t.id === templateId) ?? SANDBOX_TEMPLATES[0]
     const components = cloneComponents(tpl.components)
@@ -756,13 +782,16 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       const nextComponents = state.components.map((c) => {
         if (c.id !== id) return c
         const nextRotY = c.transform.rotation.y + Math.PI / 2
-        const nextPos = snapPositionToBreadboard(
+        const snapped = snapPositionToBreadboard(
           c.definitionId,
           c.transform.position.x,
           c.transform.position.z,
           nextRotY,
           bb,
         )
+        const keepElevated =
+          c.transform.position.y > 0.02 && Math.abs(c.transform.position.y - BB_Y) > 0.03
+        const nextPos = keepElevated ? { ...snapped, y: c.transform.position.y } : snapped
         return {
           ...c,
           transform: {

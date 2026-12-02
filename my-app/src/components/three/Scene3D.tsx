@@ -337,7 +337,7 @@ export function Scene3D({
             document.body.style.cursor = 'grab'
           }}
         >
-          <planeGeometry args={[60, 60]} />
+          <planeGeometry args={[48, 48]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       )}

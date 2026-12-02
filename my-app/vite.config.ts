@@ -1,14 +1,35 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { env } from 'node:process'
 import path from 'node:path'
+import { createAgentBridge } from './agent-bridge/bridgeCore.mjs'
 
 const proxy = {
   '/api': { target: env.AXUM_URL || 'http://127.0.0.1:3001', changeOrigin: true },
 }
 
+/** Mounts the localhost Agent CLI HTTP+SSE Bridge at /__agent/* during dev & preview */
+function agentBridgePlugin(): Plugin {
+  const bridge = createAgentBridge({ prefix: '/__agent' })
+  return {
+    name: 'learn-esp32-agent-bridge',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        void bridge.middleware(req, res, next)
+      })
+      server.httpServer?.once('close', () => bridge.close())
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        void bridge.middleware(req, res, next)
+      })
+      server.httpServer?.once('close', () => bridge.close())
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), agentBridgePlugin()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

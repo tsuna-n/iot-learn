@@ -31,7 +31,9 @@ import {
   useSandboxStore,
 } from '../../store/useSandboxStore.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
+import { useAgentBridgeStore } from '../../hooks/useAgentBridge.ts'
 import { ensureLabThumbnails, useThumbnailStore } from '../three/referenceStage/thumbnailStore.ts'
+import { LabGuidePanel } from './LabGuidePanel.tsx'
 import {
   LAB_CATALOG,
   LAB_CATEGORY_TABS,
@@ -496,6 +498,7 @@ export function SandboxPanel() {
   const addComponent = useSandboxStore((s) => s.addComponent)
   const removeComponent = useSandboxStore((s) => s.removeComponent)
   const moveComponent = useSandboxStore((s) => s.moveComponent)
+  const nudgeComponentElevation = useSandboxStore((s) => s.nudgeComponentElevation)
   const rotateComponent = useSandboxStore((s) => s.rotateComponent)
   const addWire = useSandboxStore((s) => s.addWire)
   const removeWire = useSandboxStore((s) => s.removeWire)
@@ -519,6 +522,10 @@ export function SandboxPanel() {
   const toggleRunning = useSimulatorStore((s) => s.toggleRunning)
   const setRunning = useSimulatorStore((s) => s.setRunning)
   const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
+  const setActiveDrawer = useSimulatorStore((s) => s.setActiveDrawer)
+  const activeDrawer = useSimulatorStore((s) => s.activeDrawer)
+  const agentBridgeStatus = useAgentBridgeStore((s) => s.status)
+  const agentLogCount = useAgentBridgeStore((s) => s.recentLogs.length)
 
   const [fromCompId, setFromCompId] = useState('esp32-1')
   const [fromPinId, setFromPinId] = useState('18')
@@ -765,7 +772,7 @@ export function SandboxPanel() {
       </div>
 
       {/* Floating Reopen Pill when Lab Menu is temporarily folded away */}
-      {!labPanelOpen && (
+      {!labPanelOpen && activeDrawer === 'none' && (
         <button
           type="button"
           className="lab-reopen-pill"
@@ -778,8 +785,8 @@ export function SandboxPanel() {
         </button>
       )}
 
-      {/* Left Floating Beginner-Friendly DIY IoT Lab Card */}
-      {labPanelOpen && (
+      {/* Left Floating Beginner-Friendly DIY IoT Lab Card (yields cleanly when any sidebar flyout drawer is open) */}
+      {labPanelOpen && activeDrawer === 'none' && (
         <aside className="sandbox-builder-card" aria-label="Free IoT Wiring Sandbox">
           <button
             type="button"
@@ -796,6 +803,21 @@ export function SandboxPanel() {
               <div className="sandbox-head-row">
                 <strong>⚡ IoT Lab</strong>
                 <span className="sandbox-head-tag">ต่อสายเอง · ย้ายได้</span>
+                {agentBridgeStatus === 'connected' && (
+                  <button
+                    type="button"
+                    className="sandbox-agent-pill"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setActiveDrawer('settings')
+                    }}
+                    title="Agent CLI / MCP Bridge เชื่อมต่อแล้ว — คลิกเพื่อดู Log หรือ Copy คำสั่งตั้งค่า"
+                  >
+                    <i aria-hidden="true" />
+                    CLI{agentLogCount > 0 ? ` · ${agentLogCount}` : ''}
+                  </button>
+                )}
               </div>
               <small className={electricalCheck.errorCount > 0 ? 'is-danger' : undefined}>
                 {electricalCheck.errorCount > 0
@@ -947,6 +969,15 @@ export function SandboxPanel() {
               onClick={() => setPanelTab('list')}
             >
               <span>4. ย้าย/เก็บ</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panelTab === 'guide'}
+              className={panelTab === 'guide' ? 'is-active' : ''}
+              onClick={() => setPanelTab('guide')}
+            >
+              <span>5. คู่มือ</span>
             </button>
           </div>
 
@@ -1453,22 +1484,46 @@ export function SandboxPanel() {
               </div>
             )}
 
-            <span className="part-control-label">ขยับตำแหน่ง / หมุนอุปกรณ์ ({components.length})</span>
+            <span className="part-control-label">ขยับตำแหน่ง 3 แกน / หมุนอุปกรณ์ ({components.length})</span>
             <div className="sandbox-wire-list">
               {components.map((c) => {
                 const canRotate = c.id !== 'esp32-1' && c.id !== 'bb-1'
+                const elevY = c.transform.position.y
                 return (
                   <div key={c.id} className="sandbox-wire-item sandbox-part-manage">
                     <span className="wire-desc">
                       <strong>{componentRegistry.get(c.definitionId)?.shortLabel ?? c.definitionId}</strong> ({c.id})
+                      {canRotate && elevY > 0.02 && Math.abs(elevY - BREADBOARD_LAYOUT.topY) > 0.03 && (
+                        <em className="sandbox-elev-tag"> H+{elevY.toFixed(2)}</em>
+                      )}
                     </span>
                     <span className="sandbox-move-pad">
-                      <button type="button" title="ซ้าย" aria-label={`Move ${c.id} left`} onClick={() => moveComponent(c.id, -0.45, 0)}>←</button>
-                      <button type="button" title="ขวา" aria-label={`Move ${c.id} right`} onClick={() => moveComponent(c.id, 0.45, 0)}>→</button>
-                      <button type="button" title="ขึ้น" aria-label={`Move ${c.id} up`} onClick={() => moveComponent(c.id, 0, -0.45)}>↑</button>
-                      <button type="button" title="ลง" aria-label={`Move ${c.id} down`} onClick={() => moveComponent(c.id, 0, 0.45)}>↓</button>
+                      <button type="button" title="ซ้าย (X-)" aria-label={`Move ${c.id} left`} onClick={() => moveComponent(c.id, -0.45, 0)}>←</button>
+                      <button type="button" title="ขวา (X+)" aria-label={`Move ${c.id} right`} onClick={() => moveComponent(c.id, 0.45, 0)}>→</button>
+                      <button type="button" title="ด้านหลัง (Z-)" aria-label={`Move ${c.id} up`} onClick={() => moveComponent(c.id, 0, -0.45)}>↑</button>
+                      <button type="button" title="ด้านหน้า (Z+)" aria-label={`Move ${c.id} down`} onClick={() => moveComponent(c.id, 0, 0.45)}>↓</button>
                       {canRotate && (
-                        <button type="button" title="หมุน 90°" aria-label={`Rotate ${c.id}`} onClick={() => rotateComponent(c.id)}>↻</button>
+                        <>
+                          <button
+                            type="button"
+                            className="is-elev-mini"
+                            title="ยกสูงขึ้นแนวตั้ง (+0.25)"
+                            aria-label={`Raise ${c.id}`}
+                            onClick={() => nudgeComponentElevation(c.id, 0.25, boardVariant)}
+                          >
+                            ▲
+                          </button>
+                          <button
+                            type="button"
+                            className="is-elev-mini"
+                            title="ลดระดับลงแนวตั้ง (-0.25)"
+                            aria-label={`Lower ${c.id}`}
+                            onClick={() => nudgeComponentElevation(c.id, -0.25, boardVariant)}
+                          >
+                            ▼
+                          </button>
+                          <button type="button" title="หมุน 90°" aria-label={`Rotate ${c.id}`} onClick={() => rotateComponent(c.id)}>↻</button>
+                        </>
                       )}
                     </span>
                     {c.id !== 'esp32-1' && (
@@ -1485,6 +1540,13 @@ export function SandboxPanel() {
               })}
             </div>
           </div>
+        )}
+
+        {/* TAB 5: HOW-TO-USE GUIDE FOR FREE IOT LAB */}
+        {panelTab === 'guide' && (
+          <LabGuidePanel
+            onJumpTab={(tab) => setPanelTab(tab)}
+          />
         )}
         </aside>
       )}

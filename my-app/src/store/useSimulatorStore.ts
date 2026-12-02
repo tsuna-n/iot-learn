@@ -60,7 +60,7 @@ export interface StageActionCommand {
 const PROGRESS_STORAGE_KEY = 'esp32-workspace-completed-v1'
 
 export type InfoTab = 'overview' | 'pinout' | 'example' | 'specifications'
-export type DrawerView = 'none' | 'lessons' | 'components' | 'lab' | 'reference' | 'settings' | 'language' | 'tutor'
+export type DrawerView = 'none' | 'lessons' | 'components' | 'lab' | 'reference' | 'settings' | 'language'
 export type CameraProjection = 'orthographic' | 'perspective'
 
 export interface SerialEntry {

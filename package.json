@@ -8,6 +8,8 @@
     "test": "pnpm --dir my-app test",
     "test:e2e": "pnpm --dir my-app test:e2e",
     "lint": "pnpm --dir my-app lint",
-    "typecheck": "pnpm --dir my-app typecheck"
+    "typecheck": "pnpm --dir my-app typecheck",
+    "lab": "pnpm --dir my-app lab",
+    "lab:mcp": "pnpm --dir my-app lab:mcp"
   }
 }

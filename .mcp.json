@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "learn-esp32": {
+      "command": "node",
+      "args": [
+        "my-app/agent-bridge/mcp-server.mjs"
+      ]
+    }
+  }
+}

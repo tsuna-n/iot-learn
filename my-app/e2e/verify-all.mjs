@@ -68,7 +68,6 @@ async function waitForHttp(url, timeoutMs = 15000) {
 }
 
 async function main() {
-  const backendPort = 3011
   const previewPort = 4175
   const checks = []
   const pass = (name, detail = '') => {
@@ -76,26 +75,12 @@ async function main() {
     console.log(`✔ ${name}${detail ? ` (${detail})` : ''}`)
   }
 
-  // 1. Start Rust backend-axum server
-  const backendBin = path.join(repoRoot, 'backend-axum/target/debug/backend-axum')
-  const backendEnv = { ...process.env, BIND_ADDR: `127.0.0.1:${backendPort}` }
-  const backend = fs.existsSync(backendBin)
-    ? spawn(backendBin, [], {
-        cwd: path.join(repoRoot, 'backend-axum'),
-        env: backendEnv,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-    : spawn('cargo', ['run', '--manifest-path', path.join(repoRoot, 'backend-axum/Cargo.toml')], {
-        env: backendEnv,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-
-  // 2. Start Vite preview server proxying /api -> backendPort
+  // 1. Start Vite preview server hosting the built production app
   const preview = spawn(
     'pnpm',
     ['--dir', path.join(repoRoot, 'my-app'), 'preview', '--host', '127.0.0.1', '--port', String(previewPort), '--strictPort'],
     {
-      env: { ...process.env, AXUM_URL: `http://127.0.0.1:${backendPort}` },
+      env: { ...process.env },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   )
@@ -105,17 +90,8 @@ async function main() {
   const pageErrors = []
 
   try {
-    const healthRes = await waitForHttp(`http://127.0.0.1:${backendPort}/api/health`, 20000)
-    const healthJson = await healthRes.json()
-    assert.equal(healthJson.status, 'ok', 'Backend /api/health must return status ok')
-    pass('Rust backend-axum /api/health', `port ${backendPort}`)
-
     await waitForHttp(`http://127.0.0.1:${previewPort}/`, 15000)
-    const modelsRes = await fetch(`http://127.0.0.1:${previewPort}/api/models`)
-    assert.equal(modelsRes.status, 200, 'Proxied /api/models must return 200')
-    const modelsJson = await modelsRes.json()
-    assert.ok(Array.isArray(modelsJson.models) && modelsJson.models.length >= 3, 'Expected >= 3 tutor models')
-    pass('Vite proxy -> backend-axum /api/models', `${modelsJson.models.length} models`)
+    pass('Vite preview server ready', `port ${previewPort}`)
 
     const pw = loadPlaywright()
     browser = await pw.chromium.launch({
@@ -181,13 +157,8 @@ async function main() {
     assert.ok(refText.includes('Behavioral Simulation') && refText.includes('W · A · S · D'))
     pass('Reference drawer shortcuts & simulation fidelity notice')
 
-    // 3d. AI Tutor drawer (connected to live backend-axum with zero console errors)
-    await page.getByRole('button', { name: 'AI Tutor' }).click()
-    await page.waitForSelector('#tutor-model')
-    await page.waitForTimeout(300)
-    const tutorText = await page.locator('.stage-drawer').innerText()
-    assert.ok(tutorText.includes('Ask the tutor') && !tutorText.includes('Could not reach the tutor'))
-    pass('AI Tutor drawer connected live to Rust backend-axum')
+    // 3d. Confirm AI Tutor button & drawer are removed
+    assert.equal(await page.getByRole('button', { name: 'AI Tutor' }).count(), 0, 'AI Tutor button must be removed')
 
     // 3e. Settings drawer
     await page.getByRole('button', { name: 'Studio settings' }).click()
@@ -583,6 +554,18 @@ async function main() {
     await page.locator('.sandbox-part-card', { hasText: 'CF-4K7' }).locator('.sandbox-summon-btn').click()
     await page.waitForTimeout(650)
     await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-lab-genuflex-parts.png') })
+
+    // Confirm Lab Environment ("ฉาก/โมเดล") tab is removed and Tab 5 ("5. คู่มือ") works cleanly
+    assert.equal(await page.getByRole('tab', { name: /ฉาก\/โมเดล/ }).count(), 0, 'Lab Environment tab must be removed')
+    await page.getByRole('tab', { name: /5\. คู่มือ/ }).click()
+    await page.waitForSelector('.lab-guide-panel')
+    await page.waitForTimeout(320)
+    const guideText = await page.locator('.lab-guide-panel').innerText()
+    assert.ok(guideText.includes('คู่มือใช้งาน') && guideText.includes('ERC'))
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-lab-guide-tab.png') })
+    await page.locator('.lab-guide-try-btn').click()
+    await page.waitForTimeout(180)
+
     await page.locator('.beginner-kit-chip', { hasText: 'Dual IMU' }).click()
     await page.waitForSelector('.beginner-guide-card')
     assert.equal(await page.locator('.beginner-guide-steps li').count(), 5, 'GENU-Flex Dual IMU kit must show 5 live wiring steps')
@@ -632,6 +615,9 @@ async function main() {
     assert.ok((await page.locator('.fault-toast.is-ok').innerText()).includes('โหมดย้ายอุปกรณ์'))
     await page.getByRole('tab', { name: /4\. ย้าย/ }).click()
     await page.getByRole('button', { name: 'Move led-2 right' }).click()
+    await page.getByRole('button', { name: 'Raise led-2' }).click()
+    await page.waitForSelector('.sandbox-elev-tag')
+    await page.getByRole('button', { name: 'Lower led-2' }).click()
     await page.locator('.lab-stage-toolbar .lab-tool-btn', { hasText: 'ต่อสายเอง' }).click()
     await page.getByRole('tab', { name: /2\. ต่อสาย/ }).click()
     await page.waitForTimeout(700)
@@ -697,6 +683,85 @@ async function main() {
     assert.equal(await page.locator('.sandbox-builder-card').count(), 0)
     pass('Sidebar Lab DIY move/wire flow, beginner guide checklist & real-time short-circuit fault detection')
 
+    // 8b. Verify Real Agent CLI -> Vite HTTP/SSE Bridge -> Live Browser Circuit Assembly
+    const runAgentCli = (args, stdinText = null) =>
+      new Promise((resolve, reject) => {
+        const cliPath = path.join(repoRoot, 'my-app/agent-bridge/cli.mjs')
+        const child = spawn(
+          process.execPath,
+          [cliPath, '--url', `http://127.0.0.1:${previewPort}`, '--json', ...args],
+          { stdio: ['pipe', 'pipe', 'pipe'] },
+        )
+        let stdout = ''
+        let stderr = ''
+        child.stdout.on('data', (c) => { stdout += c.toString('utf8') })
+        child.stderr.on('data', (c) => { stderr += c.toString('utf8') })
+        child.on('error', reject)
+        child.on('close', (code) => {
+          try {
+            resolve({ code, json: JSON.parse(stdout), stderr })
+          } catch {
+            reject(new Error(`CLI exited ${code}: stdout=${stdout} stderr=${stderr}`))
+          }
+        })
+        if (stdinText !== null) child.stdin.write(stdinText)
+        child.stdin.end()
+      })
+
+    const cliStatus = await runAgentCli(['status'])
+    assert.equal(cliStatus.code, 0, 'Agent CLI status must succeed')
+    assert.equal(cliStatus.json.ok, true)
+    assert.ok(cliStatus.json.data.connectedClients >= 1, 'Live browser tab must be connected to /__agent SSE bridge')
+
+    const cliSpec = JSON.stringify({
+      reset: true,
+      parts: [
+        { ref: 'r1', type: 'resistor', props: { ohms: 220 } },
+        { ref: 'led1', key: 'led-red' },
+        { ref: 'r2', type: 'resistor', props: { ohms: 220 } },
+        { ref: 'led2', key: 'led-green' },
+      ],
+      wires: [
+        ['esp32-1:18', 'r1:a'],
+        ['r1:b', 'led1:anode'],
+        ['led1:cathode', 'esp32-1:GND_L'],
+        ['esp32-1:19', 'r2:a'],
+        ['r2:b', 'led2:anode'],
+        ['led2:cathode', 'esp32-1:GND_R'],
+      ],
+      gpio: { '18': 'HIGH', '19': 'BLINK' },
+      run: true,
+      includeSketch: true,
+    })
+    const cliApplied = await runAgentCli(['apply', '-'], cliSpec)
+    assert.equal(cliApplied.code, 0, `Agent CLI apply failed: ${JSON.stringify(cliApplied.json)}`)
+    assert.equal(cliApplied.json.ok, true)
+    assert.equal(cliApplied.json.data.wiresAdded, 6)
+    assert.equal(cliApplied.json.data.erc.safeToPower, true)
+    assert.equal(cliApplied.json.data.liveEval.anyActive, true)
+    assert.ok(cliApplied.json.data.sketch.includes('PIN_IO18') && cliApplied.json.data.sketch.includes('PIN_IO19'))
+
+    // Confirm live 3D Lab UI updated automatically with the Agent CLI badge + live glowing circuit
+    await page.waitForSelector('.sandbox-agent-pill', { timeout: 5000 })
+    await page.waitForTimeout(1400)
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-agent-cli-connected.png') })
+
+    // Open Agent CLI & MCP Bridge panel via live CLI pill (Lab card yields cleanly with zero overlap!)
+    await page.locator('.sandbox-agent-pill').click()
+    await page.waitForSelector('.flyout[data-kind="settings"] .agent-bridge-card', { state: 'visible' })
+    await page.waitForSelector('.agent-log-list li.is-ok', { state: 'visible' })
+    assert.equal(await page.locator('.sandbox-builder-card').count(), 0, 'Lab card must yield cleanly while Settings flyout is open')
+    await page.waitForTimeout(700)
+    assert.equal(await page.locator('.agent-bridge-card').isVisible(), true)
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-agent-cli-panel.png') })
+
+    // Switch back to a lesson via CLI (supports both alias "blink" and canonical ID "flash-two-leds")
+    const cliLesson = await runAgentCli(['lesson', 'blink'])
+    assert.equal(cliLesson.code, 0)
+    assert.equal(cliLesson.json.data.activeLessonId, 'flash-two-leds')
+    await page.waitForTimeout(200)
+    pass('Agent CLI & MCP HTTP/SSE Bridge live atomic circuit wiring, ERC, sketch & browser status sync')
+
     // 9. Verify Mobile 390x844 layout (visible 3D canvas at top + zero horizontal overflow)
     await page.close()
     const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 } })
@@ -743,7 +808,6 @@ async function main() {
   } finally {
     if (browser) await browser.close()
     preview.kill('SIGTERM')
-    backend.kill('SIGTERM')
   }
 }
 

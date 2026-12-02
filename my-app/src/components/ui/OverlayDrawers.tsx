@@ -4,7 +4,6 @@
  * - Reference (keyboard shortcuts with tactile <kbd> badges + simulation fidelity disclosure)
  * - Settings (reference toggle switches, board variant ESP32 vs ESP32-C3, camera projection, layout & progress reset)
  * - Language (2-column native language picker)
- * - AI Tutor (preserved backend-axum integration)
  */
 
 import { lessons } from '../../lessons.js'
@@ -13,16 +12,9 @@ import { SMARTGRIP_META, pickLang } from '../../data/smartGripData.ts'
 import { GENUFLEX_META, pickGenuLang } from '../../data/genuFlexData.ts'
 import { ESP32_VARIANTS, type Esp32Variant } from '../../engine/esp32Pinout.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
-import Tutor from '../../Tutor.jsx'
+import { AgentBridgePanel } from './AgentBridgePanel.tsx'
 import { CheckSvg } from './RefIcons.tsx'
 import { LANGUAGES, t } from './i18n.ts'
-
-interface LessonObj {
-  id: string
-  title: string
-  category: string
-  summary: string
-}
 
 const SHORTCUTS: Array<[string, string[], string]> = [
   ['Pan', ['W', 'A', 'S', 'D'], 'Drag across bench'],
@@ -36,7 +28,7 @@ const SHORTCUTS: Array<[string, string[], string]> = [
   ['Move schematic', [], 'Drag it anywhere else'],
 ]
 
-export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
+export function OverlayDrawers() {
   const activeDrawer = useSimulatorStore((s) => s.activeDrawer)
   const setActiveDrawer = useSimulatorStore((s) => s.setActiveDrawer)
   const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
@@ -78,7 +70,6 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
     reference: '132px',
     settings: '148px',
     language: '120px',
-    tutor: '124px',
   }
 
   return (
@@ -221,6 +212,8 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
               ×
             </button>
           </header>
+
+          <AgentBridgePanel />
 
           <ul className="fly-list">
             <li>
@@ -400,23 +393,6 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
               )
             })}
           </ul>
-        </>
-      )}
-
-      {activeDrawer === 'tutor' && (
-        <>
-          <header className="flyout-head">
-            <h2>AI Tutor</h2>
-            <button
-              type="button"
-              className="mini-close-btn"
-              onClick={() => setActiveDrawer('none')}
-              aria-label="Close tutor drawer"
-            >
-              ×
-            </button>
-          </header>
-          <Tutor key={activeLesson.id} lesson={activeLesson} />
         </>
       )}
     </aside>

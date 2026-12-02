@@ -12,7 +12,6 @@ export type SideNavIconName =
   | 'reference'
   | 'settings'
   | 'language'
-  | 'tutor'
 
 export type FeatureIconName =
   | 'usb'
@@ -119,13 +118,6 @@ export function SideNavIcon({ name }: { name: SideNavIconName }) {
         <svg viewBox="0 0 32 32" aria-hidden="true">
           <circle cx="16" cy="16" r="11.5" />
           <path d="M4.5 16h23M6.2 10h19.6M6.2 22h19.6M16 4.5c-3.3 3.1-5 7-5 11.5s1.7 8.4 5 11.5c3.3-3.1 5-7 5-11.5s-1.7-8.4-5-11.5z" />
-        </svg>
-      )
-    case 'tutor':
-      return (
-        <svg viewBox="0 0 32 32" aria-hidden="true">
-          <path d="M16 5l2.4 6.6L25 14l-6.6 2.4L16 23l-2.4-6.6L7 14l6.6-2.4z" />
-          <path d="M24 21l1 2.6 2.6 1-2.6 1L24 28l-1-2.4-2.6-1 2.6-1z" />
         </svg>
       )
   }

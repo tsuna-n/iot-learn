@@ -2,7 +2,7 @@
  * App.jsx — Learn ESP32 Interactive 3D Studio
  * Pixel-faithful architectural artboard matching https://learn-esp32.vercel.app/:
  * - Scaled 1672x941 desktop artboard with dynamic parametric ScenerySvg + compact mobile CSS Grid
- * - Left sidebar navigation (Home, Lessons, Components, Reference, Settings, Language, AI Tutor)
+ * - Left sidebar navigation (Home, Lessons, Components, Reference, Settings, Language)
  *   + Desert illustration & vertical Free IoT Lab pill
  * - Top-left Wi-Fi wave logo + LEARN ESP32 condensed lockup
  * - Top-right floating StatusHeader (progress bar + live clock + cactus)
@@ -20,6 +20,7 @@ import { getLessonScene } from './engine/lessonScenes.ts'
 import { evaluateSandboxCircuit, generateSandboxSketch } from './engine/sandboxRuntime.ts'
 import { useSimulatorStore } from './store/useSimulatorStore.ts'
 import { useSandboxStore } from './store/useSandboxStore.ts'
+import { useAgentBridgeClient } from './hooks/useAgentBridge.ts'
 import { ComponentsDrawer } from './components/ui/ComponentsDrawer.tsx'
 import { LabDrawer } from './components/ui/LabDrawer.tsx'
 import { OverlayDrawers } from './components/ui/OverlayDrawers.tsx'
@@ -107,6 +108,8 @@ export default function App() {
   const toggleLabPanel = useSandboxStore((s) => s.toggleLabPanel)
   const exitSandbox = useSandboxStore((s) => s.exitSandbox)
 
+  useAgentBridgeClient()
+
   const sandboxSketch = sandboxMode
     ? generateSandboxSketch(
         evaluateSandboxCircuit(
@@ -188,7 +191,13 @@ export default function App() {
     const onPointerDown = (e) => {
       const target = e.target
       if (!(target instanceof Element)) return
-      if (target.closest('.flyout') || target.closest('.side-nav')) return
+      if (
+        target.closest('.flyout') ||
+        target.closest('.side-nav') ||
+        target.closest('.sandbox-agent-pill')
+      ) {
+        return
+      }
       setActiveDrawer('none')
     }
     document.addEventListener('pointerdown', onPointerDown)
@@ -385,17 +394,6 @@ export default function App() {
                 <span className="side-label">{t(language, 'Language')}</span>
               </button>
             </li>
-            <li className={activeDrawer === 'tutor' ? 'is-on' : undefined}>
-              <button
-                type="button"
-                aria-label="AI Tutor"
-                title="ESP32 AI Tutor"
-                onClick={() => toggleDrawer('tutor')}
-              >
-                <SideNavIcon name="tutor" />
-                <span className="side-label">{t(language, 'Tutor')}</span>
-              </button>
-            </li>
           </ul>
 
           <SideDesertSvg />
@@ -420,7 +418,7 @@ export default function App() {
         {/* Floating Sidebar Flyouts */}
         {activeDrawer === 'components' && <ComponentsDrawer scene={scene} />}
         {activeDrawer === 'lab' && <LabDrawer />}
-        <OverlayDrawers activeLesson={activeLesson} />
+        <OverlayDrawers />
 
         {/* Brand Lockup (Top Left) */}
         <header className="brand">
