@@ -534,9 +534,98 @@ export function ReferenceStageCanvas({
 
   // Sync grid, autoRotate, reducedMotion, audio settings, and schematic visibility (re-layout callouts)
   const showSchematicMini = useSimulatorStore((s) => s.showSchematicMini)
+  const explodedWiringOpen = useSimulatorStore((s) => s.explodedWiringOpen)
+  const explodeBasePosRef = useRef<Map<string, { x: number; y: number; z: number }>>(new Map())
+  const wasExplodedRef = useRef(false)
+
   useEffect(() => {
     if (stageRef.current) syncFrame(stageRef.current)
   }, [showSchematicMini, syncFrame])
+
+  // Clear saved home positions whenever the active lesson switches
+  useEffect(() => {
+    explodeBasePosRef.current.clear()
+    wasExplodedRef.current = false
+  }, [refLesson.refId])
+
+  // Smoothly separate / explode all 3D lesson hardware parts so students can inspect detailed wiring
+  useEffect(() => {
+    if (!explodedWiringOpen && !wasExplodedRef.current) return
+    const stage = stageRef.current
+    if (!stage) return
+    const entries = Array.from(stage.parts.entries()).filter(([, e]) => Boolean(e?.group))
+    if (entries.length === 0) return
+
+    wasExplodedRef.current = explodedWiringOpen
+
+    // Snapshot original assembled positions once per lesson before first explode
+    if (explodedWiringOpen && explodeBasePosRef.current.size === 0) {
+      for (const [id, entry] of entries) {
+        const p = entry.group.position
+        explodeBasePosRef.current.set(id, { x: p.x, y: p.y, z: p.z })
+      }
+    }
+
+    const targets = new Map<string, { x: number; y: number; z: number }>()
+    let cx = 0
+    let cz = 0
+    for (const [id] of entries) {
+      const base = explodeBasePosRef.current.get(id)
+      if (!base) continue
+      cx += base.x
+      cz += base.z
+    }
+    cx /= Math.max(1, entries.length)
+    cz /= Math.max(1, entries.length)
+
+    entries.forEach(([id, entry], idx) => {
+      const base = explodeBasePosRef.current.get(id)
+      if (!base) return
+      if (!explodedWiringOpen) {
+        targets.set(id, { ...base })
+        return
+      }
+      const isWire = Boolean(entry.group.userData?.wire)
+      const isBoard = id.includes('breadboard') || id === 'bb'
+      const dx = base.x - cx
+      const dz = base.z - cz
+      const len = Math.hypot(dx, dz) || 1
+      if (isBoard) {
+        targets.set(id, { x: base.x, y: base.y, z: base.z })
+      } else if (isWire) {
+        // Lift jumper wires gently above components so routing path is effortless to trace
+        targets.set(id, { x: base.x + (dx / len) * 6, y: base.y + 18, z: base.z + (dz / len) * 6 })
+      } else {
+        const angle = (idx / Math.max(1, entries.length)) * Math.PI * 2
+        const ox = Math.abs(dx) < 4 && Math.abs(dz) < 4 ? Math.cos(angle) * 20 : (dx / len) * 24
+        const oz = Math.abs(dx) < 4 && Math.abs(dz) < 4 ? Math.sin(angle) * 20 : (dz / len) * 24
+        const oy = 12 + (idx % 3) * 8
+        targets.set(id, { x: base.x + ox, y: base.y + oy, z: base.z + oz })
+      }
+    })
+
+    let rafId = 0
+    let step = 0
+    const totalSteps = 18
+    const animateExplode = () => {
+      step += 1
+      const alpha = step >= totalSteps ? 1 : 0.24
+      for (const [id, entry] of entries) {
+        const dst = targets.get(id)
+        if (!dst) continue
+        entry.group.position.x += (dst.x - entry.group.position.x) * alpha
+        entry.group.position.y += (dst.y - entry.group.position.y) * alpha
+        entry.group.position.z += (dst.z - entry.group.position.z) * alpha
+      }
+      stage.dirty = true
+      stage.shadowDirty = true
+      if (step < totalSteps) {
+        rafId = window.requestAnimationFrame(animateExplode)
+      }
+    }
+    rafId = window.requestAnimationFrame(animateExplode)
+    return () => window.cancelAnimationFrame(rafId)
+  }, [explodedWiringOpen, refLesson.refId])
 
   useEffect(() => {
     stageRef.current?.setGrid(showGrid)

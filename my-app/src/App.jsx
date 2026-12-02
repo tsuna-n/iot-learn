@@ -29,6 +29,13 @@ import { SchematicPanel } from './components/ui/SchematicPanel.tsx'
 import { LessonCarousel } from './components/ui/LessonCarousel.tsx'
 import { StatusHeader } from './components/ui/StatusHeader.tsx'
 import { ScenerySvg } from './components/ui/ScenerySvg.tsx'
+import { SmartGripCurriculumPanel } from './components/ui/SmartGripCurriculumPanel.tsx'
+import {
+  SMARTGRIP_META,
+  SMARTGRIP_TH_EXAMPLE,
+  SMARTGRIP_TH_SPECS,
+  pickLang,
+} from './data/smartGripData.ts'
 import {
   BrandLogoSvg,
   ExpandIcon,
@@ -80,13 +87,15 @@ export default function App() {
   const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
 
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
+  const labPanelOpen = useSandboxStore((s) => s.labPanelOpen)
   const sandboxComponents = useSandboxStore((s) => s.components)
   const sandboxWires = useSandboxStore((s) => s.wires)
   const sandboxCheck = useSandboxStore((s) => s.electricalCheck)
   const sandboxGpioModes = useSandboxStore((s) => s.gpioModes)
   const sandboxGpioPwm = useSandboxStore((s) => s.gpioPwm)
   const enterBlankBench = useSandboxStore((s) => s.enterBlankBench)
-  const setActiveLabTab = useSandboxStore((s) => s.setActiveLabTab)
+  const setLabPanelOpen = useSandboxStore((s) => s.setLabPanelOpen)
+  const toggleLabPanel = useSandboxStore((s) => s.toggleLabPanel)
   const exitSandbox = useSandboxStore((s) => s.exitSandbox)
 
   const sandboxSketch = sandboxMode
@@ -196,12 +205,15 @@ export default function App() {
   }
 
   function openLabMenu() {
-    setActiveDrawer('none')
     if (!sandboxMode) {
+      setActiveDrawer('none')
       enterBlankBench(boardVariant, 'parts')
       dispatchCamera('reset')
+    } else if (activeDrawer !== 'none') {
+      setActiveDrawer('none')
+      setLabPanelOpen(true)
     } else {
-      setActiveLabTab('parts')
+      toggleLabPanel()
     }
   }
 
@@ -213,9 +225,15 @@ export default function App() {
         transform: `scale(${artboard.scale})`,
       }
 
-  const exampleSteps = refLesson.example?.length
-    ? refLesson.example
-    : [...scene.exampleNotes, ...activeLesson.wiring]
+  const isSmartGrip = activeLesson.id === 'smartgrip'
+  const exampleSteps = isSmartGrip && language === 'th'
+    ? SMARTGRIP_TH_EXAMPLE
+    : refLesson.example?.length
+      ? refLesson.example
+      : [...scene.exampleNotes, ...activeLesson.wiring]
+  const displaySpecs = isSmartGrip && language === 'th' ? SMARTGRIP_TH_SPECS : refLesson.specs
+  const displayHeading = isSmartGrip ? pickLang(SMARTGRIP_META.title, language) : refLesson.heading
+  const displayLede = isSmartGrip && language === 'th' ? SMARTGRIP_META.description.th : refLesson.lede
 
   return (
     <>
@@ -282,11 +300,20 @@ export default function App() {
                 <span className="side-label">{t(language, 'Components')}</span>
               </button>
             </li>
-            <li className={activeDrawer === 'lab' || sandboxMode ? 'is-on' : undefined}>
+            <li
+              className={
+                activeDrawer === 'lab' || (sandboxMode && activeDrawer === 'none' && labPanelOpen)
+                  ? 'is-on'
+                  : sandboxMode
+                    ? 'is-active'
+                    : undefined
+              }
+            >
               <button
                 type="button"
                 className="side-lab-btn"
                 aria-label="IoT Lab catalog"
+                aria-expanded={sandboxMode ? labPanelOpen && activeDrawer === 'none' : false}
                 title="IoT LAB — เรียกอุปกรณ์ แล้วต่อสายเอง"
                 onClick={openLabMenu}
               >
@@ -433,18 +460,22 @@ export default function App() {
             <div className="info-content">
               {activeTab === 'overview' && (
                 <>
-                  <h2>{refLesson.heading}</h2>
-                  <p className="lede">{renderRichText(refLesson.lede)}</p>
-                  <ul className="features">
-                    {refLesson.features.map(([iconName, text], i) => (
-                      <li key={i}>
-                        <span className="feature-icon">
-                          <FeatureIconSvg name={iconName} />
-                        </span>
-                        <span>{renderRichText(text)}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <h2>{displayHeading}</h2>
+                  <p className="lede">{renderRichText(displayLede)}</p>
+                  {isSmartGrip ? (
+                    <SmartGripCurriculumPanel />
+                  ) : (
+                    <ul className="features">
+                      {refLesson.features.map(([iconName, text], i) => (
+                        <li key={i}>
+                          <span className="feature-icon">
+                            <FeatureIconSvg name={iconName} />
+                          </span>
+                          <span>{renderRichText(text)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <div className="info-section-actions">
                     <button
                       type="button"
@@ -482,13 +513,16 @@ export default function App() {
                 <>
                   <h2>{t(language, 'Specifications')}</h2>
                   <dl className="spec-grid">
-                    {refLesson.specs.map(([label, value]) => (
+                    {displaySpecs.map(([label, value]) => (
                       <div key={label}>
                         <dt>{label}</dt>
                         <dd>{renderRichText(value)}</dd>
                       </div>
                     ))}
                   </dl>
+                  {isSmartGrip && (
+                    <p className="sg-med-note">{pickLang(SMARTGRIP_META.simulatorNotice, language)}</p>
+                  )}
                 </>
               )}
             </div>

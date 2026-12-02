@@ -279,6 +279,27 @@ export function computeSimulationSnapshot(
       gpioStates['19'] = { pin: 'GPIO 19', mode: 'PWM', high: running, voltage: running ? 0.3 : 0, note: gripping ? 'Gripper 35° (CLOSED)' : 'Gripper 70° (OPEN)' }
       break
     }
+    case 'smartgrip': {
+      const pct = Math.round(val)
+      const greenMin = Math.max(15, Math.min(70, params.greenMin ?? 35))
+      const redMin = Math.max(greenMin + 10, Math.min(95, params.redMin ?? 80))
+      const zone = pct >= redMin ? 'red' : pct >= greenMin ? 'green' : 'blue'
+      const motorOn = zone === 'red'
+      const vFsr = Number(((pct / 100) * 3.05).toFixed(2))
+      const rawEst = Math.round((vFsr / 3.3) * 4095)
+      active = motorOn
+      status = `Grip ${pct}% · LED ${zone.toUpperCase()} · Motor ${motorOn ? 'ON' : 'OFF'}`
+      gpioStates['0'] = { pin: 'GPIO 0', mode: 'ADC', high: pct >= 50, voltage: vFsr, analogRaw: rawEst, note: 'FSR1 (Index) 10 kΩ divider' }
+      gpioStates['1'] = { pin: 'GPIO 1', mode: 'ADC', high: pct >= 50, voltage: vFsr, analogRaw: rawEst, note: 'FSR2 (Middle) 10 kΩ divider' }
+      gpioStates['3'] = { pin: 'GPIO 3', mode: 'ADC', high: pct >= 50, voltage: vFsr, analogRaw: rawEst, note: 'FSR3 (Ring) 10 kΩ divider' }
+      // Common-anode RGB: LOW sinks current (active-LOW)
+      gpioStates['4'] = { pin: 'GPIO 4', mode: 'PWM', high: zone !== 'red', voltage: zone === 'red' ? 0.2 : 3.3, dutyPercent: zone === 'red' ? 0 : 100, note: 'RGB Red CA (active LOW)' }
+      gpioStates['5'] = { pin: 'GPIO 5', mode: 'PWM', high: zone !== 'green', voltage: zone === 'green' ? 0.2 : 3.3, dutyPercent: zone === 'green' ? 0 : 100, note: 'RGB Green CA (active LOW)' }
+      gpioStates['6'] = { pin: 'GPIO 6', mode: 'PWM', high: zone !== 'blue', voltage: zone === 'blue' ? 0.2 : 3.3, dutyPercent: zone === 'blue' ? 0 : 100, note: 'RGB Blue CA (active LOW)' }
+      gpioStates['7'] = { pin: 'GPIO 7', mode: 'OUTPUT', high: motorOn, voltage: motorOn ? 3.3 : 0, note: motorOn ? 'AO3400 Gate HIGH (Motor ON)' : 'AO3400 Gate LOW (100 kΩ pull-down)' }
+      gpioStates['10'] = { pin: 'GPIO 10', mode: 'INPUT_PULLUP', high: true, voltage: 3.3, note: 'Calibration tactile button (active LOW)' }
+      break
+    }
   }
 
   return {
@@ -328,6 +349,8 @@ export function formatSerialLine(snapshot: SimulationSnapshot, isBootLine = fals
         return 'Bluetooth Classic SPP "ESP32-Lab" advertising...'
       case 'espnow':
         return 'ESP-NOW initialized on STA interface (broadcast peer added)'
+      case 'smartgrip':
+        return '[ESP32-C3] SmartGrip booted @ 115200 baud · FSR(GPIO0/1/3) RGB-CA(GPIO4/5/6) MOT(GPIO7) CAL(GPIO10)'
       default:
         return `[ESP32] Setup complete · ${snapshot.kind.toUpperCase()} active`
     }
@@ -374,6 +397,11 @@ export function formatSerialLine(snapshot: SimulationSnapshot, isBootLine = fals
       return `${snapshot.radarSweep},${snapshot.radarHit ? snapshot.distance.toFixed(1) : '180.0'}`
     case 'robot':
       return `Base=${snapshot.angle}°  Grip=${snapshot.angle > 55 && snapshot.angle < 115 ? '35° (HOLD)' : '70° (OPEN)'}`
+    case 'smartgrip': {
+      const pct = Math.round(snapshot.input)
+      const zone = pct >= 80 ? 'RED' : pct >= 35 ? 'GREEN' : 'BLUE'
+      return `FSR=[${snapshot.adcRaw},${snapshot.adcRaw},${snapshot.adcRaw}] Grip=${pct}% | LED=${zone} MOT=${pct >= 80 ? 'ON' : 'OFF'}`
+    }
     default:
       return snapshot.status
   }

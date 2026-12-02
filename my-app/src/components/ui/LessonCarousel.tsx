@@ -9,6 +9,7 @@
 
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { REFERENCE_LESSONS } from '../../data/referenceLessons.ts'
+import { SMARTGRIP_META, pickLang } from '../../data/smartGripData.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useThumbnailStore } from '../three/referenceStage/thumbnailStore.ts'
 import { LessonThumb } from './LessonThumbs.tsx'
@@ -148,7 +149,11 @@ export function LessonCarousel() {
           const isActive = refLesson.lessonId === activeLessonId
           const isDone = completedIds.includes(refLesson.lessonId)
           const renderedUrl = thumbUrls[refLesson.thumb]
-          const plainTitle = stripHtmlTags(refLesson.title)
+          const displayTitle =
+            refLesson.lessonId === 'smartgrip' ? pickLang(SMARTGRIP_META.title, language) : refLesson.title
+          const displayCardTitle =
+            refLesson.lessonId === 'smartgrip' ? pickLang(SMARTGRIP_META.cardTitle, language) : refLesson.cardTitle
+          const plainTitle = stripHtmlTags(displayTitle)
 
           return (
             <div
@@ -181,7 +186,7 @@ export function LessonCarousel() {
                 ) : (
                   <LessonThumb simulation={refLesson.legacySim} className="lesson-thumb is-ready" />
                 )}
-                <span className="lesson-title">{renderRichText(refLesson.cardTitle)}</span>
+                <span className="lesson-title">{renderRichText(displayCardTitle)}</span>
               </button>
               <button
                 type="button"

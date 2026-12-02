@@ -3,7 +3,7 @@
  * Resolves 3D world-space terminal coordinates and validates ESP32 GPIO capabilities.
  */
 
-import { componentRegistry } from './componentRegistry.ts'
+import { componentRegistry, getBreadboardHoleLocal, parseBreadboardPinId } from './componentRegistry.ts'
 import {
   type Esp32Variant,
   type PinCapability,
@@ -63,8 +63,14 @@ export function resolveTerminalWorldPosition(
 ): Vector3 | null {
   const def = componentRegistry.get(instance.definitionId)
   if (!def) return null
-  const pin = def.pins.find((p) => p.id === pinId)
-  if (!pin) return null
+  let pinPos = def.pins.find((p) => p.id === pinId)?.position
+  if (!pinPos && instance.definitionId === 'breadboard') {
+    const parsed = parseBreadboardPinId(pinId)
+    if (parsed) {
+      pinPos = getBreadboardHoleLocal(parsed.col, parsed.row)
+    }
+  }
+  if (!pinPos) return null
 
   const ry = instance.transform.rotation.y
   const cos = Math.cos(ry)
@@ -73,9 +79,9 @@ export function resolveTerminalWorldPosition(
   const sy = instance.transform.scale.y
   const sz = instance.transform.scale.z
 
-  const lx = pin.position.x * sx
-  const ly = pin.position.y * sy
-  const lz = pin.position.z * sz
+  const lx = pinPos.x * sx
+  const ly = pinPos.y * sy
+  const lz = pinPos.z * sz
 
   return {
     x: instance.transform.position.x + lx * cos + lz * sin,

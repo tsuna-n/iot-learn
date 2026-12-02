@@ -54,6 +54,8 @@ const THAI: Record<string, string> = {
   'How this circuit is wired.': 'รายละเอียดการต่อสายของวงจรนี้',
   'Reset progress': 'รีเซ็ตความคืบหน้า',
   Controls: 'การควบคุม',
+  'Advanced / Healthcare IoT': 'ขั้นสูง / IoT เพื่อสุขภาพ',
+  'SmartGrip — Smart Hand Grip Trainer': 'SmartGrip — อุปกรณ์ฝึกแรงบีบมืออัจฉริยะ',
 }
 
 export function t(lang: string, key: string): string {

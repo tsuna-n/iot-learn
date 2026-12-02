@@ -5,25 +5,30 @@
 
 import { useMemo } from 'react'
 import { getRefLesson } from '../../data/referenceLessons.ts'
+import { SMARTGRIP_TH_PINOUT } from '../../data/smartGripData.ts'
 import { validateCircuit } from '../../engine/circuitGraph.ts'
 import { ESP32_VARIANTS } from '../../engine/esp32Pinout.ts'
 import type { LessonSceneConfig } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { renderRichText } from './RichText.tsx'
+import { t } from './i18n.ts'
 
 export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
   const snapshot = useSimulatorStore((s) => s.snapshot)
   const running = useSimulatorStore((s) => s.running)
+  const language = useSimulatorStore((s) => s.language)
 
   const refLesson = useMemo(() => getRefLesson(scene.lessonId), [scene.lessonId])
+  const effectiveVariant = scene.targetBoard ?? boardVariant
+  const isSmartGrip = scene.lessonId === 'smartgrip'
 
   const report = useMemo(
-    () => validateCircuit(scene.components, scene.wires, scene.pinout, boardVariant, Boolean(scene.requiresWifi)),
-    [scene, boardVariant],
+    () => validateCircuit(scene.components, scene.wires, scene.pinout, effectiveVariant, Boolean(scene.requiresWifi)),
+    [scene, effectiveVariant],
   )
 
-  const variantSpec = ESP32_VARIANTS[boardVariant]
+  const variantSpec = ESP32_VARIANTS[effectiveVariant]
   const boardWarnings: string[] = []
   if (scene.requiresBluetoothClassic && !variantSpec.hasBluetoothClassic) {
     boardWarnings.push(`${variantSpec.name} only supports BLE 5.0 (no Bluetooth Classic SPP).`)
@@ -35,13 +40,19 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
     if (!check.valid) boardWarnings.push(check.message)
   }
 
+  const rows = isSmartGrip && language === 'th' ? SMARTGRIP_TH_PINOUT : refLesson.pinout
+
   return (
     <div className="pinout-panel">
-      <h2>Pinout</h2>
+      <h2>{t(language, 'Pinout')}</h2>
       <p className="sub">
-        {refLesson.refId === 'board'
-          ? 'How the ESP32’s headers are grouped.'
-          : 'How this circuit is wired.'}
+        {isSmartGrip
+          ? language === 'th'
+            ? 'ผังขาต่อสายสำหรับ ESP32-C3 Super Mini (16 ขา) ของ SmartGrip'
+            : 'Verified ESP32-C3 Super Mini (16-pin) hardware wiring map.'
+          : refLesson.refId === 'board'
+            ? 'How the ESP32’s headers are grouped.'
+            : t(language, 'How this circuit is wired.')}
       </p>
 
       {boardWarnings.length > 0 && (
@@ -58,13 +69,13 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
       <table className="pin-table">
         <thead>
           <tr>
-            <th>Pin</th>
-            <th>Connects to</th>
-            <th>What it does</th>
+            <th>{language === 'th' ? 'ขา' : 'Pin'}</th>
+            <th>{language === 'th' ? 'เชื่อมต่อกับ' : 'Connects to'}</th>
+            <th>{language === 'th' ? 'หน้าที่การทำงาน' : 'What it does'}</th>
           </tr>
         </thead>
         <tbody>
-          {refLesson.pinout.map(([pin, connectsTo, whatItDoes, dotColor], idx) => {
+          {rows.map(([pin, connectsTo, whatItDoes, dotColor], idx) => {
             const firstToken = pin.match(/\b(?:3V3|GND|\d+)\b/i)?.[0]
             const livePin = firstToken
               ? snapshot.gpioStates[firstToken.toUpperCase()] ?? snapshot.gpioStates[firstToken]
@@ -77,7 +88,7 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
                   <code>{pin}</code>
                   {running && livePin && (
                     <span className={`pin-live-pill${livePin.high ? ' is-high' : ''}`}>
-                      {livePin.voltage.toFixed(1)}V
+                      {livePin.analogRaw !== undefined ? `${livePin.analogRaw}` : `${livePin.voltage.toFixed(1)}V`}
                     </span>
                   )}
                 </td>

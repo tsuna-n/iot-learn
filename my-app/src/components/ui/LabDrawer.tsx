@@ -114,14 +114,30 @@ export function LabDrawer() {
       </div>
 
       <div className="lab-search-wrap">
-        <input
-          type="search"
-          className="lab-search-input"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="ค้นหาชื่อ หรือ รุ่น (เช่น SG90, HC-SR04, OLED)..."
-          aria-label="ค้นหาอุปกรณ์ IoT"
-        />
+        <div className="lab-search-box">
+          <svg className="lab-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="m16 16 4.5 4.5" />
+          </svg>
+          <input
+            type="search"
+            className="lab-search-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="ค้นหาชื่อ หรือ รุ่น (เช่น SG90, HC-SR04, OLED)..."
+            aria-label="ค้นหาอุปกรณ์ IoT"
+          />
+          {query && (
+            <button
+              type="button"
+              className="lab-search-clear"
+              onClick={() => setQuery('')}
+              aria-label="ล้างคำค้นหา"
+            >
+              ×
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="lab-cat-pills" role="tablist" aria-label="หมวดหมู่อุปกรณ์ IoT">
@@ -132,7 +148,10 @@ export function LabDrawer() {
             role="tab"
             aria-selected={category === tab.id}
             className={category === tab.id ? 'is-active' : undefined}
-            onClick={() => setCategory(tab.id)}
+            onClick={(e) => {
+              setCategory(tab.id)
+              e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' })
+            }}
           >
             {tab.label}
           </button>

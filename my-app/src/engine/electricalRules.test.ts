@@ -85,3 +85,34 @@ test('detects input-only GPIO 34 driving output actuator and UART0 warning', () 
   assert.equal(res.safeToPower, false)
   assert.ok(res.faults.some((f) => f.code === 'input-only-pin'))
 })
+
+test('detects short circuit across arbitrary breadboard terminal strip holes and respects DIP center trough', () => {
+  const components = [comp('esp32-1', 'esp32'), comp('bb-1', 'breadboard')]
+
+  // Same 5-hole strip (a15 & e15 are internally connected) -> short circuit!
+  const shorted = checkElectricalRules(components, [
+    { id: 'w1', fromComponentId: 'esp32-1', fromPinId: '3V3', toComponentId: 'bb-1', toPinId: 'a15', color: '#dc4a38' },
+    { id: 'w2', fromComponentId: 'esp32-1', fromPinId: 'GND_L', toComponentId: 'bb-1', toPinId: 'e15', color: '#2c3138' },
+  ])
+  assert.equal(shorted.safeToPower, false)
+  assert.ok(shorted.faults.some((f) => f.code === 'short-circuit'))
+
+  // Across center trough (e15 is front a-e, f15 is back f-j -> insulated!) -> safe!
+  const insulated = checkElectricalRules(components, [
+    { id: 'w1', fromComponentId: 'esp32-1', fromPinId: '3V3', toComponentId: 'bb-1', toPinId: 'e15', color: '#dc4a38' },
+    { id: 'w2', fromComponentId: 'esp32-1', fromPinId: 'GND_L', toComponentId: 'bb-1', toPinId: 'f15', color: '#2c3138' },
+  ])
+  assert.equal(insulated.safeToPower, true)
+  assert.equal(insulated.errorCount, 0)
+})
+
+test('detects 5V VIN routed through breadboard rail into 3.3V OLED module', () => {
+  const components = [comp('esp32-1', 'esp32'), comp('bb-1', 'breadboard'), comp('oled-1', 'oled')]
+  const res = checkElectricalRules(components, [
+    { id: 'w1', fromComponentId: 'esp32-1', fromPinId: 'VIN', toComponentId: 'bb-1', toPinId: 'bot_pos2', color: '#dc4a38' },
+    { id: 'w2', fromComponentId: 'bb-1', fromPinId: 'bot_pos22', toComponentId: 'oled-1', toPinId: 'vcc', color: '#dc4a38' },
+    { id: 'w3', fromComponentId: 'esp32-1', fromPinId: 'GND_L', toComponentId: 'oled-1', toPinId: 'gnd', color: '#2c3138' },
+  ])
+  assert.equal(res.safeToPower, false)
+  assert.ok(res.faults.some((f) => f.code === 'overvoltage'))
+})

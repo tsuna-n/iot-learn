@@ -4,7 +4,7 @@
  * electrical specs, and category metadata used by SandboxPanel & LabDrawer.
  */
 
-export type LabCategory = 'all' | 'led' | 'passive' | 'sensor' | 'display' | 'actuator'
+export type LabCategory = 'all' | 'led' | 'passive' | 'sensor' | 'display' | 'actuator' | 'power'
 
 export interface LabHardwareItem {
   key: string
@@ -460,13 +460,221 @@ export const LAB_CATALOG: LabHardwareItem[] = [
       </svg>
     `),
   },
+  // ============================================================================
+  // SmartGrip & Power Electronics Hardware Kit (13 new Lab components)
+  // ============================================================================
+  {
+    key: 'rgb-led-ca',
+    definitionId: 'rgb-led-ca',
+    name: 'หลอด RGB LED 4 ขา (Common-Anode)',
+    model: 'RGB-5MM-CA',
+    spec: '+3.3V Common · Active-LOW PWM',
+    category: 'led',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <path d="M28 49v16M36 49v22M44 49v16M52 49v14" stroke="#8a929e" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M36 49v22" stroke="#d4a84f" stroke-width="2.8" stroke-linecap="round"/>
+        <defs><linearGradient id="rgbca" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e8392e"/><stop offset="50%" stop-color="#22c55e"/><stop offset="100%" stop-color="#2b7de9"/></linearGradient></defs>
+        <path d="M26 42h28v7H26z" fill="#ece7de" stroke="#192030" stroke-width="2.2"/>
+        <path d="M29 42V28a11 11 0 0 1 22 0v14z" fill="url(#rgbca)" stroke="#192030" stroke-width="2.2"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'res-100',
+    definitionId: 'resistor',
+    name: 'ตัวต้านทาน 100 Ω (Gate MOSFET)',
+    model: 'CF-100R 1/4W',
+    spec: '±5% · น้ำตาล-ดำ-น้ำตาล',
+    category: 'passive',
+    props: { ohms: 100 },
+    thumbSvg: resistorThumb('#7a5034', '#222630', '#7a5034'),
+  },
+  {
+    key: 'res-100k',
+    definitionId: 'resistor',
+    name: 'ตัวต้านทาน 100 kΩ (Gate Pull-Down)',
+    model: 'CF-100K 1/4W',
+    spec: '±5% · น้ำตาล-ดำ-เหลือง',
+    category: 'passive',
+    props: { ohms: 100000 },
+    thumbSvg: resistorThumb('#7a5034', '#222630', '#eab308'),
+  },
+  {
+    key: 'schottky-1n5819',
+    definitionId: 'schottky-1n5819',
+    name: 'ไดโอดชอตต์กีกันไฟย้อน 1N5819',
+    model: '1N5819 DO-41',
+    spec: '40V 1A · Flyback (แถบเงิน Cathode)',
+    category: 'passive',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <path d="M8 40h14M58 40h14" stroke="#8a929e" stroke-width="3.4" stroke-linecap="round"/>
+        <rect x="21" y="30" width="38" height="20" rx="4" fill="#1e2430" stroke="#192030" stroke-width="2.2"/>
+        <rect x="46" y="31" width="7" height="18" fill="#d8dee6"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'fsr-sensor',
+    definitionId: 'fsr-sensor',
+    name: 'เซ็นเซอร์วัดแรงกด FSR ทรงกลม',
+    model: 'FSR402 (18.3 mm)',
+    spec: 'Analog Force · ใช้ร่วมกับ 10 kΩ',
+    category: 'sensor',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="33" y="49" width="14" height="22" rx="2" fill="#d89b44" stroke="#192030" stroke-width="2"/>
+        <circle cx="40" cy="33" r="20" fill="#d89b44" stroke="#192030" stroke-width="2.2"/>
+        <circle cx="40" cy="33" r="15" fill="#332b24"/>
+        <path d="M29 27h22M29 33h22M29 39h22" stroke="#c99b5b" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'tactile-button',
+    definitionId: 'tactile-button',
+    name: 'ปุ่มกด Tactile Switch 4 ขา',
+    model: 'B3F 6×6 mm',
+    spec: 'Momentary · INPUT_PULLUP',
+    category: 'sensor',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <path d="M16 30h8M16 50h8M56 30h8M56 50h8" stroke="#8a929e" stroke-width="3.2" stroke-linecap="round"/>
+        <rect x="22" y="22" width="36" height="36" rx="5" fill="#cfd6df" stroke="#192030" stroke-width="2.4"/>
+        <circle cx="40" cy="40" r="11" fill="#f86b1d" stroke="#192030" stroke-width="2.2"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'ao3400-mosfet',
+    definitionId: 'ao3400-mosfet',
+    name: 'ทรานซิสเตอร์ AO3400 N-MOSFET',
+    model: 'AO3400 SOT-23',
+    spec: '30V 5.7A · 3.3V Logic-Level Gate',
+    category: 'actuator',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="17" y="17" width="46" height="46" rx="6" fill="#1f5e4d" stroke="#192030" stroke-width="2.4"/>
+        <rect x="30" y="31" width="20" height="16" rx="2" fill="#1b202b" stroke="#cbd5e1" stroke-width="1.5"/>
+        <circle cx="40" cy="23" r="3.5" fill="#d4a84f"/><circle cx="26" cy="56" r="3.5" fill="#d4a84f"/><circle cx="54" cy="56" r="3.5" fill="#d4a84f"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'coin-vibe-motor',
+    definitionId: 'coin-vibe-motor',
+    name: 'มอเตอร์สั่นสะเทือนแบบเหรียญ 3V',
+    model: 'ERM 1027 Coin Motor',
+    spec: '3.0V · ~78mA · ขับผ่าน MOSFET',
+    category: 'actuator',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <path d="M34 58v12" stroke="#dc4a38" stroke-width="3" stroke-linecap="round"/>
+        <path d="M46 58v12" stroke="#2d70c4" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="40" cy="36" r="22" fill="#cfd6df" stroke="#192030" stroke-width="2.4"/>
+        <circle cx="40" cy="36" r="6" fill="#525c6e"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'esp32-c3-super-mini',
+    definitionId: 'esp32-c3-super-mini',
+    name: 'บอร์ด ESP32-C3 Super Mini (16 ขา)',
+    model: 'ESP32-C3 SuperMini',
+    spec: 'RISC-V 160MHz · 3.3V · ADC1',
+    category: 'power',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="22" y="13" width="36" height="54" rx="4" fill="#1c2434" stroke="#192030" stroke-width="2.2"/>
+        <rect x="31" y="10" width="18" height="10" rx="2" fill="#cfd6df" stroke="#192030" stroke-width="1.8"/>
+        <rect x="32" y="32" width="16" height="16" rx="2" fill="#2d3748" stroke="#94a3b8" stroke-width="1.4"/>
+        <rect x="31" y="57" width="18" height="6" rx="1" fill="#c94b38"/>
+        <path d="M26 24v34M54 24v34" stroke="#d4a84f" stroke-width="3" stroke-dasharray="2 3"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'battery-18650',
+    definitionId: 'battery-18650',
+    name: 'แบตเตอรี่ลิเธียม 18650 (3.7V)',
+    model: 'INR18650 2600mAh',
+    spec: '3.0–4.2V · ต่อผ่าน TP4056 เท่านั้น',
+    category: 'power',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="12" y="28" width="52" height="24" rx="5" fill="#2587b3" stroke="#192030" stroke-width="2.4"/>
+        <rect x="64" y="34" width="6" height="12" rx="2" fill="#cfd6df" stroke="#192030" stroke-width="2"/>
+        <rect x="54" y="29" width="6" height="22" fill="#e8392e"/>
+        <text x="34" y="44" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="11" fill="#fff">18650</text>
+      </svg>
+    `),
+  },
+  {
+    key: 'tp4056-module',
+    definitionId: 'tp4056-module',
+    name: 'บอร์ดชาร์จ + ป้องกัน TP4056 USB-C',
+    model: 'TP4056 + DW01A',
+    spec: '5V USB-C · Protected OUT+/−',
+    category: 'power',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="14" y="22" width="52" height="36" rx="4" fill="#1d4f8c" stroke="#192030" stroke-width="2.4"/>
+        <rect x="10" y="31" width="12" height="18" rx="2" fill="#cfd6df" stroke="#192030" stroke-width="2"/>
+        <rect x="34" y="32" width="14" height="14" rx="2" fill="#1b202b"/>
+        <circle cx="28" cy="30" r="3" fill="#ef4444"/><circle cx="28" cy="50" r="3" fill="#38bdf8"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'buck-boost-3v3',
+    definitionId: 'buck-boost-3v3',
+    name: 'โมดูลแปลงไฟ 3.3V Buck-Boost',
+    model: 'DC-DC 3.3V Reg',
+    spec: '2.5–5.5V → 3.3V คงที่',
+    category: 'power',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="14" y="23" width="52" height="34" rx="4" fill="#1b6b58" stroke="#192030" stroke-width="2.4"/>
+        <rect x="26" y="31" width="16" height="18" rx="2" fill="#38404d" stroke="#192030" stroke-width="1.8"/>
+        <circle cx="56" cy="40" r="4" fill="#22c55e"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'slide-switch',
+    definitionId: 'slide-switch',
+    name: 'สวิตช์เลื่อนเปิด-ปิด (ON/OFF)',
+    model: 'SS-12D00 SPDT',
+    spec: 'ตัดต่อไฟ OUT+ → 3.3V Reg',
+    category: 'power',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <path d="M26 52v14M40 52v14M54 52v14" stroke="#8a929e" stroke-width="3" stroke-linecap="round"/>
+        <rect x="16" y="32" width="48" height="20" rx="3" fill="#cfd6df" stroke="#192030" stroke-width="2.4"/>
+        <rect x="42" y="18" width="14" height="16" rx="2" fill="#232a36" stroke="#192030" stroke-width="2.2"/>
+      </svg>
+    `),
+  },
 ]
 
 export const LAB_CATEGORY_TABS: Array<{ id: LabCategory; label: string }> = [
   { id: 'all', label: 'ทั้งหมด' },
   { id: 'led', label: 'ไฟ LED' },
-  { id: 'passive', label: 'ตัวต้านทาน' },
-  { id: 'sensor', label: 'เซ็นเซอร์' },
+  { id: 'passive', label: 'ตัวต้านทาน/ไดโอด' },
+  { id: 'sensor', label: 'เซ็นเซอร์/ปุ่ม' },
   { id: 'display', label: 'จอแสดงผล' },
-  { id: 'actuator', label: 'มอเตอร์/เสียง' },
+  { id: 'actuator', label: 'มอเตอร์/MOSFET' },
+  { id: 'power', label: 'บอร์ด/จ่ายไฟ' },
 ]

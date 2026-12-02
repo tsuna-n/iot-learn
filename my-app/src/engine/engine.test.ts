@@ -66,9 +66,9 @@ test('ESP32 variant validator distinguishes Classic ESP32 vs ESP32-C3 accurately
   assert.equal(adc2Wifi.severity, 'warning')
 })
 
-test('all 20 lessons have matching 3D scenes with 100% valid wire endpoints on classic ESP32', () => {
-  assert.equal(LESSON_SCENES.length, 20)
-  assert.equal(lessons.length, 20)
+test('all 21 lessons have matching 3D scenes with 100% valid wire endpoints on their target ESP32 variant', () => {
+  assert.equal(LESSON_SCENES.length, 21)
+  assert.equal(lessons.length, 21)
 
   for (const lesson of lessons) {
     const scene = getLessonScene(lesson.id)
@@ -82,8 +82,9 @@ test('all 20 lessons have matching 3D scenes with 100% valid wire endpoints on c
     assert.deepEqual(missing, [], `${lesson.id} has unresolved wire terminals: ${missing.join('; ')}`)
     assert.equal(resolved.length, scene.wires.length)
 
-    const report = validateCircuit(scene.components, scene.wires, scene.pinout, 'esp32-wroom-32', Boolean(scene.requiresWifi))
-    assert.equal(report.valid, true, `${lesson.id} should validate cleanly on Classic ESP32: ${JSON.stringify(report.pinChecks.filter((p) => !p.valid))}`)
+    const targetVariant = scene.targetBoard ?? 'esp32-wroom-32'
+    const report = validateCircuit(scene.components, scene.wires, scene.pinout, targetVariant, Boolean(scene.requiresWifi))
+    assert.equal(report.valid, true, `${lesson.id} should validate cleanly on ${targetVariant}: ${JSON.stringify(report.pinChecks.filter((p) => !p.valid))}`)
 
     assert.ok(scene.overviewBullets.length > 0, `${lesson.id} needs overviewBullets`)
     assert.ok(scene.exampleNotes.length > 0, `${lesson.id} needs exampleNotes`)

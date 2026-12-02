@@ -16,6 +16,7 @@ import {
   renderLessonCodePlain,
   renderLessonCodeTemplate,
 } from '../../data/referenceLessons.ts'
+import { SMARTGRIP_META, SMARTGRIP_SECTIONS, pickLang } from '../../data/smartGripData.ts'
 import type { LessonSceneConfig } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
@@ -39,8 +40,8 @@ const KEYWORDS = new Set([
 ])
 
 const BUILTIN_FNS = new Set([
-  'pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogReadResolution', 'delay', 'delayMicroseconds',
-  'millis', 'tone', 'noTone', 'touchRead', 'ledcAttach', 'ledcWrite', 'map', 'constrain', 'pulseIn', 'Serial',
+  'pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogReadResolution', 'analogWrite', 'delay', 'delayMicroseconds',
+  'millis', 'tone', 'noTone', 'touchRead', 'ledcAttach', 'ledcWrite', 'map', 'constrain', 'max', 'roundf', 'pulseIn', 'Serial',
   'WiFi', 'ledcSetup', 'ledcAttachPin',
 ])
 
@@ -162,7 +163,12 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
   const infoExpanded = useSimulatorStore((s) => s.infoExpanded)
   const setCodeExpanded = useSimulatorStore((s) => s.setCodeExpanded)
   const language = useSimulatorStore((s) => s.language)
+  const smartGripCodeMode = useSimulatorStore((s) => s.smartGripCodeMode)
+  const setSmartGripCodeMode = useSimulatorStore((s) => s.setSmartGripCodeMode)
+  const smartGripSectionIdx = useSimulatorStore((s) => s.smartGripSectionIdx)
 
+  const isSmartGrip = !sandboxMode && lessonId === 'smartgrip'
+  const activeSmartGripSection = SMARTGRIP_SECTIONS[smartGripSectionIdx] ?? SMARTGRIP_SECTIONS[0]
   const refLesson = useMemo(() => getRefLesson(lessonId), [lessonId])
   const currentValues = useMemo(
     () => ({
@@ -172,10 +178,13 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
     [refLesson, lessonValuesMap, lessonId],
   )
 
-  const templateSource = useMemo(
-    () => (sandboxMode ? sketch : renderLessonCodeTemplate(refLesson, currentValues)),
-    [sandboxMode, sketch, refLesson, currentValues],
-  )
+  const templateSource = useMemo(() => {
+    if (sandboxMode) return sketch
+    if (isSmartGrip && smartGripCodeMode === 'section') {
+      return activeSmartGripSection.arduinoCode
+    }
+    return renderLessonCodeTemplate(refLesson, currentValues)
+  }, [sandboxMode, sketch, isSmartGrip, smartGripCodeMode, activeSmartGripSection, refLesson, currentValues])
 
   const lines = useMemo(() => templateSource.split('\n'), [templateSource])
 
@@ -211,7 +220,11 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
   }, [serialLogs.length])
 
   async function handleCopy() {
-    const effectiveSketch = sandboxMode ? sketch : renderLessonCodePlain(refLesson, currentValues)
+    const effectiveSketch = sandboxMode
+      ? sketch
+      : isSmartGrip && smartGripCodeMode === 'section'
+        ? activeSmartGripSection.arduinoCode
+        : renderLessonCodePlain(refLesson, currentValues)
     try {
       await navigator.clipboard.writeText(effectiveSketch)
       setCopied(true)
@@ -301,6 +314,25 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
       </header>
 
       <div className="code-wrap">
+        {isSmartGrip && (
+          <div className="sg-code-notice" role="note">
+            <span>
+              {smartGripCodeMode === 'section'
+                ? `${pickLang(activeSmartGripSection.title, language)} · `
+                : 'ESP32-C3 Arduino 3.x · '}
+              {pickLang(SMARTGRIP_META.simulatorNotice, language)}
+            </span>
+            {smartGripCodeMode === 'section' && (
+              <button
+                type="button"
+                className="sg-code-mode-btn"
+                onClick={() => setSmartGripCodeMode('complete')}
+              >
+                {language === 'th' ? 'กลับไปโค้ดเต็ม' : 'Full Sketch'}
+              </button>
+            )}
+          </div>
+        )}
         {editingParam && (
           <div className="param-popover" role="region" aria-label={`Edit ${editingParam.label}`}>
             <div className="param-popover-row">

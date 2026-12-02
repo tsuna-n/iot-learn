@@ -9,6 +9,7 @@
 
 import { lessons } from '../../lessons.js'
 import { getRefLesson } from '../../data/referenceLessons.ts'
+import { SMARTGRIP_META, pickLang } from '../../data/smartGripData.ts'
 import { ESP32_VARIANTS, type Esp32Variant } from '../../engine/esp32Pinout.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import Tutor from '../../Tutor.jsx'
@@ -79,6 +80,7 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
 
   return (
     <aside
+      key={activeDrawer}
       className="flyout stage-drawer"
       data-kind={activeDrawer}
       style={{ ['--top' as string]: topOffsets[activeDrawer] ?? '112px' }}
@@ -130,8 +132,14 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
                       {isDone ? <CheckSvg /> : idx + 1}
                     </span>
                     <span className="fly-text">
-                      <b>{refLesson.title}</b>
-                      <small>{refLesson.heading}</small>
+                      <b>
+                        {item.id === 'smartgrip' ? pickLang(SMARTGRIP_META.title, language) : refLesson.title}
+                      </b>
+                      <small>
+                        {item.id === 'smartgrip'
+                          ? `${pickLang(SMARTGRIP_META.category, language)} · ${pickLang(SMARTGRIP_META.difficulty, language)}`
+                          : refLesson.heading}
+                      </small>
                     </span>
                   </button>
                 </li>

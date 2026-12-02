@@ -6,6 +6,7 @@ const labels = {
   light: 'Light sensor reading', distance: 'Ultrasonic echo received', motor: 'PWM motor driver ready', gate: 'Beam clear',
   bluetooth: 'Bluetooth link connected', espnow: 'Peer link ready', parking: 'Parking sensor active', pump: 'Moisture monitor active',
   keypad: 'Keypad waiting', solar: 'Light tracker ready', radar: 'Sweep sensor active', robot: 'Servo sequence ready',
+  smartgrip: 'SmartGrip ready · Blue zone (0%)',
 }
 
 export function getSimulation(lesson, running, elapsed = 0, input = 0, interaction = {}) {
@@ -84,6 +85,16 @@ export function getSimulation(lesson, running, elapsed = 0, input = 0, interacti
       state.angle = running ? Math.round((Math.sin(time / 850) + 1) * 45 + 20) : Math.round(value * 1.8)
       state.status = running ? `Pick-and-place sequence · base ${state.angle}°` : `Arm position · ${state.angle}°`
       break
+    case 'smartgrip': {
+      const pct = Math.round(value)
+      const zone = pct >= 80 ? 'RED + VIBRATE' : pct >= 35 ? 'GREEN' : 'BLUE'
+      state.active = pct >= 80
+      state.level = pct
+      state.color = pct >= 80 ? '#e8392e' : pct >= 35 ? '#22c55e' : '#2b7de9'
+      state.leds = [Boolean(running && pct >= 80), Boolean(running && pct >= 35 && pct < 80)]
+      state.status = `Grip ${pct}% · LED ${zone}${pct >= 80 ? ' · Motor ON' : ''}`
+      break
+    }
     default:
       state.status = running ? 'Simulation running' : 'Simulation paused'
   }

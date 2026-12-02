@@ -3,7 +3,7 @@
  * Covers all 23+ required electronic components + interactive lesson props.
  */
 
-import type { ComponentCategory, ComponentDefinition, PinDefinition } from './types.ts'
+import type { ComponentCategory, ComponentDefinition, ComponentInstance, PinDefinition } from './types.ts'
 import { ESP32_VARIANTS, getEsp32PinLocalPosition } from './esp32Pinout.ts'
 
 export interface RichComponentDefinition extends ComponentDefinition {
@@ -26,38 +26,278 @@ const esp32Pins: PinDefinition[] = ESP32_VARIANTS['esp32-wroom-32'].pins.map((p)
   metadata: { gpio: p.gpio, notes: p.notes, strapping: p.strapping },
 }))
 
-// Breadboard terminal helper (columns 1..30 along X, rails & rows along Z)
-export function getBreadboardHoleLocal(col: number, row: string): { x: number; y: number; z: number } {
-  const x = -3.7 + (col - 1) * 0.255
-  const rowMap: Record<string, number> = {
-    top_neg: -1.78,
-    top_pos: -1.52,
-    a: -1.08,
-    b: -0.82,
-    c: -0.56,
-    d: -0.30,
-    e: -0.04,
-    f: 0.36,
-    g: 0.62,
-    h: 0.88,
-    i: 1.14,
-    j: 1.40,
-    bot_pos: 1.72,
-    bot_neg: 1.98,
+/**
+ * Exact Lessons Breadboard Geometry (from referenceStage/stageEngine.js `Of` & `createBreadboard`):
+ * - Uniform scale 0.108 mm -> scene units (1:1 identical with Lesson ESP32 DevKit!)
+ * - 23 columns (1..23) along X at exact 2.54 mm pitch (0.27432 scene units)
+ * - 10 terminal rows (a–e front/+Z half, f–j back/-Z half) + 4 power rails (top_pos/top_neg, bot_neg/bot_pos)
+ * - Power rails have 4 groups of 5 holes separated by gap columns 6, 12, 18 (20 holes per rail = 80 rail holes)
+ * - Total real physical sockets = 230 terminal holes + 80 rail holes = 310 holes
+ */
+const BB_MM_SCALE = 0.108
+const BB_PITCH = 2.54 * BB_MM_SCALE
+const BB_OFFSET_Y = 0.065
+const BB_TOP_Y = Number((BB_OFFSET_Y + 8.5 * BB_MM_SCALE).toFixed(4))
+
+export const BREADBOARD_ROW_ORDER = [
+  'top_pos',
+  'top_neg',
+  'j',
+  'i',
+  'h',
+  'g',
+  'f',
+  'e',
+  'd',
+  'c',
+  'b',
+  'a',
+  'bot_neg',
+  'bot_pos',
+] as const
+
+export type BreadboardRowKey = (typeof BREADBOARD_ROW_ORDER)[number]
+
+export const BREADBOARD_RAIL_GAP_COLS = new Set([6, 12, 18])
+
+const BREADBOARD_ROW_Z: Record<BreadboardRowKey, number> = {
+  top_pos: Number((-22.52 * BB_MM_SCALE).toFixed(5)),
+  top_neg: Number((-19.98 * BB_MM_SCALE).toFixed(5)),
+  j: Number((-13.97 * BB_MM_SCALE).toFixed(5)),
+  i: Number((-11.43 * BB_MM_SCALE).toFixed(5)),
+  h: Number((-8.89 * BB_MM_SCALE).toFixed(5)),
+  g: Number((-6.35 * BB_MM_SCALE).toFixed(5)),
+  f: Number((-3.81 * BB_MM_SCALE).toFixed(5)),
+  e: Number((3.81 * BB_MM_SCALE).toFixed(5)),
+  d: Number((6.35 * BB_MM_SCALE).toFixed(5)),
+  c: Number((8.89 * BB_MM_SCALE).toFixed(5)),
+  b: Number((11.43 * BB_MM_SCALE).toFixed(5)),
+  a: Number((13.97 * BB_MM_SCALE).toFixed(5)),
+  bot_neg: Number((19.98 * BB_MM_SCALE).toFixed(5)),
+  bot_pos: Number((22.52 * BB_MM_SCALE).toFixed(5)),
+}
+
+export const BREADBOARD_LAYOUT = {
+  scale: BB_MM_SCALE,
+  offsetY: BB_OFFSET_Y,
+  topY: BB_TOP_Y,
+  cols: 23,
+  pitch: BB_PITCH,
+  width: Number((62 * BB_MM_SCALE).toFixed(4)),
+  depth: Number((50 * BB_MM_SCALE).toFixed(4)),
+  halfWidth: Number((31 * BB_MM_SCALE).toFixed(4)),
+  halfDepth: Number((25 * BB_MM_SCALE).toFixed(4)),
+  rowZ: BREADBOARD_ROW_Z,
+} as const
+
+export function isBreadboardRailRow(row: string): boolean {
+  return row === 'top_pos' || row === 'top_neg' || row === 'bot_pos' || row === 'bot_neg'
+}
+
+export function formatBreadboardHoleLabel(row: string, col: number): string {
+  if (row === 'top_pos') return `Top + (${col})`
+  if (row === 'top_neg') return `Top − (${col})`
+  if (row === 'bot_pos') return `Bot + (${col})`
+  if (row === 'bot_neg') return `Bot − (${col})`
+  return `Row ${row.toUpperCase()}${col}`
+}
+
+export function getBreadboardHoleNetKey(compId: string, pinId: string): string {
+  if (pinId.startsWith('top_neg')) return `${compId}:rail_top_neg`
+  if (pinId.startsWith('top_pos')) return `${compId}:rail_top_pos`
+  if (pinId.startsWith('bot_neg')) return `${compId}:rail_bot_neg`
+  if (pinId.startsWith('bot_pos')) return `${compId}:rail_bot_pos`
+  const match = /^([a-j])(\d+)$/i.exec(pinId)
+  if (match) {
+    const row = match[1].toLowerCase()
+    const col = match[2]
+    const half = row <= 'e' ? 'front' : 'back'
+    return `${compId}:col_${col}_${half}`
   }
-  return { x, y: 0.46, z: rowMap[row] ?? 0 }
+  return `${compId}:${pinId}`
+}
+
+export function getBreadboardConnectedHoleIds(pinId: string): string[] {
+  if (pinId.startsWith('top_pos') || pinId.startsWith('top_neg') || pinId.startsWith('bot_pos') || pinId.startsWith('bot_neg')) {
+    const prefix = pinId.replace(/\d+$/, '')
+    const ids: string[] = []
+    for (let c = 1; c <= BREADBOARD_LAYOUT.cols; c++) {
+      if (!BREADBOARD_RAIL_GAP_COLS.has(c)) ids.push(`${prefix}${c}`)
+    }
+    return ids
+  }
+  const match = /^([a-j])(\d+)$/i.exec(pinId)
+  if (match) {
+    const row = match[1].toLowerCase()
+    const col = Number(match[2])
+    const rows = row <= 'e' ? ['a', 'b', 'c', 'd', 'e'] : ['f', 'g', 'h', 'i', 'j']
+    return rows.map((r) => `${r}${col}`)
+  }
+  return [pinId]
+}
+
+// Breadboard terminal helper (exact 1:1 Lessons 23-column breadboard coordinates)
+export function getBreadboardHoleLocal(col: number, row: string): { x: number; y: number; z: number } {
+  const clampedCol = Math.max(1, Math.min(BREADBOARD_LAYOUT.cols, col))
+  const resolvedCol =
+    isBreadboardRailRow(row) && BREADBOARD_RAIL_GAP_COLS.has(clampedCol)
+      ? clampedCol - 1
+      : clampedCol
+  const x = Number(((resolvedCol - 12) * BB_PITCH).toFixed(5))
+  const z = BREADBOARD_ROW_Z[row as BreadboardRowKey] ?? 0
+  return { x, y: BB_TOP_Y, z }
+}
+
+/**
+ * Snap a breadboard-local (x, z) point to the nearest physical Lessons breadboard hole.
+ * Returns null if outside maxDist of any real socket (e.g. over DIP center channel or rail gaps).
+ */
+export function snapLocalToBreadboardHole(
+  localX: number,
+  localZ: number,
+  maxDist = 0.19,
+): { pinId: string; row: BreadboardRowKey; col: number; localPos: { x: number; y: number; z: number }; dist: number } | null {
+  let bestRow: BreadboardRowKey | null = null
+  let bestDz = Infinity
+  for (const r of BREADBOARD_ROW_ORDER) {
+    const dz = Math.abs(localZ - BREADBOARD_ROW_Z[r])
+    if (dz < bestDz) {
+      bestDz = dz
+      bestRow = r
+    }
+  }
+  if (!bestRow || bestDz > maxDist) return null
+
+  const rawCol = Math.round(localX / BB_PITCH + 12)
+  const isRail = isBreadboardRailRow(bestRow)
+  let bestCol = Math.max(1, Math.min(BREADBOARD_LAYOUT.cols, rawCol))
+
+  if (isRail && BREADBOARD_RAIL_GAP_COLS.has(bestCol)) {
+    // Pick nearer valid neighbor across rail gap if still within maxDist
+    const leftX = (bestCol - 1 - 12) * BB_PITCH
+    const rightX = (bestCol + 1 - 12) * BB_PITCH
+    bestCol = Math.abs(localX - leftX) <= Math.abs(localX - rightX) ? bestCol - 1 : bestCol + 1
+  }
+
+  const pos = getBreadboardHoleLocal(bestCol, bestRow)
+  const dist = Math.hypot(localX - pos.x, localZ - pos.z)
+  if (dist > maxDist) return null
+  return {
+    pinId: `${bestRow}${bestCol}`,
+    row: bestRow,
+    col: bestCol,
+    localPos: pos,
+    dist,
+  }
+}
+
+export function parseBreadboardPinId(pinId: string): { row: BreadboardRowKey; col: number } | null {
+  const m = /^(top_pos|top_neg|bot_pos|bot_neg|[a-j])(\d+)$/i.exec(pinId)
+  if (!m) return null
+  return { row: m[1].toLowerCase() as BreadboardRowKey, col: Number(m[2]) }
 }
 
 const breadboardPins: PinDefinition[] = []
-for (let c = 1; c <= 30; c++) {
-  for (const r of ['top_neg', 'top_pos', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'bot_pos', 'bot_neg']) {
+for (const r of BREADBOARD_ROW_ORDER) {
+  const isRail = isBreadboardRailRow(r)
+  for (let c = 1; c <= BREADBOARD_LAYOUT.cols; c++) {
+    if (isRail && BREADBOARD_RAIL_GAP_COLS.has(c)) continue
     breadboardPins.push({
       id: `${r}${c}`,
-      label: `${r.toUpperCase()}${c}`,
+      label: formatBreadboardHoleLabel(r, c),
       direction: r.includes('neg') ? 'ground' : r.includes('pos') ? 'power' : 'bidirectional',
       position: getBreadboardHoleLocal(c, r),
     })
   }
+}
+
+export const BREADBOARD_PLUGGABLE_DEFS = new Set([
+  'led',
+  'resistor',
+  'buzzer',
+  'ldr',
+  'potentiometer',
+  'ultrasonic',
+])
+
+export interface BreadboardPinContact {
+  component: ComponentInstance
+  pinId: string
+  breadboardId: string
+  holeId: string
+}
+
+/**
+ * Detect physical breadboard socket contacts for through-hole components sitting directly
+ * on top of a breadboard (within 0.11 scene units of a hole center).
+ * Enables real physical breadboard wiring: plugging wires into ANY hole in the same
+ * 5-hole column strip (a–e / f–j) or power rail connects directly to the component leg!
+ */
+export function getBreadboardPinContacts(components: ComponentInstance[]): BreadboardPinContact[] {
+  const breadboards = components.filter((c) => c.definitionId === 'breadboard')
+  if (breadboards.length === 0) return []
+  const contacts: BreadboardPinContact[] = []
+
+  for (const comp of components) {
+    if (!BREADBOARD_PLUGGABLE_DEFS.has(comp.definitionId)) continue
+    const def = COMPONENT_DEFINITIONS.find((d) => d.id === comp.definitionId)
+    if (!def) continue
+
+    const ry = comp.transform.rotation.y
+    const cos = Math.cos(ry)
+    const sin = Math.sin(ry)
+    const sx = comp.transform.scale.x
+    const sy = comp.transform.scale.y
+    const sz = comp.transform.scale.z
+
+    for (const bb of breadboards) {
+      if (Math.abs(comp.transform.position.y - (bb.transform.position.y + BB_TOP_Y)) > 0.12) continue
+
+      const bbRy = bb.transform.rotation.y
+      const bbCos = Math.cos(-bbRy)
+      const bbSin = Math.sin(-bbRy)
+
+      const pendingForComp: BreadboardPinContact[] = []
+      const usedHoles = new Set<string>()
+      let collapsedDuplicateHole = false
+
+      for (const pin of def.pins) {
+        const lx = pin.position.x * sx
+        const ly = pin.position.y * sy
+        const lz = pin.position.z * sz
+        if (ly > 0.2) continue
+
+        const wx = comp.transform.position.x + lx * cos + lz * sin
+        const wz = comp.transform.position.z - lx * sin + lz * cos
+
+        const dx = wx - bb.transform.position.x
+        const dz = wz - bb.transform.position.z
+        const bbLocalX = dx * bbCos + dz * bbSin
+        const bbLocalZ = -dx * bbSin + dz * bbCos
+
+        const hit = snapLocalToBreadboardHole(bbLocalX, bbLocalZ, 0.115)
+        if (hit) {
+          if (usedHoles.has(hit.pinId)) {
+            collapsedDuplicateHole = true
+            break
+          }
+          usedHoles.add(hit.pinId)
+          pendingForComp.push({
+            component: comp,
+            pinId: pin.id,
+            breadboardId: bb.id,
+            holeId: hit.pinId,
+          })
+        }
+      }
+
+      if (!collapsedDuplicateHole && pendingForComp.length > 0) {
+        contacts.push(...pendingForComp)
+      }
+    }
+  }
+
+  return contacts
 }
 
 export const COMPONENT_DEFINITIONS: RichComponentDefinition[] = [
@@ -80,18 +320,21 @@ export const COMPONENT_DEFINITIONS: RichComponentDefinition[] = [
   },
   {
     id: 'breadboard',
-    name: 'Solderless Breadboard (400/830pt)',
+    name: 'Solderless Breadboard (23-col Lesson Standard)',
     shortLabel: 'Breadboard',
     category: 'breadboard',
-    description: 'Holes in each vertical group of five are connected underneath; red (+) and blue (−) power rails run along the edges.',
+    description: 'Holes in each vertical group of five (a–e, f–j) are connected underneath; red (+) and blue (−) power rails run along the edges.',
     pins: breadboardPins,
     model: { type: 'procedural', generator: 'breadboard' },
-    boundingBox: { min: { x: -4.1, y: 0, z: -2.2 }, max: { x: 4.1, y: 0.48, z: 2.2 } },
+    boundingBox: {
+      min: { x: -BREADBOARD_LAYOUT.halfWidth, y: 0, z: -BREADBOARD_LAYOUT.halfDepth },
+      max: { x: BREADBOARD_LAYOUT.halfWidth, y: BREADBOARD_LAYOUT.topY, z: BREADBOARD_LAYOUT.halfDepth },
+    },
     tags: ['prototyping', 'rails', 'connections'],
     specs: [
       { label: 'Pitch', value: '2.54 mm (0.1 inch)' },
-      { label: 'Tie strips', value: '30 columns × 2 strips (a–e, f–j)' },
-      { label: 'Power rails', value: 'Dual + / − buses along top and bottom' },
+      { label: 'Tie strips', value: '23 columns × 2 strips (a–e, f–j)' },
+      { label: 'Power rails', value: 'Dual + / − buses (20 holes per rail)' },
     ],
   },
   {
@@ -101,8 +344,8 @@ export const COMPONENT_DEFINITIONS: RichComponentDefinition[] = [
     category: 'led',
     description: 'Light-emitting diode that illuminates when current flows from the long leg (anode +) to the short leg (cathode −) through a current-limiting resistor.',
     pins: [
-      { id: 'anode', label: 'Anode (+)', direction: 'input', position: { x: -0.13, y: 0, z: 0 } },
-      { id: 'cathode', label: 'Cathode (−)', direction: 'ground', position: { x: 0.13, y: 0, z: 0 } },
+      { id: 'anode', label: 'Anode (+)', direction: 'input', position: { x: -0.1372, y: 0, z: 0 } },
+      { id: 'cathode', label: 'Cathode (−)', direction: 'ground', position: { x: 0.1372, y: 0, z: 0 } },
     ],
     model: { type: 'procedural', generator: 'led' },
     boundingBox: { min: { x: -0.25, y: 0, z: -0.25 }, max: { x: 0.25, y: 1.0, z: 0.25 } },
@@ -140,8 +383,8 @@ export const COMPONENT_DEFINITIONS: RichComponentDefinition[] = [
     category: 'passive',
     description: 'Limits electric current through LEDs and forms voltage dividers with analog sensors like photoresistors.',
     pins: [
-      { id: 'a', label: 'Lead A', direction: 'bidirectional', position: { x: -0.52, y: 0, z: 0 } },
-      { id: 'b', label: 'Lead B', direction: 'bidirectional', position: { x: 0.52, y: 0, z: 0 } },
+      { id: 'a', label: 'Lead A', direction: 'bidirectional', position: { x: -0.5486, y: 0, z: 0 } },
+      { id: 'b', label: 'Lead B', direction: 'bidirectional', position: { x: 0.5486, y: 0, z: 0 } },
     ],
     model: { type: 'procedural', generator: 'resistor' },
     boundingBox: { min: { x: -0.55, y: 0, z: -0.16 }, max: { x: 0.55, y: 0.35, z: 0.16 } },
@@ -179,8 +422,8 @@ export const COMPONENT_DEFINITIONS: RichComponentDefinition[] = [
     category: 'sensor',
     description: 'Light-dependent resistor whose resistance drops in bright light and rises in darkness. Paired with a 10 kΩ resistor to feed an ADC pin.',
     pins: [
-      { id: 'a', label: 'Lead A', direction: 'bidirectional', position: { x: -0.18, y: 0, z: 0 } },
-      { id: 'b', label: 'Lead B', direction: 'bidirectional', position: { x: 0.18, y: 0, z: 0 } },
+      { id: 'a', label: 'Lead A', direction: 'bidirectional', position: { x: -0.1372, y: 0, z: 0 } },
+      { id: 'b', label: 'Lead B', direction: 'bidirectional', position: { x: 0.1372, y: 0, z: 0 } },
     ],
     model: { type: 'procedural', generator: 'ldr' },
     boundingBox: { min: { x: -0.35, y: 0, z: -0.35 }, max: { x: 0.35, y: 0.7, z: 0.35 } },
@@ -435,8 +678,8 @@ export const COMPONENT_DEFINITIONS: RichComponentDefinition[] = [
     category: 'actuator',
     description: 'Piezoelectric ceramic disc that vibrates at the exact square-wave frequency driven by tone() / LEDC PWM.',
     pins: [
-      { id: 'pos', label: 'Signal (+)', direction: 'input', position: { x: -0.22, y: 0, z: 0 } },
-      { id: 'neg', label: 'GND (−)', direction: 'ground', position: { x: 0.22, y: 0, z: 0 } },
+      { id: 'pos', label: 'Signal (+)', direction: 'input', position: { x: -0.2743, y: 0, z: 0 } },
+      { id: 'neg', label: 'GND (−)', direction: 'ground', position: { x: 0.2743, y: 0, z: 0 } },
     ],
     model: { type: 'procedural', generator: 'buzzer' },
     boundingBox: { min: { x: -0.55, y: 0, z: -0.55 }, max: { x: 0.55, y: 0.55, z: 0.55 } },
@@ -585,6 +828,259 @@ export const COMPONENT_DEFINITIONS: RichComponentDefinition[] = [
     tags: ['target', 'ultrasonic', 'draggable'],
     specs: [
       { label: 'Interaction', value: 'Drag in 3D or use bench slider to vary distance' },
+    ],
+  },
+  {
+    id: 'esp32-c3-super-mini',
+    name: 'ESP32-C3 Super Mini (16-pin)',
+    shortLabel: 'ESP32-C3',
+    category: 'microcontroller',
+    description: 'Compact 16-pin RISC-V ESP32-C3 board (22.5 × 18 mm) with USB-C, ceramic antenna, 12-bit ADC1 (GPIO0–4), PWM, and 3.3 V logic.',
+    pins: [
+      // Left header (top to bottom: GPIO5, 6, 7, 8, 9, 10, 20, 21)
+      { id: '5', label: 'GPIO 5', direction: 'bidirectional', position: { x: -0.76, y: 0.28, z: -0.88 } },
+      { id: '6', label: 'GPIO 6', direction: 'bidirectional', position: { x: -0.76, y: 0.28, z: -0.63 } },
+      { id: '7', label: 'GPIO 7', direction: 'bidirectional', position: { x: -0.76, y: 0.28, z: -0.38 } },
+      { id: '8', label: 'GPIO 8', direction: 'bidirectional', position: { x: -0.76, y: 0.28, z: -0.13 } },
+      { id: '9', label: 'GPIO 9', direction: 'bidirectional', position: { x: -0.76, y: 0.28, z: 0.13 } },
+      { id: '10', label: 'GPIO 10', direction: 'bidirectional', position: { x: -0.76, y: 0.28, z: 0.38 } },
+      { id: '20', label: 'RX / 20', direction: 'bidirectional', position: { x: -0.76, y: 0.28, z: 0.63 } },
+      { id: '21', label: 'TX / 21', direction: 'bidirectional', position: { x: -0.76, y: 0.28, z: 0.88 } },
+      // Right header (top to bottom: 5V, GND, 3V3, GPIO4, 3, 2, 1, 0)
+      { id: '5V', label: '5V (VBUS)', direction: 'power', position: { x: 0.76, y: 0.28, z: -0.88 } },
+      { id: 'GND', label: 'GND', direction: 'ground', position: { x: 0.76, y: 0.28, z: -0.63 } },
+      { id: '3V3', label: '3V3', direction: 'power', position: { x: 0.76, y: 0.28, z: -0.38 } },
+      { id: '4', label: 'GPIO 4', direction: 'bidirectional', position: { x: 0.76, y: 0.28, z: -0.13 } },
+      { id: '3', label: 'GPIO 3', direction: 'bidirectional', position: { x: 0.76, y: 0.28, z: 0.13 } },
+      { id: '2', label: 'GPIO 2', direction: 'bidirectional', position: { x: 0.76, y: 0.28, z: 0.38 } },
+      { id: '1', label: 'GPIO 1', direction: 'bidirectional', position: { x: 0.76, y: 0.28, z: 0.63 } },
+      { id: '0', label: 'GPIO 0', direction: 'bidirectional', position: { x: 0.76, y: 0.28, z: 0.88 } },
+    ],
+    model: { type: 'procedural', generator: 'esp32-c3-super-mini' },
+    boundingBox: { min: { x: -0.9, y: 0, z: -1.15 }, max: { x: 0.9, y: 0.55, z: 1.15 } },
+    tags: ['esp32-c3', 'mcu', 'risc-v', 'smartgrip'],
+    specs: [
+      { label: 'Core', value: '32-bit RISC-V @ 160 MHz' },
+      { label: 'Pins', value: '16 header pins (11 GPIOs + 5V/3V3/GND)' },
+      { label: 'ADC1', value: '12-bit on GPIO 0, 1, 2, 3, 4' },
+    ],
+  },
+  {
+    id: 'fsr-sensor',
+    name: 'Round FSR Force Sensor',
+    shortLabel: 'FSR Sensor',
+    category: 'sensor',
+    description: 'Polymer thick-film Force-Sensitive Resistor (18.3 mm round active area) whose resistance decreases non-linearly under finger pressure.',
+    pins: [
+      { id: 'p1', label: 'Pin 1 (3.3V)', direction: 'power', position: { x: -0.12, y: 0.05, z: 0.95 } },
+      { id: 'p2', label: 'Pin 2 (ADC)', direction: 'output', position: { x: 0.12, y: 0.05, z: 0.95 } },
+    ],
+    model: { type: 'procedural', generator: 'fsr-sensor' },
+    boundingBox: { min: { x: -0.65, y: 0, z: -0.65 }, max: { x: 0.65, y: 0.12, z: 1.0 } },
+    interactive: true,
+    tags: ['fsr', 'force', 'pressure', 'analog', 'smartgrip'],
+    specs: [
+      { label: 'Active Area', value: '18.3 mm diameter round sensing pad' },
+      { label: 'Resistance', value: '>1 MΩ idle → ~900 Ω heavy grip' },
+    ],
+  },
+  {
+    id: 'ao3400-mosfet',
+    name: 'AO3400 N-Channel MOSFET',
+    shortLabel: 'AO3400',
+    category: 'actuator',
+    description: 'Logic-level SOT-23 N-channel MOSFET on breakout carrier (Vgs(th) ≈ 1.0 V, Rds(on) ≈ 28 mΩ) for safe low-side switching of a 3V vibration motor.',
+    pins: [
+      { id: 'gate', label: 'Gate (G)', direction: 'input', position: { x: -0.36, y: 0.12, z: 0.36 } },
+      { id: 'source', label: 'Source (S)', direction: 'ground', position: { x: 0.36, y: 0.12, z: 0.36 } },
+      { id: 'drain', label: 'Drain (D)', direction: 'output', position: { x: 0, y: 0.12, z: -0.36 } },
+    ],
+    model: { type: 'procedural', generator: 'ao3400-mosfet' },
+    boundingBox: { min: { x: -0.45, y: 0, z: -0.45 }, max: { x: 0.45, y: 0.25, z: 0.45 } },
+    tags: ['mosfet', 'ao3400', 'switch', 'motor-driver', 'smartgrip'],
+    specs: [
+      { label: 'Package', value: 'SOT-23 N-Channel Logic-Level' },
+      { label: 'Ratings', value: '30 V, 5.7 A, Vgs(th) 0.65–1.45 V' },
+    ],
+  },
+  {
+    id: 'schottky-1n5819',
+    name: '1N5819 Schottky Flyback Diode',
+    shortLabel: '1N5819',
+    category: 'passive',
+    description: 'Fast-recovery 40 V / 1 A Schottky barrier diode placed reverse-biased across inductive motor loads to clamp turn-off voltage spikes.',
+    pins: [
+      { id: 'anode', label: 'Anode (A)', direction: 'input', position: { x: -0.52, y: 0.16, z: 0 } },
+      { id: 'cathode', label: 'Cathode (K, band)', direction: 'output', position: { x: 0.52, y: 0.16, z: 0 } },
+    ],
+    model: { type: 'procedural', generator: 'schottky-1n5819' },
+    boundingBox: { min: { x: -0.55, y: 0, z: -0.18 }, max: { x: 0.55, y: 0.32, z: 0.18 } },
+    tags: ['diode', 'schottky', 'flyback', 'protection', 'smartgrip'],
+    specs: [
+      { label: 'Part', value: '1N5819 DO-41 (40 V, 1 A, Vf ≈ 0.35 V)' },
+      { label: 'Polarity', value: 'Silver cathode band toward +3.3 V' },
+    ],
+  },
+  {
+    id: 'coin-vibe-motor',
+    name: '3V Coin Vibration Motor',
+    shortLabel: 'Coin Motor',
+    category: 'actuator',
+    description: 'Flat pancake ERM haptic actuator (10 mm × 2.7 mm, 3 V rated, ~78 mA) providing tactile peak-grip feedback via MOSFET low-side drive.',
+    pins: [
+      { id: 'pos', label: 'Motor + (3.3V)', direction: 'power', position: { x: -0.16, y: 0.1, z: 0.58 } },
+      { id: 'neg', label: 'Motor − (Drain)', direction: 'ground', position: { x: 0.16, y: 0.1, z: 0.58 } },
+    ],
+    model: { type: 'procedural', generator: 'coin-vibe-motor' },
+    boundingBox: { min: { x: -0.55, y: 0, z: -0.55 }, max: { x: 0.55, y: 0.28, z: 0.65 } },
+    tags: ['motor', 'vibration', 'haptic', 'smartgrip'],
+    specs: [
+      { label: 'Rated Supply', value: '3.0 V (2.5–3.5 V regulated, ~78 mA)' },
+      { label: 'Drive', value: 'Low-side AO3400 MOSFET + 1N5819 flyback' },
+    ],
+  },
+  {
+    id: 'tactile-button',
+    name: '4-Pin Tactile Calibration Button',
+    shortLabel: 'Calib Button',
+    category: 'sensor',
+    description: '6 × 6 mm momentary 4-pin tactile push switch wired between ESP32-C3 GPIO10 (INPUT_PULLUP) and GND for debounced baseline zeroing.',
+    pins: [
+      { id: 'sig', label: 'SIG (GPIO10)', direction: 'output', position: { x: -0.34, y: 0.08, z: -0.24 } },
+      { id: 'gnd', label: 'GND', direction: 'ground', position: { x: 0.34, y: 0.08, z: 0.24 } },
+    ],
+    model: { type: 'procedural', generator: 'tactile-button' },
+    boundingBox: { min: { x: -0.38, y: 0, z: -0.38 }, max: { x: 0.38, y: 0.42, z: 0.38 } },
+    interactive: true,
+    tags: ['button', 'tactile', 'calibration', 'smartgrip'],
+    specs: [
+      { label: 'Config', value: 'Momentary SPST 4-pin · Active LOW' },
+      { label: 'Debounce', value: '50 ms software hold filter' },
+    ],
+  },
+  {
+    id: 'battery-18650',
+    name: '18650 Lithium-Ion Battery',
+    shortLabel: '18650 Cell',
+    category: 'power',
+    description: '3.7 V nominal (3.0–4.2 V) rechargeable 18650 lithium-ion cell supplying portable power exclusively through the protected TP4056 module.',
+    pins: [
+      { id: 'pos', label: 'B+ (+3.7V)', direction: 'power', position: { x: 1.45, y: 0.42, z: 0 } },
+      { id: 'neg', label: 'B− (GND)', direction: 'ground', position: { x: -1.45, y: 0.42, z: 0 } },
+    ],
+    model: { type: 'procedural', generator: 'battery-18650' },
+    boundingBox: { min: { x: -1.55, y: 0, z: -0.45 }, max: { x: 1.55, y: 0.85, z: 0.45 } },
+    tags: ['battery', '18650', 'li-ion', 'power', 'smartgrip'],
+    specs: [
+      { label: 'Voltage', value: '3.7 V nominal (4.2 V full / 3.0 V cutoff)' },
+      { label: 'Safety', value: 'Never connect raw cell voltage to ESP32 3V3!' },
+    ],
+  },
+  {
+    id: 'tp4056-module',
+    name: 'TP4056 USB-C Protection Module',
+    shortLabel: 'TP4056',
+    category: 'power',
+    description: '1 A Li-ion USB-C charger with DW01A + FS8205A over-charge, over-discharge, and over-current protection on OUT+/OUT−.',
+    pins: [
+      { id: 'b_pos', label: 'B+', direction: 'power', position: { x: 0.72, y: 0.14, z: -0.32 } },
+      { id: 'b_neg', label: 'B−', direction: 'ground', position: { x: 0.72, y: 0.14, z: 0.32 } },
+      { id: 'out_pos', label: 'OUT+', direction: 'power', position: { x: 0.72, y: 0.14, z: -0.52 } },
+      { id: 'out_neg', label: 'OUT−', direction: 'ground', position: { x: 0.72, y: 0.14, z: 0.52 } },
+    ],
+    model: { type: 'procedural', generator: 'tp4056-module' },
+    boundingBox: { min: { x: -0.8, y: 0, z: -0.58 }, max: { x: 0.8, y: 0.32, z: 0.58 } },
+    tags: ['tp4056', 'charger', 'usb-c', 'protection', 'smartgrip'],
+    specs: [
+      { label: 'Protection', value: 'DW01A + FS8205A on OUT+/OUT−' },
+      { label: 'Charge Safety', value: 'Turn Power Switch OFF while charging (no load-sharing MOSFET)' },
+    ],
+  },
+  {
+    id: 'buck-boost-3v3',
+    name: '3.3V Buck-Boost Regulator',
+    shortLabel: '3.3V Reg',
+    category: 'power',
+    description: 'Automatic step-down / step-up DC-DC converter holding a clean regulated 3.3 V output across the full 4.2 V → 3.0 V Li-ion discharge curve.',
+    pins: [
+      { id: 'vin', label: 'VIN', direction: 'power', position: { x: -0.62, y: 0.14, z: -0.24 } },
+      { id: 'gnd_in', label: 'GND (IN)', direction: 'ground', position: { x: -0.62, y: 0.14, z: 0.24 } },
+      { id: 'vout', label: 'VOUT 3.3V', direction: 'power', position: { x: 0.62, y: 0.14, z: -0.24 } },
+      { id: 'gnd_out', label: 'GND (OUT)', direction: 'ground', position: { x: 0.62, y: 0.14, z: 0.24 } },
+    ],
+    model: { type: 'procedural', generator: 'buck-boost-3v3' },
+    boundingBox: { min: { x: -0.7, y: 0, z: -0.42 }, max: { x: 0.7, y: 0.38, z: 0.42 } },
+    tags: ['regulator', 'buck-boost', '3.3v', 'power', 'smartgrip'],
+    specs: [
+      { label: 'Input Range', value: '2.5 V – 5.5 V DC' },
+      { label: 'Output', value: 'Regulated 3.3 V DC (stable ADC reference)' },
+    ],
+  },
+  {
+    id: 'slide-switch',
+    name: 'ON/OFF Slide Switch',
+    shortLabel: 'Power Switch',
+    category: 'power',
+    description: 'Miniature SPDT slide switch isolating TP4056 protected OUT+ from the 3.3 V buck-boost regulator for clean shutdown and safe USB-C charging.',
+    pins: [
+      { id: 'com', label: 'COM (OUT+)', direction: 'power', position: { x: 0, y: 0.08, z: 0.2 } },
+      { id: 'on', label: 'ON (to VIN)', direction: 'power', position: { x: 0.26, y: 0.08, z: 0.2 } },
+    ],
+    model: { type: 'procedural', generator: 'slide-switch' },
+    boundingBox: { min: { x: -0.42, y: 0, z: -0.24 }, max: { x: 0.42, y: 0.42, z: 0.24 } },
+    interactive: true,
+    tags: ['switch', 'power', 'smartgrip'],
+    specs: [
+      { label: 'Type', value: 'SPDT Panel Slide Switch (SS-12D00)' },
+    ],
+  },
+  {
+    id: 'grip-enclosure',
+    name: '3D-Printed Grip Enclosure',
+    shortLabel: 'Grip Shell',
+    category: 'connector',
+    description: 'Ergonomic two-piece 3D-printed PLA handheld enclosure housing the ESP32-C3, electronics tray, top RGB diffuser window, and rear 18650 bay.',
+    pins: [],
+    model: { type: 'procedural', generator: 'grip-enclosure' },
+    boundingBox: { min: { x: -1.6, y: 0, z: -2.4 }, max: { x: 1.6, y: 2.2, z: 2.4 } },
+    tags: ['enclosure', '3d-printed', 'ergonomic', 'smartgrip'],
+    specs: [
+      { label: 'Material', value: 'Matte PLA 3D-printed split shell' },
+    ],
+  },
+  {
+    id: 'eva-padding',
+    name: 'EVA Grip Padding',
+    shortLabel: 'EVA Pads',
+    category: 'connector',
+    description: 'Contoured closed-cell EVA foam finger pads that distribute palm/finger force evenly across the three round FSR sensing discs.',
+    pins: [],
+    model: { type: 'procedural', generator: 'eva-padding' },
+    boundingBox: { min: { x: -0.7, y: 0, z: -1.8 }, max: { x: 0.7, y: 0.35, z: 1.8 } },
+    interactive: true,
+    tags: ['eva', 'padding', 'ergonomic', 'smartgrip'],
+    specs: [
+      { label: 'Zones', value: '3 finger contours (Index, Middle, Ring)' },
+    ],
+  },
+  {
+    id: 'rgb-led-ca',
+    name: '4-Pin Common-Anode RGB LED',
+    shortLabel: 'RGB LED (CA)',
+    category: 'led',
+    description: '5 mm 4-pin Common-Anode RGB LED: longest pin connects to +3.3 V; R, G, and B cathodes connect via 220 Ω resistors to active-LOW PWM GPIOs.',
+    pins: [
+      { id: 'r', label: 'Red Cathode (−)', direction: 'input', position: { x: -0.33, y: 0.04, z: 0 } },
+      { id: 'anode', label: 'Common Anode (+3.3V)', direction: 'power', position: { x: -0.11, y: 0.04, z: 0 } },
+      { id: 'g', label: 'Green Cathode (−)', direction: 'input', position: { x: 0.11, y: 0.04, z: 0 } },
+      { id: 'b', label: 'Blue Cathode (−)', direction: 'input', position: { x: 0.33, y: 0.04, z: 0 } },
+    ],
+    model: { type: 'procedural', generator: 'rgb-led-ca' },
+    boundingBox: { min: { x: -0.42, y: 0, z: -0.42 }, max: { x: 0.42, y: 1.15, z: 0.42 } },
+    tags: ['led', 'rgb', 'common-anode', 'pwm', 'smartgrip'],
+    specs: [
+      { label: 'Topology', value: 'Common Anode (+3.3 V, active-LOW PWM)' },
+      { label: 'Resistors', value: '1× 220 Ω per cathode (R, G, B)' },
     ],
   },
 ]

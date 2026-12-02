@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { BREADBOARD_LAYOUT } from '../../engine/componentRegistry.ts'
 import { ESP32_PIN_LAYOUT, ESP32_VARIANTS, type Esp32PinSpec } from '../../engine/esp32Pinout.ts'
 import type { SimulationSnapshot } from '../../engine/simulationEngine.ts'
 import type { SandboxComponentLiveState } from '../../engine/sandboxRuntime.ts'
@@ -450,8 +451,12 @@ export function LessonBreadboardModel({ selected, hovered }: LessonModelProps) {
 
   return (
     <group>
-      {/* Top surface at 0.032 + 8.5 * 0.0504 = 0.4604 (exact BB_Y = 0.46) */}
-      <primitive object={model} position={[0, 0.032, 0]} scale={[0.128, 0.0504, 0.088]} />
+      {/* Exact 1:1 uniform Lessons scale (0.108 mm -> scene units, identical to Lesson ESP32) */}
+      <primitive
+        object={model}
+        position={[0, BREADBOARD_LAYOUT.offsetY, 0]}
+        scale={BREADBOARD_LAYOUT.scale}
+      />
       <SelectionRing radius={4.3} visible={selected || hovered} />
     </group>
   )
@@ -483,8 +488,8 @@ export function LessonLedModel({ instance, snapshot, selected, hovered, sandboxL
 
   return (
     <group>
-      {/* Legs at ±1.27 mm * 0.102 = ±0.1295 cm (exact match to ±0.13 cm registry pins) */}
-      <primitive object={model} scale={0.102} />
+      {/* Uniform 0.108 scale: legs at ±1.27 mm * 0.108 = ±0.1372 (exact 1 breadboard column pitch!) */}
+      <primitive object={model} scale={BREADBOARD_LAYOUT.scale} />
       <SelectionRing radius={0.44} visible={selected || hovered} />
     </group>
   )
@@ -528,7 +533,7 @@ export function LessonResistorModel({ instance, selected, hovered }: LessonModel
 
   const model = useMemo(() => {
     const bands = bandsKey.split(',') as [string, string, string, string]
-    const g = createResistor(bands, 10.2, { lift: 3.4, name: `${ohms} Ω resistor` })
+    const g = createResistor(bands, 10.16, { lift: 3.4, name: `${ohms} Ω resistor` })
     enableShadows(g, true)
     return g
   }, [bandsKey, ohms])
@@ -537,8 +542,8 @@ export function LessonResistorModel({ instance, selected, hovered }: LessonModel
 
   return (
     <group>
-      {/* Span 10.2 mm * 0.102 = 1.04 cm -> leads at ±0.52 cm (exact match to registry pins) */}
-      <primitive object={model} scale={0.102} />
+      {/* Uniform 0.108 scale: span 10.16 mm * 0.108 = 1.0973 -> leads at ±0.5486 (exact 4 breadboard columns!) */}
+      <primitive object={model} scale={BREADBOARD_LAYOUT.scale} />
       <SelectionRing radius={0.62} visible={selected || hovered} />
     </group>
   )

@@ -7,10 +7,16 @@
 
 import type { ComponentInstance } from './types.ts'
 import type { SceneWireSpec } from './circuitGraph.ts'
-import { componentRegistry } from './componentRegistry.ts'
+import {
+  BREADBOARD_LAYOUT,
+  componentRegistry,
+  getBreadboardHoleNetKey,
+  getBreadboardPinContacts,
+} from './componentRegistry.ts'
 import { normalizePinId } from './esp32Pinout.ts'
 
 export type SandboxGpioMode = 'LOW' | 'HIGH' | 'BLINK' | 'PWM'
+export type BreadboardNetPowerState = '5v' | '3v3' | 'gpio-high' | 'gpio-low' | 'gnd' | 'signal' | 'fault'
 
 export interface SandboxComponentLiveState {
   energized: boolean
@@ -31,6 +37,7 @@ export interface ConnectedGpioSummary {
 
 export interface SandboxLiveEvaluation {
   componentStates: Record<string, SandboxComponentLiveState>
+  breadboardNetStates: Record<string, BreadboardNetPowerState>
   connectedGpios: ConnectedGpioSummary[]
   anyActive: boolean
   onboardLed: boolean
@@ -40,7 +47,7 @@ export interface SandboxLiveEvaluation {
 }
 
 export interface SandboxTemplate {
-  id: 'blank' | 'traffic-light' | 'alarm-buzzer' | 'servo-indicator'
+  id: 'blank' | 'traffic-light' | 'alarm-buzzer' | 'servo-indicator' | 'smartgrip-lab'
   name: string
   badge: string
   description: string
@@ -50,20 +57,30 @@ export interface SandboxTemplate {
   defaultGpioPwm: Record<string, number>
 }
 
-const BB_Y = 0.46
+const BB_Y = BREADBOARD_LAYOUT.topY
+const TPL_BB_X = 2.2
+const TPL_BB_Z = 0.2
+
+function tplBbPos(colCenter: number, row: keyof typeof BREADBOARD_LAYOUT.rowZ) {
+  return {
+    x: Number((TPL_BB_X + (colCenter - 12) * BREADBOARD_LAYOUT.pitch).toFixed(3)),
+    y: BB_Y,
+    z: Number((TPL_BB_Z + BREADBOARD_LAYOUT.rowZ[row]).toFixed(3)),
+  }
+}
 
 function makeBaseBench(): ComponentInstance[] {
   return [
     {
       id: 'esp32-1',
       definitionId: 'esp32',
-      transform: { position: { x: -4.2, y: 0, z: 0.4 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+      transform: { position: { x: -4.65, y: 0, z: 0.4 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
       properties: {},
     },
     {
       id: 'bb-1',
       definitionId: 'breadboard',
-      transform: { position: { x: 2.2, y: 0, z: 0.2 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+      transform: { position: { x: TPL_BB_X, y: 0, z: TPL_BB_Z }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
       properties: {},
     },
   ]
@@ -87,12 +104,12 @@ export const SANDBOX_TEMPLATES: SandboxTemplate[] = [
     description: 'LED แดง/เหลือง/เขียว + ตัวต้านทาน 220Ω ต่อเข้า GPIO 18, 19, 21',
     components: [
       ...makeBaseBench(),
-      { id: 'resistor-1', definitionId: 'resistor', transform: { position: { x: 0.4, y: BB_Y, z: 0.65 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
-      { id: 'resistor-2', definitionId: 'resistor', transform: { position: { x: 2.1, y: BB_Y, z: 0.65 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
-      { id: 'resistor-3', definitionId: 'resistor', transform: { position: { x: 3.8, y: BB_Y, z: 0.65 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
-      { id: 'led-1', definitionId: 'led', transform: { position: { x: 0.4, y: BB_Y, z: -0.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#e8392e', ledIndex: 0 } },
-      { id: 'led-2', definitionId: 'led', transform: { position: { x: 2.1, y: BB_Y, z: -0.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#f59e0b', ledIndex: 1 } },
-      { id: 'led-3', definitionId: 'led', transform: { position: { x: 3.8, y: BB_Y, z: -0.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#22c55e', ledIndex: 0 } },
+      { id: 'resistor-1', definitionId: 'resistor', transform: { position: tplBbPos(5, 'c'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
+      { id: 'resistor-2', definitionId: 'resistor', transform: { position: tplBbPos(12, 'c'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
+      { id: 'resistor-3', definitionId: 'resistor', transform: { position: tplBbPos(19, 'c'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
+      { id: 'led-1', definitionId: 'led', transform: { position: tplBbPos(5.5, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#e8392e', ledIndex: 0 } },
+      { id: 'led-2', definitionId: 'led', transform: { position: tplBbPos(12.5, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#f59e0b', ledIndex: 1 } },
+      { id: 'led-3', definitionId: 'led', transform: { position: tplBbPos(19.5, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#22c55e', ledIndex: 0 } },
     ],
     wires: [
       { id: 'tpl-w1', fromComponentId: 'esp32-1', fromPinId: '18', toComponentId: 'resistor-1', toPinId: 'a', color: '#dc4a38', lift: 1.45 },
@@ -116,9 +133,9 @@ export const SANDBOX_TEMPLATES: SandboxTemplate[] = [
     description: 'LED แดง (GPIO 18) + Piezo Buzzer (GPIO 25) ทดลองส่งสัญญาณเตือน',
     components: [
       ...makeBaseBench(),
-      { id: 'resistor-1', definitionId: 'resistor', transform: { position: { x: 0.6, y: BB_Y, z: 0.65 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
-      { id: 'led-1', definitionId: 'led', transform: { position: { x: 0.6, y: BB_Y, z: -0.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#e8392e', ledIndex: 0 } },
-      { id: 'buzzer-1', definitionId: 'buzzer', transform: { position: { x: 3.1, y: BB_Y, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'resistor-1', definitionId: 'resistor', transform: { position: tplBbPos(6, 'c'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
+      { id: 'led-1', definitionId: 'led', transform: { position: tplBbPos(6.5, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#e8392e', ledIndex: 0 } },
+      { id: 'buzzer-1', definitionId: 'buzzer', transform: { position: tplBbPos(16, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
     ],
     wires: [
       { id: 'tpl-b1', fromComponentId: 'esp32-1', fromPinId: '18', toComponentId: 'resistor-1', toPinId: 'a', color: '#ea7a28', lift: 1.45 },
@@ -126,7 +143,7 @@ export const SANDBOX_TEMPLATES: SandboxTemplate[] = [
       { id: 'tpl-b3', fromComponentId: 'esp32-1', fromPinId: '25', toComponentId: 'buzzer-1', toPinId: 'pos', color: '#825bc4', lift: 1.85 },
       { id: 'tpl-b4', fromComponentId: 'esp32-1', fromPinId: 'GND', toComponentId: 'bb-1', toPinId: 'top_neg1', color: '#2c3138', lift: 1.05 },
       { id: 'tpl-b5', fromComponentId: 'led-1', fromPinId: 'cathode', toComponentId: 'bb-1', toPinId: 'top_neg5', color: '#2c3138', lift: 0.55 },
-      { id: 'tpl-b6', fromComponentId: 'buzzer-1', fromPinId: 'neg', toComponentId: 'bb-1', toPinId: 'top_neg18', color: '#2c3138', lift: 0.6 },
+      { id: 'tpl-b6', fromComponentId: 'buzzer-1', fromPinId: 'neg', toComponentId: 'bb-1', toPinId: 'top_neg19', color: '#2c3138', lift: 0.6 },
     ],
     defaultGpioModes: { '18': 'BLINK', '25': 'BLINK' },
     defaultGpioPwm: {},
@@ -138,9 +155,9 @@ export const SANDBOX_TEMPLATES: SandboxTemplate[] = [
     description: 'SG90 Servo (GPIO 13) ปรับองศาด้วย PWM + LED เขียว (GPIO 18)',
     components: [
       ...makeBaseBench(),
-      { id: 'resistor-1', definitionId: 'resistor', transform: { position: { x: 0.6, y: BB_Y, z: 0.65 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
-      { id: 'led-1', definitionId: 'led', transform: { position: { x: 0.6, y: BB_Y, z: -0.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#22c55e', ledIndex: 0 } },
-      { id: 'servo-1', definitionId: 'servo', transform: { position: { x: 2.2, y: 0, z: -2.65 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { mode: 'gate' } },
+      { id: 'resistor-1', definitionId: 'resistor', transform: { position: tplBbPos(6, 'c'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
+      { id: 'led-1', definitionId: 'led', transform: { position: tplBbPos(6.5, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#22c55e', ledIndex: 0 } },
+      { id: 'servo-1', definitionId: 'servo', transform: { position: { x: 2.2, y: 0, z: -3.45 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { mode: 'gate' } },
     ],
     wires: [
       { id: 'tpl-s1', fromComponentId: 'esp32-1', fromPinId: '18', toComponentId: 'resistor-1', toPinId: 'a', color: '#389861', lift: 1.45 },
@@ -154,19 +171,57 @@ export const SANDBOX_TEMPLATES: SandboxTemplate[] = [
     defaultGpioModes: { '18': 'HIGH', '13': 'PWM' },
     defaultGpioPwm: { '13': 60 },
   },
+  {
+    id: 'smartgrip-lab',
+    name: 'SmartGrip Lab (FSR + RGB + MOSFET)',
+    badge: 'SmartGrip',
+    description: 'วงจรฝึกต่อ SmartGrip ครบชุด: FSR+10kΩ · RGB Common-Anode+220Ω · AO3400 MOSFET+1N5819+มอเตอร์สั่น 3V',
+    components: [
+      ...makeBaseBench(),
+      { id: 'resistor-fsr', definitionId: 'resistor', transform: { position: tplBbPos(5, 'c'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 10000 } },
+      { id: 'resistor-rgb-g', definitionId: 'resistor', transform: { position: tplBbPos(12, 'c'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
+      { id: 'resistor-rgb-r', definitionId: 'resistor', transform: { position: tplBbPos(19, 'c'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
+      { id: 'resistor-gate', definitionId: 'resistor', transform: { position: tplBbPos(12, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 100 } },
+      { id: 'resistor-pd', definitionId: 'resistor', transform: { position: tplBbPos(19, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 100000 } },
+      { id: 'fsr-1', definitionId: 'fsr-sensor', transform: { position: { x: -1.4, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'rgb-1', definitionId: 'rgb-led-ca', transform: { position: { x: 0.7, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'mosfet-1', definitionId: 'ao3400-mosfet', transform: { position: { x: 2.6, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'diode-1', definitionId: 'schottky-1n5819', transform: { position: { x: 4.3, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'motor-1', definitionId: 'coin-vibe-motor', transform: { position: { x: 5.7, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+    ],
+    wires: [
+      // Regulated 3.3V & GND rails
+      { id: 'tpl-sg1', fromComponentId: 'esp32-1', fromPinId: '3V3', toComponentId: 'bb-1', toPinId: 'top_pos1', color: '#dc4a38', lift: 1.25 },
+      { id: 'tpl-sg2', fromComponentId: 'esp32-1', fromPinId: 'GND', toComponentId: 'bb-1', toPinId: 'top_neg1', color: '#2c3138', lift: 1.0 },
+      // FSR voltage divider: 3.3V -> FSR -> GPIO4 ADC -> 10kΩ -> GND
+      { id: 'tpl-sg3', fromComponentId: 'fsr-1', fromPinId: 'p1', toComponentId: 'bb-1', toPinId: 'top_pos4', color: '#dc4a38', lift: 1.1 },
+      { id: 'tpl-sg4', fromComponentId: 'fsr-1', fromPinId: 'p2', toComponentId: 'resistor-fsr', toPinId: 'a', color: '#ea7a28', lift: 1.35 },
+      { id: 'tpl-sg5', fromComponentId: 'esp32-1', fromPinId: '4', toComponentId: 'resistor-fsr', toPinId: 'a', color: '#e0ab24', lift: 1.6 },
+      { id: 'tpl-sg6', fromComponentId: 'resistor-fsr', fromPinId: 'b', toComponentId: 'bb-1', toPinId: 'top_neg8', color: '#2c3138', lift: 0.65 },
+      // Common-Anode RGB LED: +3.3V anode + 220Ω per cathode (GPIO5 Green, GPIO19 Red)
+      { id: 'tpl-sg7', fromComponentId: 'rgb-1', fromPinId: 'anode', toComponentId: 'bb-1', toPinId: 'top_pos10', color: '#dc4a38', lift: 1.15 },
+      { id: 'tpl-sg8', fromComponentId: 'esp32-1', fromPinId: '5', toComponentId: 'resistor-rgb-g', toPinId: 'a', color: '#389861', lift: 1.75 },
+      { id: 'tpl-sg9', fromComponentId: 'resistor-rgb-g', fromPinId: 'b', toComponentId: 'rgb-1', toPinId: 'g', color: '#389861', lift: 1.15 },
+      { id: 'tpl-sg10', fromComponentId: 'esp32-1', fromPinId: '19', toComponentId: 'resistor-rgb-r', toPinId: 'a', color: '#dc4a38', lift: 1.9 },
+      { id: 'tpl-sg11', fromComponentId: 'resistor-rgb-r', fromPinId: 'b', toComponentId: 'rgb-1', toPinId: 'r', color: '#dc4a38', lift: 1.2 },
+      // Low-side AO3400 N-MOSFET motor driver + 100Ω gate + 100kΩ pull-down + 1N5819 flyback
+      { id: 'tpl-sg12', fromComponentId: 'esp32-1', fromPinId: '18', toComponentId: 'resistor-gate', toPinId: 'a', color: '#825bc4', lift: 2.05 },
+      { id: 'tpl-sg13', fromComponentId: 'resistor-gate', fromPinId: 'b', toComponentId: 'mosfet-1', toPinId: 'gate', color: '#825bc4', lift: 1.15 },
+      { id: 'tpl-sg14', fromComponentId: 'mosfet-1', fromPinId: 'gate', toComponentId: 'resistor-pd', toPinId: 'a', color: '#64748b', lift: 1.05 },
+      { id: 'tpl-sg15', fromComponentId: 'resistor-pd', fromPinId: 'b', toComponentId: 'bb-1', toPinId: 'top_neg21', color: '#2c3138', lift: 0.6 },
+      { id: 'tpl-sg16', fromComponentId: 'mosfet-1', fromPinId: 'source', toComponentId: 'bb-1', toPinId: 'top_neg19', color: '#2c3138', lift: 1.05 },
+      { id: 'tpl-sg17', fromComponentId: 'mosfet-1', fromPinId: 'drain', toComponentId: 'motor-1', toPinId: 'neg', color: '#2d70c4', lift: 0.95 },
+      { id: 'tpl-sg18', fromComponentId: 'motor-1', fromPinId: 'pos', toComponentId: 'bb-1', toPinId: 'top_pos20', color: '#dc4a38', lift: 1.15 },
+      { id: 'tpl-sg19', fromComponentId: 'diode-1', fromPinId: 'anode', toComponentId: 'motor-1', toPinId: 'neg', color: '#2d70c4', lift: 0.7 },
+      { id: 'tpl-sg20', fromComponentId: 'diode-1', fromPinId: 'cathode', toComponentId: 'motor-1', toPinId: 'pos', color: '#dc4a38', lift: 0.85 },
+    ],
+    defaultGpioModes: { '4': 'LOW', '5': 'LOW', '18': 'HIGH', '19': 'HIGH' },
+    defaultGpioPwm: {},
+  },
 ]
 
 function breadboardNetKey(compId: string, pinId: string): string {
-  if (pinId.startsWith('top_neg')) return `${compId}:rail_top_neg`
-  if (pinId.startsWith('top_pos')) return `${compId}:rail_top_pos`
-  if (pinId.startsWith('bot_neg')) return `${compId}:rail_bot_neg`
-  if (pinId.startsWith('bot_pos')) return `${compId}:rail_bot_pos`
-  const match = /^([a-j])(\d+)$/i.exec(pinId)
-  if (match) {
-    const half = match[1].toLowerCase() <= 'e' ? 'top' : 'bot'
-    return `${compId}:col_${match[2]}_${half}`
-  }
-  return `${compId}:${pinId}`
+  return getBreadboardHoleNetKey(compId, pinId)
 }
 
 function pinNodeKey(comp: ComponentInstance, pinId: string): string {
@@ -207,12 +262,25 @@ export function evaluateSandboxCircuit(
 ): SandboxLiveEvaluation {
   const compMap = new Map(components.map((c) => [c.id, c]))
   const uf = new UnionFind()
+  const wiredBbNets = new Set<string>()
 
   for (const w of wires) {
     const a = compMap.get(w.fromComponentId)
     const b = compMap.get(w.toComponentId)
     if (!a || !b) continue
-    uf.union(pinNodeKey(a, w.fromPinId), pinNodeKey(b, w.toPinId))
+    const kA = pinNodeKey(a, w.fromPinId)
+    const kB = pinNodeKey(b, w.toPinId)
+    if (a.definitionId === 'breadboard') wiredBbNets.add(kA)
+    if (b.definitionId === 'breadboard') wiredBbNets.add(kB)
+    uf.union(kA, kB)
+  }
+
+  // Union physical breadboard socket contacts for through-hole components sitting on breadboard holes
+  const bbContacts = getBreadboardPinContacts(components)
+  for (const contact of bbContacts) {
+    const pKey = pinNodeKey(contact.component, contact.pinId)
+    const bbKey = breadboardNetKey(contact.breadboardId, contact.holeId)
+    uf.union(pKey, bbKey)
   }
 
   // Also build a signal-propagation UF that bridges series resistors (a <-> b) so GPIO -> R -> LED resolves cleanly
@@ -223,17 +291,27 @@ export function evaluateSandboxCircuit(
     if (!a || !b) continue
     signalUf.union(pinNodeKey(a, w.fromPinId), pinNodeKey(b, w.toPinId))
   }
+  for (const contact of bbContacts) {
+    signalUf.union(
+      pinNodeKey(contact.component, contact.pinId),
+      breadboardNetKey(contact.breadboardId, contact.holeId),
+    )
+  }
 
-  // Track lowest series resistor value per bridged net
+  // Track lowest series resistor value per bridged net.
+  // Only bridge low-impedance series resistors (<= 2.2 kΩ, e.g. 100Ω/220Ω/330Ω/1kΩ)
+  // so 10 kΩ dividers and 100 kΩ MOSFET pull-down resistors do NOT short GPIO nets to GND.
   const resistorOhmsByRoot = new Map<string, number>()
   for (const c of components) {
     if (c.definitionId === 'resistor') {
-      const aKey = `${c.id}:a`
-      const bKey = `${c.id}:b`
-      signalUf.union(aKey, bKey)
-      const root = signalUf.find(aKey)
       const ohms = Number(c.properties.ohms ?? 220)
-      resistorOhmsByRoot.set(root, ohms)
+      if (ohms <= 2200) {
+        const aKey = `${c.id}:a`
+        const bKey = `${c.id}:b`
+        signalUf.union(aKey, bKey)
+        const root = signalUf.find(aKey)
+        resistorOhmsByRoot.set(root, ohms)
+      }
     }
   }
 
@@ -298,13 +376,93 @@ export function evaluateSandboxCircuit(
   let anyActive = false
   let activeAngle = 0
   let activeFrequency = 0
+  const activeMosfetDrainNets = new Map<string, { pin: string; intensity: number }>()
+
+  // Pass 1: evaluate AO3400 N-MOSFET low-side switches first so motors wired to their Drain see live conduction
+  for (const c of components) {
+    if (c.definitionId !== 'ao3400-mosfet') continue
+    const label = componentRegistry.get(c.definitionId)?.shortLabel ?? c.definitionId
+    const gateRoot = signalUf.find(`${c.id}:gate`)
+    const sourceRoot = uf.find(`${c.id}:source`)
+    const drainRoot = uf.find(`${c.id}:drain`)
+    const hasGround = gndRoots.has(sourceRoot)
+    const drivingPin = findDrivingGpioForRoot(gateRoot)
+    if (drivingPin) gpioTargetMap.get(drivingPin)?.push(`${label} (${c.id})`)
+
+    let energized = false
+    let intensity = 0
+    if (running && safeToPower && hasGround && drivingPin) {
+      const drv = isGpioHigh(drivingPin)
+      energized = drv.high
+      intensity = drv.intensity
+      if (energized) {
+        anyActive = true
+        activeMosfetDrainNets.set(drainRoot, { pin: drivingPin, intensity })
+      }
+    }
+    componentStates[c.id] = { energized, intensity, drivenByPin: drivingPin }
+  }
 
   for (const c of components) {
-    if (c.definitionId === 'esp32' || c.definitionId === 'breadboard' || c.definitionId === 'resistor') continue
+    if (
+      c.definitionId === 'esp32' ||
+      c.definitionId === 'breadboard' ||
+      c.definitionId === 'resistor' ||
+      c.definitionId === 'ao3400-mosfet'
+    ) {
+      continue
+    }
 
     const label = componentRegistry.get(c.definitionId)?.shortLabel ?? c.definitionId
 
-    if (c.definitionId === 'led') {
+    if (c.definitionId === 'coin-vibe-motor') {
+      const posRoot = uf.find(`${c.id}:pos`)
+      const negRoot = uf.find(`${c.id}:neg`)
+      const powered = vccRoots.has(signalUf.find(`${c.id}:pos`)) || vccRoots.has(posRoot)
+      const mosfetDrive = activeMosfetDrainNets.get(negRoot)
+      const directGnd = gndRoots.has(negRoot)
+      const energized = Boolean(running && safeToPower && powered && (mosfetDrive || directGnd))
+      const intensity = energized ? (mosfetDrive ? mosfetDrive.intensity : 1) : 0
+      const drivingPin = mosfetDrive?.pin ?? null
+      if (drivingPin) gpioTargetMap.get(drivingPin)?.push(`${label} (${c.id})`)
+      if (energized) anyActive = true
+      componentStates[c.id] = { energized, intensity, drivenByPin: drivingPin, currentMa: energized ? 78 : 0 }
+    } else if (c.definitionId === 'rgb-led-ca') {
+      const anodeRoot = signalUf.find(`${c.id}:anode`)
+      const hasAnode = vccRoots.has(anodeRoot)
+      let energized = false
+      let maxIntensity = 0
+      let firstPin: string | null = null
+      for (const ch of ['r', 'g', 'b'] as const) {
+        const chRoot = signalUf.find(`${c.id}:${ch}`)
+        const dp = findDrivingGpioForRoot(chRoot)
+        if (dp) {
+          if (!firstPin) firstPin = dp
+          gpioTargetMap.get(dp)?.push(`${label} ${ch.toUpperCase()} (${c.id})`)
+          if (running && safeToPower && hasAnode) {
+            const drv = isGpioHigh(dp)
+            // Common-Anode is active-LOW: GPIO LOW sinks current (100% on); PWM inverts duty
+            const sinkIntensity = drv.high ? Math.max(0, 1 - drv.intensity) : 1
+            if (sinkIntensity > 0.05) {
+              energized = true
+              maxIntensity = Math.max(maxIntensity, sinkIntensity)
+            }
+          }
+        } else if (running && safeToPower && hasAnode && gndRoots.has(chRoot)) {
+          energized = true
+          maxIntensity = 1
+        }
+      }
+      if (energized) anyActive = true
+      componentStates[c.id] = { energized, intensity: maxIntensity, drivenByPin: firstPin }
+    } else if (c.definitionId === 'fsr-sensor') {
+      const p1Root = signalUf.find(`${c.id}:p1`)
+      const p2Root = signalUf.find(`${c.id}:p2`)
+      const adcPin = findDrivingGpioForRoot(p2Root)
+      if (adcPin) gpioTargetMap.get(adcPin)?.push(`${label} (${c.id})`)
+      const energized = Boolean(running && safeToPower && vccRoots.has(p1Root))
+      componentStates[c.id] = { energized, intensity: energized ? 0.8 : 0, drivenByPin: adcPin }
+    } else if (c.definitionId === 'led') {
       const anodeRoot = signalUf.find(`${c.id}:anode`)
       const cathodeRoot = signalUf.find(`${c.id}:cathode`)
       const hasGround = gndRoots.has(cathodeRoot) || gndRoots.has(uf.find(`${c.id}:cathode`))
@@ -420,6 +578,63 @@ export function evaluateSandboxCircuit(
 
   const onboardLed = running && safeToPower && (connectedPins.has('2') ? isGpioHigh('2').high : blinkPhase)
 
+  // Compute live electrical state of every breadboard rail & 5-hole strip for real-time 3D visualization
+  const breadboardNetStates: Record<string, BreadboardNetPowerState> = {}
+  const directGndRoots = new Set<string>()
+  const direct3v3Roots = new Set<string>()
+  const direct5vRoots = new Set<string>()
+  const directGpioByRoot = new Map<string, string>()
+
+  if (esp) {
+    for (const g of ['GND', 'GND_L', 'GND_R']) directGndRoots.add(uf.find(`${esp.id}:${g}`))
+    direct3v3Roots.add(uf.find(`${esp.id}:3V3`))
+    for (const p of ['VIN', '5V']) direct5vRoots.add(uf.find(`${esp.id}:${p}`))
+    for (const pin of connectedPins) {
+      directGpioByRoot.set(uf.find(`${esp.id}:${pin}`), pin)
+    }
+  }
+
+  for (const c of components) {
+    if (c.definitionId !== 'breadboard') continue
+    const candidateNets = [
+      `${c.id}:rail_top_pos`,
+      `${c.id}:rail_top_neg`,
+      `${c.id}:rail_bot_pos`,
+      `${c.id}:rail_bot_neg`,
+    ]
+    for (let col = 1; col <= BREADBOARD_LAYOUT.cols; col++) {
+      candidateNets.push(`${c.id}:col_${col}_front`, `${c.id}:col_${col}_back`)
+    }
+    for (const netKey of candidateNets) {
+      const root = uf.find(netKey)
+      const sigRoot = signalUf.find(netKey)
+      const has5v = direct5vRoots.has(root)
+      const has3v3 = direct3v3Roots.has(root)
+      const hasGnd = directGndRoots.has(root)
+      const directGpio = directGpioByRoot.get(root)
+      const bridgedGpio = findDrivingGpioForRoot(sigRoot)
+      const isWired = wiredBbNets.has(netKey) || root !== netKey
+
+      if (!safeToPower && ((hasGnd && (has5v || has3v3)) || (has5v && has3v3))) {
+        breadboardNetStates[netKey] = 'fault'
+      } else if (has5v) {
+        breadboardNetStates[netKey] = '5v'
+      } else if (has3v3) {
+        breadboardNetStates[netKey] = '3v3'
+      } else if (hasGnd) {
+        breadboardNetStates[netKey] = 'gnd'
+      } else if (directGpio) {
+        breadboardNetStates[netKey] = isGpioHigh(directGpio).high ? 'gpio-high' : 'gpio-low'
+      } else if (isWired && bridgedGpio && isGpioHigh(bridgedGpio).high) {
+        breadboardNetStates[netKey] = 'gpio-high'
+      } else if (isWired && (vccRoots.has(sigRoot) && running && safeToPower)) {
+        breadboardNetStates[netKey] = '3v3'
+      } else if (isWired) {
+        breadboardNetStates[netKey] = 'signal'
+      }
+    }
+  }
+
   const statusSummary = !safeToPower
     ? 'ตัดไฟอัตโนมัติ (พบการต่อผิด)'
     : !running
@@ -433,6 +648,7 @@ export function evaluateSandboxCircuit(
 
   return {
     componentStates,
+    breadboardNetStates,
     connectedGpios,
     anyActive,
     onboardLed,

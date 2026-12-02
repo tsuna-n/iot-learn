@@ -428,7 +428,12 @@ export function Scene3D({
         )
       })}
 
-      <SandboxPinOverlay components={activeComponents} onHoverPinLabel={onHoverPinLabel} />
+      <SandboxPinOverlay
+        components={activeComponents}
+        wires={activeWires}
+        breadboardNetStates={sandboxEval?.breadboardNetStates}
+        onHoverPinLabel={onHoverPinLabel}
+      />
 
       <WireRenderer
         wires={wires}

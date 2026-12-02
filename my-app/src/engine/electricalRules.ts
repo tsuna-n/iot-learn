@@ -7,7 +7,11 @@
 
 import type { ComponentInstance } from './types.ts'
 import type { SceneWireSpec } from './circuitGraph.ts'
-import { componentRegistry } from './componentRegistry.ts'
+import {
+  componentRegistry,
+  getBreadboardHoleNetKey,
+  getBreadboardPinContacts,
+} from './componentRegistry.ts'
 import { type Esp32Variant, findBoardPin, normalizePinId } from './esp32Pinout.ts'
 
 export type FaultSeverity = 'error' | 'warning'
@@ -58,18 +62,7 @@ function isBreadboard(comp: ComponentInstance | undefined): boolean {
  * - Terminal columns join a-e together and f-j together per column
  */
 function breadboardNetKey(compId: string, pinId: string): string {
-  if (pinId.startsWith('top_neg')) return `${compId}:rail_top_neg`
-  if (pinId.startsWith('top_pos')) return `${compId}:rail_top_pos`
-  if (pinId.startsWith('bot_neg')) return `${compId}:rail_bot_neg`
-  if (pinId.startsWith('bot_pos')) return `${compId}:rail_bot_pos`
-  const match = /^([a-j])(\d+)$/i.exec(pinId)
-  if (match) {
-    const row = match[1].toLowerCase()
-    const col = match[2]
-    const half = row <= 'e' ? 'top' : 'bot'
-    return `${compId}:col_${col}_${half}`
-  }
-  return `${compId}:${pinId}`
+  return getBreadboardHoleNetKey(compId, pinId)
 }
 
 function pinNodeKey(comp: ComponentInstance, pinId: string): string {
@@ -131,6 +124,7 @@ const ACTIVE_POWERED_MODULES = new Set([
 const OUTPUT_ACTUATORS = new Set([
   'led',
   'rgb-led',
+  'rgb-led-ca',
   'servo',
   'buzzer',
   'relay',
@@ -140,6 +134,8 @@ const OUTPUT_ACTUATORS = new Set([
   'water-pump',
   'stepper',
   'solar-panel',
+  'ao3400-mosfet',
+  'coin-vibe-motor',
 ])
 
 const FIVE_VOLT_TOLERANT_MODULES = new Set([
@@ -153,6 +149,8 @@ const FIVE_VOLT_TOLERANT_MODULES = new Set([
   'dc-motor',
   'stepper',
   'solar-panel',
+  'tp4056-module',
+  'buck-boost-3v3',
 ])
 
 /**
@@ -269,8 +267,11 @@ export function checkElectricalRules(
           })
         }
 
-        // UART0 TX0 / RX0 warning
-        if (normPin === '1' || normPin === '3') {
+        // UART0 TX0 / RX0 warning (GPIO 1/3 on classic ESP32, GPIO 20/21 on ESP32-C3)
+        if (
+          (variant === 'esp32-wroom-32' && (normPin === '1' || normPin === '3')) ||
+          (variant === 'esp32-c3' && (normPin === '20' || normPin === '21'))
+        ) {
           faults.push({
             id: `uart-conflict-${w.id}-${normPin}`,
             code: 'uart-conflict',
@@ -298,7 +299,7 @@ export function checkElectricalRules(
 
       // Direct 5V VIN to 3.3V-only component check
       if (is5VPin(a, aPin) && !isBreadboard(b) && !FIVE_VOLT_TOLERANT_MODULES.has(b.definitionId) && !isEsp32(b)) {
-        if (b.definitionId === 'led' || b.definitionId === 'rgb-led') {
+        if (b.definitionId === 'led' || b.definitionId === 'rgb-led' || b.definitionId === 'rgb-led-ca') {
           faults.push({
             id: `overvolt-led-${w.id}`,
             code: 'overvoltage',
@@ -321,6 +322,15 @@ export function checkElectricalRules(
         }
       }
     }
+  }
+
+  // 1b. Union physical through-hole breadboard socket contacts (parts plugged directly into breadboard holes)
+  const bbContacts = getBreadboardPinContacts(components)
+  for (const contact of bbContacts) {
+    uf.union(
+      pinNodeKey(contact.component, contact.pinId),
+      breadboardNetKey(contact.breadboardId, contact.holeId),
+    )
   }
 
   // 2. Group all component pins into electrical nets
@@ -350,6 +360,14 @@ export function checkElectricalRules(
       for (const wid of nodeWires.get(m.nodeKey) ?? []) ids.add(wid)
     }
     return Array.from(ids)
+  }
+
+  // Register breadboard-plugged pins into nets that actually have wires connected
+  for (const contact of bbContacts) {
+    const root = uf.find(pinNodeKey(contact.component, contact.pinId))
+    if (wiresInNet(root).length > 0) {
+      registerNode(contact.component, contact.pinId)
+    }
   }
 
   // Identify power/ground/gpio roots
@@ -441,11 +459,11 @@ export function checkElectricalRules(
     }
   }
 
-  // 5. Per-component checks: LEDs without resistor, reversed polarity, missing GND/VCC
+  // 5. Per-component checks: LEDs without resistor, reversed polarity, missing GND/VCC, 5V via breadboard
   for (const comp of components) {
     if (isEsp32(comp) || isBreadboard(comp) || comp.definitionId === 'resistor') continue
 
-    // Find all nets connected to this component's pins
+    // Find all nets connected to this component's pins (both direct wires and breadboard socket contacts with live wires)
     const compPins = new Map<string, string>() // pinId -> netRoot
     for (const w of wires) {
       if (w.fromComponentId === comp.id) {
@@ -455,8 +473,101 @@ export function checkElectricalRules(
         compPins.set(w.toPinId, uf.find(pinNodeKey(comp, w.toPinId)))
       }
     }
+    for (const contact of bbContacts) {
+      if (contact.component.id !== comp.id) continue
+      const root = uf.find(pinNodeKey(comp, contact.pinId))
+      if (wiresInNet(root).length > 0 && !compPins.has(contact.pinId)) {
+        compPins.set(contact.pinId, root)
+      }
+    }
 
     if (compPins.size === 0) continue
+
+    // 5a-pre. 5V VIN routed via breadboard into a 3.3V-only module
+    if (!FIVE_VOLT_TOLERANT_MODULES.has(comp.definitionId) && comp.definitionId !== 'led' && comp.definitionId !== 'rgb-led' && comp.definitionId !== 'rgb-led-ca') {
+      for (const [pinId, root] of compPins.entries()) {
+        if (v5Roots.has(root)) {
+          faults.push({
+            id: `overvolt-bb-3v3-${comp.id}-${pinId}`,
+            code: 'overvoltage',
+            severity: 'error',
+            title: `จ่ายไฟ 5V เข้าอุปกรณ์ 3.3V (${componentRegistry.get(comp.definitionId)?.shortLabel ?? comp.id})`,
+            message: `ไฟ 5V (VIN) ถูกส่งผ่านบอร์ดทดลองเข้าขา ${pinId} ของ ${comp.id} ซึ่งรองรับสูงสุด 3.3V — กรุณาย้ายไปใช้ราง 3V3`,
+            wireIds: wiresInNet(root),
+            componentIds: [comp.id],
+          })
+        }
+      }
+    }
+
+    // 5a-smartgrip-1. Raw 18650 Li-ion cell (3.0–4.2V) MUST NOT connect directly to ESP32 3V3 or GPIO!
+    if (comp.definitionId === 'battery-18650') {
+      const posRoot = compPins.get('pos')
+      if (posRoot && (v33Roots.has(posRoot) || gpioRoots.has(posRoot))) {
+        faults.push({
+          id: `raw-18650-3v3-${comp.id}`,
+          code: 'overvoltage',
+          severity: 'error',
+          title: 'อันตราย! ต่อแบต 18650 (4.2V) เข้าขา 3V3/GPIO โดยตรง',
+          message: 'แรงดันแบตเตอรี่ 18650 เต็มก้อนสูงถึง 4.2V เกินพิกัด 3.3V ของ ESP32 — ต้องต่อผ่าน TP4056 (OUT+/−) → สวิตช์ → เรกูเลเตอร์ 3.3V Buck-Boost ก่อนเสมอ',
+          wireIds: wiresInNet(posRoot),
+          componentIds: [comp.id],
+        })
+      }
+    }
+
+    // 5a-smartgrip-2. 3V Coin Vibration Motor (~78 mA inductive) MUST NOT be driven directly from an ESP32 GPIO!
+    if (comp.definitionId === 'coin-vibe-motor') {
+      const posRoot = compPins.get('pos')
+      const negRoot = compPins.get('neg')
+      const badRoot = posRoot && gpioRoots.has(posRoot) ? posRoot : negRoot && gpioRoots.has(negRoot) ? negRoot : null
+      if (badRoot) {
+        faults.push({
+          id: `motor-direct-gpio-${comp.id}`,
+          code: 'overvoltage',
+          severity: 'error',
+          title: `ห้ามต่อมอเตอร์สั่นเข้าขา GPIO โดยตรง! (${comp.id})`,
+          message: 'มอเตอร์สั่น 3V ดึงกระแส ~78 mA และมีแรงดันย้อน (Inductive Kickback) สูงเกินพิกัดขา GPIO (สูงสุด ~20–40 mA) — กรุณาขับผ่าน AO3400 N-MOSFET + 100 Ω/100 kΩ และคร่อมไดโอด 1N5819',
+          wireIds: wiresInNet(badRoot),
+          componentIds: [comp.id],
+        })
+      }
+    }
+
+    // 5a-smartgrip-3. Common-Anode RGB LED checks (polarity & per-channel series resistors)
+    if (comp.definitionId === 'rgb-led-ca') {
+      const anodeRoot = compPins.get('anode')
+      const channelRoots = (['r', 'g', 'b'] as const)
+        .map((ch) => compPins.get(ch))
+        .filter((r): r is string => Boolean(r))
+
+      if (anodeRoot && gndRoots.has(anodeRoot) && channelRoots.some((r) => v33Roots.has(r) || v5Roots.has(r) || gpioRoots.has(r))) {
+        faults.push({
+          id: `rgb-ca-reverse-${comp.id}`,
+          code: 'reverse-polarity',
+          severity: 'error',
+          title: `ต่อขั้ว RGB Common-Anode กลับด้าน! (${comp.id})`,
+          message: 'หลอดนี้เป็น Common-Anode ขายาวสุด (Anode +) ต้องต่อเข้าไฟ 3V3 ไม่ใช่ GND และขา R/G/B ต่อผ่าน 220 Ω ไปยัง GPIO แบบ Active-LOW',
+          wireIds: [...wiresInNet(anodeRoot), ...channelRoots.flatMap((r) => wiresInNet(r))],
+          componentIds: [comp.id],
+        })
+      }
+
+      if (anodeRoot && (v33Roots.has(anodeRoot) || v5Roots.has(anodeRoot))) {
+        const directCathode = channelRoots.find((r) => gpioRoots.has(r) || gndRoots.has(r))
+        if (directCathode) {
+          faults.push({
+            id: `rgb-ca-no-resistor-${comp.id}`,
+            code: 'missing-resistor',
+            severity: 'error',
+            title: `RGB LED ไม่มีตัวต้านทาน 220 Ω จำกัดกระแส! (${comp.id})`,
+            message: 'กรุณาต่อตัวต้านทาน 220 Ω แยกทุกขา R, G, B ระหว่างหลอด RGB Common-Anode กับขา GPIO เพื่อป้องกันหลอดและขา ESP32 เสียหาย',
+            wireIds: [...wiresInNet(anodeRoot), ...wiresInNet(directCathode)],
+            componentIds: [comp.id],
+          })
+        }
+      }
+    }
 
     // 5a. LED checks (polarity & missing current-limiting resistor)
     if (comp.definitionId === 'led') {

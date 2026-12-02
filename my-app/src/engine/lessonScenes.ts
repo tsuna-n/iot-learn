@@ -9,6 +9,7 @@
 
 import type { ComponentInstance, Vector3 } from './types.ts'
 import type { PinoutEntry, SceneWireSpec } from './circuitGraph.ts'
+import type { Esp32Variant } from './esp32Pinout.ts'
 
 export interface CalloutSpec {
   id: string
@@ -53,6 +54,7 @@ export interface LessonSceneConfig {
   shortTitle: string
   referenceTitle: string
   simulation: string
+  targetBoard?: Esp32Variant
   requiresWifi?: boolean
   requiresBluetoothClassic?: boolean
   requiresTouch?: boolean
@@ -1193,6 +1195,145 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       notes: ['Verify mechanical travel limits before attaching servo horns to avoid stalling the gears.'],
     },
     editableParams: [],
+  },
+  // 21. SmartGrip — Smart Hand Grip Trainer
+  {
+    lessonId: 'smartgrip',
+    number: 21,
+    shortTitle: 'SmartGrip Trainer',
+    referenceTitle: 'SmartGrip — Smart Hand Grip Trainer',
+    simulation: 'smartgrip',
+    targetBoard: 'esp32-c3',
+    overviewBullets: [
+      'ESP32-C3 Super Mini reads three round FSR voltage dividers (3.3V → FSR → ADC → 10 kΩ → GND) on GPIO 0, 1, and 3',
+      'Common-Anode RGB LED on GPIO 4, 5, 6 (220 Ω per channel, active-LOW PWM) provides Blue/Green/Red grip zone feedback with hysteresis',
+      'Low-side AO3400 N-MOSFET (GPIO 7 → 100 Ω → Gate, 100 kΩ → GND) + 1N5819 flyback diode safely drives the 3V coin vibration motor',
+      'Regulated battery architecture: 18650 → Protected TP4056 USB-C → ON/OFF Slide Switch → 3.3V Buck-Boost → Common 3.3V & GND',
+    ],
+    exampleNotes: [
+      'Explore all 4 3D views (Assembled, Exploded, Complete Wiring, Interactive) and work through the 10 step-by-step guided sections.',
+      'Press the 3D EVA finger pads or adjust FSR1–FSR3 controls, calibrate zero baseline via GPIO 10, and watch live Serial Monitor telemetry.',
+    ],
+    specifications: [
+      { label: 'MCU', value: 'ESP32-C3 Super Mini (16-pin RISC-V, 160 MHz, 3.3 V)' },
+      { label: 'Sensors', value: '3× Round FSR402-class sensors + 3× 10 kΩ voltage dividers' },
+      { label: 'Feedback', value: '4-pin Common-Anode RGB LED (3× 220 Ω) + 3V Coin Vibration Motor' },
+      { label: 'Motor Driver', value: 'AO3400 N-MOSFET + 100 Ω Gate + 100 kΩ Pull-down + 1N5819 Schottky' },
+      { label: 'Calibration', value: '4-pin Tactile Switch on GPIO 10 (INPUT_PULLUP, 50 ms debounce)' },
+      { label: 'Power Circuit', value: '18650 (3.7 V) → Protected TP4056 → Slide Switch → 3.3 V Buck-Boost' },
+    ],
+    components: [
+      inst('esp32-c3', 'esp32-c3-super-mini', 0, 0.25, 0, 0),
+      inst('fsr-1', 'fsr-sensor', -4.2, 0.08, -1.6, 0),
+      inst('fsr-2', 'fsr-sensor', -4.2, 0.08, 0.2, 0),
+      inst('fsr-3', 'fsr-sensor', -4.2, 0.08, 2.0, 0),
+      inst('res-10k-1', 'resistor', -2.3, 0.14, -1.6, 0, { ohms: 10000 }),
+      inst('res-10k-2', 'resistor', -2.3, 0.14, 0.2, 0, { ohms: 10000 }),
+      inst('res-10k-3', 'resistor', -2.3, 0.14, 2.0, 0, { ohms: 10000 }),
+      inst('rgb-led', 'rgb-led-ca', 2.8, 0.12, -2.4, 0),
+      inst('res-220-r', 'resistor', 1.6, 0.14, -1.4, 0, { ohms: 220 }),
+      inst('res-220-g', 'resistor', 1.6, 0.14, -2.0, 0, { ohms: 220 }),
+      inst('res-220-b', 'resistor', 1.6, 0.14, -2.6, 0, { ohms: 220 }),
+      inst('res-100', 'resistor', 1.7, 0.14, 0.4, 0, { ohms: 100 }),
+      inst('res-100k', 'resistor', 2.6, 0.14, 1.4, 0, { ohms: 100000 }),
+      inst('mosfet-ao3400', 'ao3400-mosfet', 3.0, 0.1, 0.5, 0),
+      inst('diode-1n5819', 'schottky-1n5819', 4.3, 0.14, -0.3, 0),
+      inst('coin-motor', 'coin-vibe-motor', 4.6, 0.08, 0.8, 0),
+      inst('calib-button', 'tactile-button', -1.8, 0.1, 3.2, 0),
+      inst('battery-18650', 'battery-18650', -2.4, 0.1, -3.8, 0),
+      inst('tp4056', 'tp4056-module', 0.2, 0.1, -3.8, 0),
+      inst('slide-switch', 'slide-switch', 2.1, 0.1, -3.8, 0),
+      inst('buck-boost-3v3', 'buck-boost-3v3', 3.8, 0.1, -3.8, 0),
+      inst('enclosure', 'grip-enclosure', 0, 0, 0, 0),
+      inst('eva-padding', 'eva-padding', -4.2, 0.2, 0.2, 0),
+    ],
+    wires: [
+      // Power chain: 18650 -> TP4056 -> Slide Switch -> 3.3V Buck-Boost -> ESP32-C3 3V3 / GND
+      { id: 'sg-bat-pos', fromComponentId: 'battery-18650', fromPinId: 'pos', toComponentId: 'tp4056', toPinId: 'b_pos', color: WIRE_COLORS.red, lift: 0.6 },
+      { id: 'sg-bat-neg', fromComponentId: 'battery-18650', fromPinId: 'neg', toComponentId: 'tp4056', toPinId: 'b_neg', color: WIRE_COLORS.black, lift: 0.5 },
+      { id: 'sg-tp-sw', fromComponentId: 'tp4056', fromPinId: 'out_pos', toComponentId: 'slide-switch', toPinId: 'com', color: WIRE_COLORS.red, lift: 0.6 },
+      { id: 'sg-sw-reg', fromComponentId: 'slide-switch', fromPinId: 'on', toComponentId: 'buck-boost-3v3', toPinId: 'vin', color: WIRE_COLORS.orange, lift: 0.6 },
+      { id: 'sg-tp-gnd', fromComponentId: 'tp4056', fromPinId: 'out_neg', toComponentId: 'buck-boost-3v3', toPinId: 'gnd_in', color: WIRE_COLORS.black, lift: 0.5 },
+      { id: 'sg-reg-3v3', fromComponentId: 'buck-boost-3v3', fromPinId: 'vout', toComponentId: 'esp32-c3', toPinId: '3V3', color: WIRE_COLORS.red, lift: 0.9 },
+      { id: 'sg-reg-gnd', fromComponentId: 'buck-boost-3v3', fromPinId: 'gnd_out', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.7 },
+
+      // FSR1, FSR2, FSR3 voltage dividers: 3.3V -> FSR -> ADC (GPIO0, 1, 3) -> 10kOhm -> GND
+      { id: 'sg-fsr1-vcc', fromComponentId: 'esp32-c3', fromPinId: '3V3', toComponentId: 'fsr-1', toPinId: 'p1', color: WIRE_COLORS.red, lift: 0.8 },
+      { id: 'sg-fsr2-vcc', fromComponentId: 'esp32-c3', fromPinId: '3V3', toComponentId: 'fsr-2', toPinId: 'p1', color: WIRE_COLORS.red, lift: 0.8 },
+      { id: 'sg-fsr3-vcc', fromComponentId: 'esp32-c3', fromPinId: '3V3', toComponentId: 'fsr-3', toPinId: 'p1', color: WIRE_COLORS.red, lift: 0.8 },
+      { id: 'sg-fsr1-sig', fromComponentId: 'fsr-1', fromPinId: 'p2', toComponentId: 'res-10k-1', toPinId: 'a', color: WIRE_COLORS.orange, lift: 0.5 },
+      { id: 'sg-fsr1-adc', fromComponentId: 'res-10k-1', fromPinId: 'a', toComponentId: 'esp32-c3', toPinId: '0', color: WIRE_COLORS.orange, lift: 0.7 },
+      { id: 'sg-fsr1-gnd', fromComponentId: 'res-10k-1', fromPinId: 'b', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.5 },
+      { id: 'sg-fsr2-sig', fromComponentId: 'fsr-2', fromPinId: 'p2', toComponentId: 'res-10k-2', toPinId: 'a', color: WIRE_COLORS.yellow, lift: 0.5 },
+      { id: 'sg-fsr2-adc', fromComponentId: 'res-10k-2', fromPinId: 'a', toComponentId: 'esp32-c3', toPinId: '1', color: WIRE_COLORS.yellow, lift: 0.7 },
+      { id: 'sg-fsr2-gnd', fromComponentId: 'res-10k-2', fromPinId: 'b', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.5 },
+      { id: 'sg-fsr3-sig', fromComponentId: 'fsr-3', fromPinId: 'p2', toComponentId: 'res-10k-3', toPinId: 'a', color: WIRE_COLORS.green, lift: 0.5 },
+      { id: 'sg-fsr3-adc', fromComponentId: 'res-10k-3', fromPinId: 'a', toComponentId: 'esp32-c3', toPinId: '3', color: WIRE_COLORS.green, lift: 0.7 },
+      { id: 'sg-fsr3-gnd', fromComponentId: 'res-10k-3', fromPinId: 'b', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.5 },
+
+      // Common-Anode RGB LED + 3x 220Ohm on GPIO4, 5, 6
+      { id: 'sg-rgb-anode', fromComponentId: 'buck-boost-3v3', fromPinId: 'vout', toComponentId: 'rgb-led', toPinId: 'anode', color: WIRE_COLORS.red, lift: 0.8 },
+      { id: 'sg-rgb-r1', fromComponentId: 'esp32-c3', fromPinId: '4', toComponentId: 'res-220-r', toPinId: 'a', color: WIRE_COLORS.red, lift: 0.6 },
+      { id: 'sg-rgb-r2', fromComponentId: 'res-220-r', fromPinId: 'b', toComponentId: 'rgb-led', toPinId: 'r', color: WIRE_COLORS.red, lift: 0.6 },
+      { id: 'sg-rgb-g1', fromComponentId: 'esp32-c3', fromPinId: '5', toComponentId: 'res-220-g', toPinId: 'a', color: WIRE_COLORS.green, lift: 0.7 },
+      { id: 'sg-rgb-g2', fromComponentId: 'res-220-g', fromPinId: 'b', toComponentId: 'rgb-led', toPinId: 'g', color: WIRE_COLORS.green, lift: 0.6 },
+      { id: 'sg-rgb-b1', fromComponentId: 'esp32-c3', fromPinId: '6', toComponentId: 'res-220-b', toPinId: 'a', color: WIRE_COLORS.blue, lift: 0.75 },
+      { id: 'sg-rgb-b2', fromComponentId: 'res-220-b', fromPinId: 'b', toComponentId: 'rgb-led', toPinId: 'b', color: WIRE_COLORS.blue, lift: 0.6 },
+
+      // Motor MOSFET Stage: GPIO7 -> 100Ohm -> Gate (+ 100kOhm -> GND), Source -> GND, Drain -> Motor(-), Motor(+) -> 3.3V, 1N5819 flyback
+      { id: 'sg-mot-g1', fromComponentId: 'esp32-c3', fromPinId: '7', toComponentId: 'res-100', toPinId: 'a', color: WIRE_COLORS.purple, lift: 0.7 },
+      { id: 'sg-mot-g2', fromComponentId: 'res-100', fromPinId: 'b', toComponentId: 'mosfet-ao3400', toPinId: 'gate', color: WIRE_COLORS.purple, lift: 0.5 },
+      { id: 'sg-mot-pd1', fromComponentId: 'mosfet-ao3400', fromPinId: 'gate', toComponentId: 'res-100k', toPinId: 'a', color: WIRE_COLORS.purple, lift: 0.45 },
+      { id: 'sg-mot-pd2', fromComponentId: 'res-100k', fromPinId: 'b', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.5 },
+      { id: 'sg-mot-src', fromComponentId: 'mosfet-ao3400', fromPinId: 'source', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.5 },
+      { id: 'sg-mot-drn', fromComponentId: 'mosfet-ao3400', fromPinId: 'drain', toComponentId: 'coin-motor', toPinId: 'neg', color: WIRE_COLORS.blue, lift: 0.55 },
+      { id: 'sg-mot-pos', fromComponentId: 'buck-boost-3v3', fromPinId: 'vout', toComponentId: 'coin-motor', toPinId: 'pos', color: WIRE_COLORS.red, lift: 0.85 },
+      { id: 'sg-dio-a', fromComponentId: 'coin-motor', fromPinId: 'neg', toComponentId: 'diode-1n5819', toPinId: 'anode', color: WIRE_COLORS.blue, lift: 0.45 },
+      { id: 'sg-dio-k', fromComponentId: 'coin-motor', fromPinId: 'pos', toComponentId: 'diode-1n5819', toPinId: 'cathode', color: WIRE_COLORS.red, lift: 0.45 },
+
+      // Calibration Button: GPIO10 -> Tactile Switch -> GND
+      { id: 'sg-cal-sig', fromComponentId: 'esp32-c3', fromPinId: '10', toComponentId: 'calib-button', toPinId: 'sig', color: WIRE_COLORS.blue, lift: 0.7 },
+      { id: 'sg-cal-gnd', fromComponentId: 'calib-button', fromPinId: 'gnd', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.5 },
+    ],
+    pinout: [
+      { pin: 'GPIO 0', dotColor: WIRE_COLORS.orange, connectsTo: 'FSR1 + 10 kΩ → GND', whatItDoes: 'ADC1_CH0 analog input (0–4095).', capability: 'adc1', componentId: 'fsr-1' },
+      { pin: 'GPIO 1', dotColor: WIRE_COLORS.yellow, connectsTo: 'FSR2 + 10 kΩ → GND', whatItDoes: 'ADC1_CH1 analog input (0–4095).', capability: 'adc1', componentId: 'fsr-2' },
+      { pin: 'GPIO 3', dotColor: WIRE_COLORS.green, connectsTo: 'FSR3 + 10 kΩ → GND', whatItDoes: 'ADC1_CH3 analog input (skips GPIO 2).', capability: 'adc1', componentId: 'fsr-3' },
+      { pin: 'GPIO 4', dotColor: WIRE_COLORS.red, connectsTo: '220 Ω → RGB Red (−)', whatItDoes: 'Common-Anode active-LOW Red PWM.', capability: 'pwm', componentId: 'rgb-led' },
+      { pin: 'GPIO 5', dotColor: WIRE_COLORS.green, connectsTo: '220 Ω → RGB Green (−)', whatItDoes: 'Common-Anode active-LOW Green PWM.', capability: 'pwm', componentId: 'rgb-led' },
+      { pin: 'GPIO 6', dotColor: WIRE_COLORS.blue, connectsTo: '220 Ω → RGB Blue (−)', whatItDoes: 'Common-Anode active-LOW Blue PWM.', capability: 'pwm', componentId: 'rgb-led' },
+      { pin: 'GPIO 7', dotColor: WIRE_COLORS.purple, connectsTo: '100 Ω → AO3400 Gate (+100 kΩ → GND)', whatItDoes: 'Low-side MOSFET gate driving 3V coin motor.', capability: 'digital-out', componentId: 'mosfet-ao3400' },
+      { pin: 'GPIO 10', dotColor: WIRE_COLORS.blue, connectsTo: 'Tactile Button → GND', whatItDoes: 'INPUT_PULLUP calibration button.', capability: 'input-pullup', componentId: 'calib-button' },
+      { pin: '3V3', dotColor: WIRE_COLORS.red, connectsTo: '3.3V Buck-Boost VOUT', whatItDoes: 'Regulated 3.3 V power rail for MCU, FSRs, RGB(+), Motor(+).', capability: 'power', componentId: 'buck-boost-3v3' },
+      { pin: 'GND', dotColor: WIRE_COLORS.black, connectsTo: 'TP4056 OUT− & Common GND', whatItDoes: 'Common reference return for all stages.', capability: 'ground', componentId: 'tp4056' },
+    ],
+    callouts: [
+      { id: 'c-c3', position: { x: 0, y: 0.9, z: 0 }, title: 'ESP32-C3 Super Mini', subtitle: '16-pin RISC-V · ADC1 + PWM', color: WIRE_COLORS.blue, componentId: 'esp32-c3' },
+      { id: 'c-fsr', position: { x: -4.2, y: 0.7, z: 0.2 }, title: '3× FSR Force Dividers', subtitle: '3.3V → FSR → ADC → 10 kΩ → GND', color: WIRE_COLORS.orange, componentId: 'fsr-2' },
+      { id: 'c-mot', position: { x: 3.8, y: 0.7, z: 0.6 }, title: 'AO3400 + 1N5819 Motor', subtitle: 'Safe low-side 3V coin drive', color: WIRE_COLORS.purple, componentId: 'mosfet-ao3400' },
+      { id: 'c-pwr', position: { x: 0.2, y: 0.7, z: -3.8 }, title: '18650 → TP4056 → 3.3V', subtitle: 'Protected regulated power rail', color: WIRE_COLORS.red, componentId: 'tp4056' },
+    ],
+    schematic: {
+      boardLabel: 'ESP32-C3 Super Mini',
+      branches: [
+        { pin: 'GPIO 0/1/3', color: WIRE_COLORS.orange, elements: [{ kind: 'sensor', label: '3× FSR' }, { kind: 'resistor', label: '3× 10 kΩ' }, { kind: 'gnd', label: 'GND' }] },
+        { pin: 'GPIO 4/5/6', color: WIRE_COLORS.red, elements: [{ kind: 'resistor', label: '3× 220 Ω' }, { kind: 'led', label: 'RGB (CA)', color: '#22c55e' }, { kind: 'vcc', label: '3.3V' }] },
+        { pin: 'GPIO 7', color: WIRE_COLORS.purple, elements: [{ kind: 'resistor', label: '100 Ω / 100 kΩ' }, { kind: 'ic', label: 'AO3400' }, { kind: 'actuator', label: '3V Motor + 1N5819' }] },
+        { pin: 'GPIO 10', color: WIRE_COLORS.blue, elements: [{ kind: 'switch', label: 'Calib Btn' }, { kind: 'gnd', label: 'GND' }] },
+        { pin: '3V3 / GND', color: WIRE_COLORS.red, elements: [{ kind: 'ic', label: '18650 → TP4056 → Sw → 3.3V' }] },
+      ],
+      notes: [
+        'Never connect the 3V coin motor directly to GPIO 7 — always switch via AO3400 N-MOSFET with 1N5819 flyback diode.',
+        'Never feed raw 18650 battery voltage (up to 4.2 V) directly to ESP32-C3 3V3 — always use the 3.3 V buck-boost regulator.',
+        'Turn the slide switch OFF while USB-C charging through a standard TP4056 (no load-sharing power-path MOSFET).',
+      ],
+    },
+    editableParams: [
+      { key: 'greenMin', label: 'Green zone threshold', tokenPattern: '35', defaultValue: 35, min: 20, max: 60, step: 5, unit: '%' },
+      { key: 'redMin', label: 'Red + Vibration threshold', tokenPattern: '80', defaultValue: 80, min: 65, max: 95, step: 5, unit: '%' },
+      { key: 'hysteresis', label: 'Zone hysteresis', tokenPattern: '4', defaultValue: 4, min: 1, max: 10, step: 1, unit: '%' },
+      { key: 'smoothPct', label: 'EMA smoothing (0.xx)', tokenPattern: '28', defaultValue: 28, min: 10, max: 80, step: 2, unit: '' },
+    ],
   },
 ]
 

@@ -269,6 +269,13 @@ export function FeatureIconSvg({
           <path d="M27 14h4.5v12H27M31.5 20H41M10 10V6.5M20 10V6.5M9 20h12" />
         </svg>
       )
+    case 'transistor':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <circle cx="21" cy="20" r="13" />
+          <path d="M4 20h11M15 11v18M19 13v14M19 15h8V6M19 25h8v9M24 20l-4 0" />
+        </svg>
+      )
     case 'car':
       return (
         <svg viewBox="0 0 44 40" className={className} aria-hidden="true">

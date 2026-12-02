@@ -34,6 +34,19 @@ import {
   LessonUltrasonicModel,
   LessonWaterPumpModel,
 } from './LessonHardwareModels.tsx'
+import {
+  LabAo3400MosfetModel,
+  LabBattery18650Model,
+  LabBuckBoost3v3Model,
+  LabCoinVibeMotorModel,
+  LabEsp32C3Model,
+  LabFsrSensorModel,
+  LabRgbLedCaModel,
+  LabSchottky1n5819Model,
+  LabSlideSwitchModel,
+  LabTactileButtonModel,
+  LabTp4056Model,
+} from './SmartGripLabModels.tsx'
 
 export type ModelRenderProps = LessonModelProps
 
@@ -93,6 +106,28 @@ export function Component3D(props: ModelRenderProps) {
       return <LessonPlantPotModel {...props} />
     case 'obstacle':
       return <LessonObstacleModel {...props} />
+    case 'esp32-c3-super-mini':
+      return <LabEsp32C3Model {...props} />
+    case 'fsr-sensor':
+      return <LabFsrSensorModel {...props} />
+    case 'rgb-led-ca':
+      return <LabRgbLedCaModel {...props} />
+    case 'ao3400-mosfet':
+      return <LabAo3400MosfetModel {...props} />
+    case 'schottky-1n5819':
+      return <LabSchottky1n5819Model {...props} />
+    case 'coin-vibe-motor':
+      return <LabCoinVibeMotorModel {...props} />
+    case 'tactile-button':
+      return <LabTactileButtonModel {...props} />
+    case 'battery-18650':
+      return <LabBattery18650Model {...props} />
+    case 'tp4056-module':
+      return <LabTp4056Model {...props} />
+    case 'buck-boost-3v3':
+      return <LabBuckBoost3v3Model {...props} />
+    case 'slide-switch':
+      return <LabSlideSwitchModel {...props} />
     default:
       return (
         <mesh position={[0, 0.25, 0]} castShadow>

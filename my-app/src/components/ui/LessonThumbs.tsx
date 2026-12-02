@@ -261,6 +261,24 @@ export function LessonThumb({
           <circle cx="72" cy="48" r="5" fill="#27a689" />
         </g>
       )}
+
+      {simulation === 'smartgrip' && (
+        <g stroke={INK} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          {/* Ergonomic handheld SmartGrip shell */}
+          <rect x="30" y="12" width="32" height="54" rx="12" fill="#efe7da" />
+          <path d="M54 14c5 2 8 8 8 15v20c0 8-3 13-8 15" fill="#2d3b52" />
+          {/* Top RGB glowing diffuser lens */}
+          <rect x="39" y="8" width="14" height="6" rx="3" fill="#22c55e" />
+          {/* 3 Contoured EVA finger pads over FSR sensors */}
+          <rect x="26" y="21" width="18" height="9" rx="4" fill="#36465c" />
+          <rect x="25" y="34" width="19" height="9" rx="4" fill="#27a689" />
+          <rect x="26" y="47" width="18" height="9" rx="4" fill="#36465c" />
+          {/* Calibration orange button */}
+          <circle cx="34" cy="15" r="3" fill="#f86b1d" />
+          {/* Haptic vibration arcs */}
+          <path d="M68 28c4 4 4 14 0 18M74 24c6 6 6 20 0 26" fill="none" stroke="#f86b1d" strokeWidth="2.2" />
+        </g>
+      )}
     </svg>
   )
 }

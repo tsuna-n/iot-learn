@@ -153,8 +153,8 @@ async function main() {
     const sensorCount = await page.locator('.drawer-lesson-btn').count()
     assert.ok(sensorCount >= 3, `Expected >= 3 Sensors lessons, got ${sensorCount}`)
     await page.selectOption('.drawer-select', 'All lessons')
-    assert.equal(await page.locator('.drawer-lesson-btn').count(), 20)
-    pass('Lessons drawer & category filter', `All=20, Sensors=${sensorCount}`)
+    assert.equal(await page.locator('.drawer-lesson-btn').count(), 21)
+    pass('Lessons drawer & category filter', `All=21, Sensors=${sensorCount}`)
 
     // 3b. Components drawer (In view + Full library + click focus selection)
     await page.getByRole('button', { name: 'Components explorer' }).click()
@@ -210,16 +210,16 @@ async function main() {
     await page.waitForTimeout(250)
     pass('3D Camera toolbar, orbit drag, projection toggle, labels toggle, keyboard shortcuts')
 
-    // 5. Verify ALL 20 Lessons × ALL 4 Tabs + Simulation + Serial Monitor + Interactive Controls + Editable Params
+    // 5. Verify ALL 21 Lessons × ALL 4 Tabs + Simulation + Serial Monitor + Interactive Controls + Editable Params
     const cards = page.locator('.carousel-card')
-    assert.equal(await cards.count(), 20, 'Must render 20 lessons in carousel')
+    assert.equal(await cards.count(), 21, 'Must render 21 lessons in carousel')
 
     let editableParamCount = 0
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 21; i++) {
       const card = cards.nth(i)
       const id = await card.getAttribute('data-lesson-id')
       await card.locator('.carousel-card-main').click()
-      await page.waitForTimeout(160)
+      await page.waitForTimeout(180)
 
       // Check all 4 tabs have non-empty, real content (no undefined!)
       for (const tabName of ['OVERVIEW', 'PINOUT', 'EXAMPLE', 'SPECIFICATIONS']) {
@@ -232,7 +232,7 @@ async function main() {
 
       // Start simulation & confirm Serial Monitor streams
       await page.getByRole('button', { name: /Run sketch/i }).click()
-      await page.waitForTimeout(260)
+      await page.waitForTimeout(280)
       const serialText = await page.locator('.serial-body').innerText()
       assert.ok(serialText.includes('[00:'), `Lesson ${i + 1} (${id}) missing Serial timestamp output`)
 
@@ -273,8 +273,111 @@ async function main() {
         await page.waitForTimeout(150)
       }
     }
-    assert.ok(editableParamCount >= 14, `Expected >= 14 reference lessons with editableParams to work, got ${editableParamCount}`)
-    pass(`All 20 lessons × 4 tabs, Serial Monitor, controls, and all ${editableParamCount} live editable parameters`)
+    assert.ok(editableParamCount >= 15, `Expected >= 15 lessons with editableParams to work, got ${editableParamCount}`)
+    pass(`All 21 lessons × 4 tabs, Serial Monitor, controls, and all ${editableParamCount} live editable parameters`)
+
+    // 5b. Dedicated SmartGrip 3D Scene Views, Sensor Controls, Calibration, Rep Detection, 10 Sections, & Thai/English Localization
+    await page.locator('[data-lesson-id="smartgrip"] .carousel-card-main').click()
+    await page.waitForSelector('.smartgrip-view-switcher', { timeout: 10000 })
+    await page.waitForTimeout(600)
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-desktop-smartgrip-assembled.png') })
+
+    // Switch through all 4 selectable 3D scene views and capture visual verification screenshots
+    for (const viewId of ['exploded', 'wiring', 'interactive']) {
+      await page.locator(`.smartgrip-view-switcher button[data-view="${viewId}"]`).click()
+      await page.waitForTimeout(650)
+      await page.screenshot({ path: path.join(repoRoot, `screenshots/app-desktop-smartgrip-${viewId}.png`) })
+    }
+
+    // Select a component in Complete Wiring view to inspect pin connections & highlighted wires
+    await page.locator('.smartgrip-view-switcher button[data-view="wiring"]').click()
+    await page.waitForTimeout(400)
+    await page.locator('.sg-3d-tag').first().click()
+    await page.waitForSelector('.smartgrip-inspector')
+    const inspText = await page.locator('.smartgrip-inspector').innerText()
+    assert.ok(inspText.includes('ESP32-C3') && /pin connections/i.test(inspText), `Unexpected inspector text: ${inspText}`)
+    await page.locator('.smartgrip-inspector .mini-close-btn').click()
+
+    // Interactive simulation controls: Reset, master grip squeeze -> RED + Motor ON, release -> Rep counted!
+    await page.locator('.smartgrip-view-switcher button[data-view="interactive"]').click()
+    await page.waitForTimeout(300)
+    await page.locator('.sg-action-pills button', { hasText: /Reset/i }).click()
+    await page.waitForTimeout(150)
+    // Expand per-finger FSRs + thresholds + TP4056 charge safety
+    await page.locator('.sg-expand-btn').click()
+    await page.waitForSelector('#sg-fsr-0')
+    await page.locator('#sg-master-grip').fill('92')
+    await page.waitForTimeout(480)
+    const hotDockText = await page.locator('.smartgrip-bench-dock').innerText()
+    assert.ok(hotDockText.includes('RED') && hotDockText.includes('ON'), `Expected RED + Motor ON at 92% grip, got: ${hotDockText}`)
+    // Release cleanly so debounced rep detector increments Reps >= 1
+    await page.locator('#sg-master-grip').fill('0')
+    await page.waitForTimeout(420)
+    const afterRepText = await page.locator('.smartgrip-bench-dock').innerText()
+    assert.ok(/Reps\s*[1-9]/.test(afterRepText), `Expected debounced repetition count >= 1, got: ${afterRepText}`)
+
+    // Test Calibration button zeroes preload
+    await page.locator('#sg-fsr-0').fill('20')
+    await page.waitForTimeout(220)
+    await page.locator('.sg-pill-btn.is-cal').click()
+    await page.waitForTimeout(180)
+    assert.ok((await page.locator('.sg-pill-btn.is-cal').innerText()).includes('(1)'))
+
+    // Test TP4056 simultaneous charge + operate safety warning
+    await page.locator('.sg-mini-toggle', { hasText: /TP4056/i }).click()
+    await page.waitForSelector('.sg-safety-banner.is-danger')
+    await page.locator('.sg-mini-toggle', { hasText: /TP4056/i }).click()
+    await page.locator('.sg-expand-btn').click()
+
+    // Test 10 step-by-step curriculum sections & section Arduino code loader
+    assert.equal(await page.locator('.sg-step-num').count(), 10, 'SmartGrip must expose all 10 curriculum sections')
+    await page.locator('.sg-step-num').nth(5).click()
+    await page.waitForTimeout(180)
+    assert.ok((await page.locator('.sg-section-card').innerText()).includes('Drive a vibration motor safely'))
+    await page.locator('.sg-sec-btn', { hasText: /Load Section Code/i }).click()
+    await page.waitForTimeout(150)
+    assert.ok((await page.locator('.code-card').innerText()).includes('PIN_MOTOR_GATE'))
+    await page.locator('.sg-code-mode-btn').click()
+
+    // Test Thai localization on SmartGrip
+    await page.getByRole('button', { name: 'Language' }).click()
+    await page.locator('.lang-list button', { hasText: 'ภาษาไทย' }).click()
+    await page.waitForTimeout(180)
+    const thInfo = await page.locator('.info-card-body').innerText()
+    assert.ok(/smartgrip/i.test(thInfo) && thInfo.includes('วัตถุประสงค์การเรียนรู้'), 'Thai SmartGrip content must render')
+
+    // Test Explode Parts & Detailed Pin-by-Pin Wiring Guide on SmartGrip (Thai + 3D single-wire isolation)
+    await page.locator('.explode-toggle-btn').click()
+    await page.waitForSelector('.explode-wiring-panel')
+    assert.ok((await page.locator('.ewp-wire-item').count()) >= 35, 'SmartGrip exploded wiring list must show all wires')
+    await page.locator('button[aria-label="Next wire"]').click()
+    await page.waitForSelector('.ewp-focus-card')
+    await page.waitForTimeout(450)
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-desktop-smartgrip-explode-guide.png') })
+    await page.locator('.explode-wiring-panel .mini-close-btn').click()
+
+    await page.getByRole('button', { name: 'Language' }).click()
+    await page.locator('.lang-list button', { hasText: 'English' }).click()
+    await page.waitForTimeout(150)
+
+    // Verify SmartGrip Schematic modal renders dedicated SmartGrip engineering SVG
+    await page.locator('.schematic-open-btn').click()
+    await page.waitForSelector('.modal-card .schematic-svg')
+    const sgSchText = await page.locator('.modal-card').innerText()
+    assert.ok(sgSchText.includes('ESP32-C3') && sgSchText.includes('AO3400') && sgSchText.includes('TP4056'))
+    await page.getByRole('button', { name: 'Close schematic dialog' }).click()
+    pass('SmartGrip 4 3D views, explode-wiring guide, inspector, FSRs, calibration, reps, TP4056 safety, 10 sections & TH/EN i18n')
+
+    // Also verify Explode Parts & Detailed Wiring works on classic lessons (Lesson 2)
+    await page.locator('[data-lesson-id="flash-two-leds"] .carousel-card-main').click()
+    await page.waitForTimeout(350)
+    await page.locator('.explode-toggle-btn').click()
+    await page.waitForSelector('.explode-wiring-panel')
+    assert.ok((await page.locator('.ewp-wire-item').count()) >= 3, 'Lesson 2 explode-wiring guide must list wiring steps')
+    await page.locator('.ewp-wire-item').first().click()
+    await page.waitForTimeout(250)
+    await page.locator('.explode-wiring-panel .mini-close-btn').click()
+    pass('Click-to-Explode 3D parts & detailed pin-by-pin wiring guide on classic lessons')
 
     // 6. Verify ESP32-C3 variant pinout alerts on Touch Piano (no touch) & Bluetooth Switch (no BT Classic) & Fridge Alarm (GPIO 23)
     await page.getByRole('button', { name: 'Studio settings' }).click()
@@ -304,7 +407,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' })
     await page.waitForSelector('canvas', { timeout: 15000 })
     const subText = await page.locator('.carousel-sub').innerText()
-    assert.ok(subText.includes('1 / 20'), `Expected persisted 1 / 20 completion after reload, got "${subText}"`)
+    assert.ok(subText.includes('1 / 21'), `Expected persisted 1 / 21 completion after reload, got "${subText}"`)
     pass('Completion progress persisted in localStorage across reload')
 
     // 8b. Verify Sidebar Lab Menu ("เรียกของ ย้ายได้ ต่อสายเอง") + 3D Lesson Model Thumbnails + Beginner Guide + Move Mode + Fault Alerts
@@ -314,19 +417,41 @@ async function main() {
     await page.waitForSelector('.lab-stage-toolbar')
     await page.waitForSelector('.sandbox-catalog-list .sandbox-part-card')
     await page.waitForSelector('.fault-toast.is-ok')
-    // Wait for real 3D isometric Lesson-model PNG thumbnails in Lab catalog menu
+    // Wait for real 3D isometric Lesson + SmartGrip Lab PNG thumbnails (all 40 items!)
     await page.waitForFunction(
       () => {
         const imgs = Array.from(document.querySelectorAll('.sandbox-catalog-list .sandbox-part-img'))
-        return imgs.length >= 27 && imgs.every((img) => {
+        return imgs.length >= 40 && imgs.every((img) => {
           const src = img.getAttribute('src') || ''
           return img.classList.contains('is-3d-ready') && (src.startsWith('data:image/png') || src.startsWith('blob:'))
         })
       },
-      { timeout: 25000 },
+      { timeout: 35000 },
     )
     const labThumbCount = await page.locator('.sandbox-catalog-list .sandbox-part-img.is-3d-ready').count()
-    assert.ok(labThumbCount >= 27, `Expected >= 27 3D Lab catalog thumbnails, got ${labThumbCount}`)
+    assert.ok(labThumbCount >= 40, `Expected >= 40 3D Lab catalog thumbnails, got ${labThumbCount}`)
+
+    // Verify new Power/Board category & summon new SmartGrip Lab hardware (FSR402, AO3400 MOSFET, Coin Motor, TP4056)
+    await page.locator('.sandbox-cat-pills button', { hasText: 'บอร์ด/จ่ายไฟ' }).click()
+    await page.waitForTimeout(180)
+    assert.ok((await page.locator('.sandbox-part-card').count()) >= 5, 'Power/Board tab must list >= 5 SmartGrip power items')
+    await page.locator('.sandbox-part-card', { hasText: 'TP4056 + DW01A' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'INR18650' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-cat-pills button', { hasText: 'ทั้งหมด' }).click()
+    await page.waitForTimeout(180)
+    await page.locator('.sandbox-part-card', { hasText: 'FSR402' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'AO3400' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'ERM 1027' }).locator('.sandbox-summon-btn').click()
+    await page.waitForTimeout(650)
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-lab-smartgrip-parts.png') })
+
+    // Verify new MOSFET Motor starter kit summons unwired SmartGrip parts with 5-step checklist
+    await page.locator('.beginner-kit-chip', { hasText: 'MOSFET' }).click()
+    await page.waitForSelector('.beginner-guide-card')
+    assert.equal(await page.locator('.beginner-guide-steps li').count(), 5, 'MOSFET kit must show 5 live wiring steps')
+    await page.getByRole('button', { name: 'บอร์ดเปล่า' }).click()
+    await page.getByRole('tab', { name: /1\. อุปกรณ์/ }).click()
+    await page.waitForTimeout(180)
 
     // Summon multiple Lesson IoT 3D models onto the blank bench (LED, RGB Mood Lamp, OLED, SG90 Servo, DC Motor, Relay)
     await page.locator('.sandbox-summon-btn').first().click()
@@ -429,8 +554,17 @@ async function main() {
     const overflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert.ok(overflow <= 2, `Mobile horizontal overflow detected: ${overflow}px`)
     await mobilePage.screenshot({ path: path.join(repoRoot, 'screenshots/app-mobile-lesson2-blink.png') })
+    // Also verify SmartGrip mobile responsive layout & zero overflow
+    await mobilePage.locator('[data-lesson-id="smartgrip"] .carousel-card-main').click()
+    await mobilePage.waitForSelector('.smartgrip-view-switcher', { timeout: 10000 })
+    await mobilePage.waitForTimeout(600)
+    const sgMobileCanvas = await mobilePage.locator('canvas').boundingBox()
+    assert.ok(sgMobileCanvas && sgMobileCanvas.width >= 300 && sgMobileCanvas.height >= 260, `SmartGrip mobile canvas invalid: ${JSON.stringify(sgMobileCanvas)}`)
+    const sgMobileOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    assert.ok(sgMobileOverflow <= 2, `SmartGrip mobile horizontal overflow detected: ${sgMobileOverflow}px`)
+    await mobilePage.screenshot({ path: path.join(repoRoot, 'screenshots/app-mobile-smartgrip.png') })
     await mobilePage.close()
-    pass('Mobile 390x844 responsive 3D canvas & zero horizontal overflow', `${Math.round(mobileCanvas.width)}x${Math.round(mobileCanvas.height)}`)
+    pass('Mobile 390x844 responsive 3D canvas & zero horizontal overflow (Lesson 2 + SmartGrip)', `${Math.round(mobileCanvas.width)}x${Math.round(mobileCanvas.height)}`)
 
     assert.deepEqual(consoleErrors, [], `Console errors found: ${JSON.stringify(consoleErrors)}`)
     assert.deepEqual(pageErrors, [], `Page errors found: ${JSON.stringify(pageErrors)}`)

@@ -11,11 +11,16 @@ import { getLessonScene } from './engine/lessonScenes.ts'
 import { useSimulatorStore } from './store/useSimulatorStore.ts'
 import { useSandboxStore } from './store/useSandboxStore.ts'
 import { LessonControlsBar } from './components/ui/LessonControlsBar.tsx'
+import { SmartGripControlsBar } from './components/ui/SmartGripControlsBar.tsx'
+import { ExplodeWiringPanel } from './components/ui/ExplodeWiringPanel.tsx'
 import { SchematicPanel } from './components/ui/SchematicPanel.tsx'
 import { SandboxPanel } from './components/ui/SandboxPanel.tsx'
 
 const ReferenceStageCanvas = lazy(() =>
   import('./components/three/ReferenceStageCanvas.tsx').then((m) => ({ default: m.ReferenceStageCanvas })),
+)
+const SmartGripCanvas = lazy(() =>
+  import('./components/three/smartgrip/SmartGripCanvas.tsx').then((m) => ({ default: m.SmartGripCanvas })),
 )
 const SceneCanvas = lazy(() =>
   import('./components/three/SceneCanvas.tsx').then((m) => ({ default: m.SceneCanvas })),
@@ -45,6 +50,9 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
   const toggleLabels = useSimulatorStore((s) => s.toggleLabels)
   const showSchematicMini = useSimulatorStore((s) => s.showSchematicMini)
   const toggleSchematicMini = useSimulatorStore((s) => s.toggleSchematicMini)
+  const explodedWiringOpen = useSimulatorStore((s) => s.explodedWiringOpen)
+  const toggleExplodedWiring = useSimulatorStore((s) => s.toggleExplodedWiring)
+  const language = useSimulatorStore((s) => s.language)
   const selectedId = useSimulatorStore((s) => s.selectedComponentId)
   const setSelected = useSimulatorStore((s) => s.setSelectedComponent)
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
@@ -91,6 +99,8 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
               compassNeedleRef={compassNeedleRef}
               onHoverPinLabel={setHoveredPinLabel}
             />
+          ) : lesson.id === 'smartgrip' ? (
+            <SmartGripCanvas compassNeedleRef={compassNeedleRef} />
           ) : (
             <ReferenceStageCanvas compassNeedleRef={compassNeedleRef} />
           )}
@@ -145,6 +155,9 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
 
         {/* Free IoT Wiring Sandbox Builder & Real-time Fault Alerts */}
         <SandboxPanel />
+
+        {/* Interactive Click-to-Explode IoT Parts & Detailed Step-by-Step Wiring Panel */}
+        {!sandboxMode && <ExplodeWiringPanel lessonId={lesson.id} />}
 
         {/* Selected Component floating inspector in Sandbox Mode */}
         {sandboxMode && selectedDef && selectedInst && (
@@ -244,7 +257,12 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
         )}
 
         {/* Compact Interactive Bench Controls (hidden in Sandbox mode) */}
-        {!sandboxMode && <LessonControlsBar lesson={lesson} />}
+        {!sandboxMode &&
+          (lesson.id === 'smartgrip' ? (
+            <SmartGripControlsBar />
+          ) : (
+            <LessonControlsBar lesson={lesson} />
+          ))}
 
         {/* Bottom-Center Reference Viewbar */}
         <div className="viewbar" id="viewbar" role="toolbar" aria-label="3D view">
@@ -327,6 +345,27 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
               <path d="M7.5 11.5h9" />
             </svg>
           </button>
+
+          {!sandboxMode && (
+            <button
+              type="button"
+              className={`explode-toggle-btn${explodedWiringOpen ? ' is-toggled' : ''}`}
+              title={
+                language === 'th'
+                  ? 'แยกชิ้นส่วน IoT ดูวิธีต่อสายแบบละเอียด'
+                  : 'Explode IoT parts & detailed wiring guide'
+              }
+              aria-label="Explode parts and detailed wiring"
+              aria-pressed={explodedWiringOpen}
+              onClick={toggleExplodedWiring}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="8.5" y="8.5" width="7" height="7" rx="1.2" />
+                <path d="M4 4l4 4M20 4l-4 4M4 20l4-4M20 20l-4-4M4 7.5V4h3.5M20 7.5V4h-3.5M4 16.5V20h3.5M20 16.5V20h-3.5" />
+              </svg>
+              <span>{language === 'th' ? 'แยกชิ้นส่วน' : 'Explode'}</span>
+            </button>
+          )}
 
           <button
             type="button"

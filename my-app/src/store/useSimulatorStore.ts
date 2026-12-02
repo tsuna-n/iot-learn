@@ -20,6 +20,16 @@ import {
   computeSimulationSnapshot,
   formatSerialLine,
 } from '../engine/simulationEngine.ts'
+import {
+  type SmartGripRgbPolarity,
+  type SmartGripSimState,
+  type SmartGripThresholds,
+  type SmartGripViewMode,
+  calibrateSmartGripBaseline,
+  createInitialSmartGripState,
+  formatSmartGripSerialLine,
+  stepSmartGripSimulation,
+} from '../engine/smartGripSim.ts'
 
 export interface StagePartItem {
   id: string
@@ -103,6 +113,16 @@ interface SimulatorStoreState {
   infoExpanded: boolean
   codeExpanded: boolean
 
+  // SmartGrip dedicated authoritative state
+  smartGrip: SmartGripSimState
+  smartGripView: SmartGripViewMode
+  smartGripSectionIdx: number
+  smartGripCodeMode: 'complete' | 'section'
+  smartGripSelectedPart: string | null
+  smartGripHoveredPart: string | null
+  smartGripFocusedWireId: string | null
+  explodedWiringOpen: boolean
+
   // Actions
   selectLesson: (lessonId: string) => void
   nextLesson: () => void
@@ -151,6 +171,27 @@ interface SimulatorStoreState {
   setCodeExpanded: (open: boolean) => void
   resetLayout: () => void
   clearSerial: () => void
+
+  // SmartGrip actions
+  setSmartGripView: (view: SmartGripViewMode) => void
+  setSmartGripSection: (idx: number, syncView?: SmartGripViewMode) => void
+  setSmartGripCodeMode: (mode: 'complete' | 'section') => void
+  setSmartGripFingerPressure: (fingerIdx: 0 | 1 | 2, value: number) => void
+  setSmartGripMasterPressure: (value: number) => void
+  setSmartGripPower: (on: boolean) => void
+  setSmartGripUsbCharging: (charging: boolean) => void
+  setSmartGripExercise: (active: boolean) => void
+  setSmartGripCalibPressed: (pressed: boolean) => void
+  triggerSmartGripCalibration: () => void
+  resetSmartGrip: () => void
+  setSmartGripThresholds: (partial: Partial<SmartGripThresholds>) => void
+  setSmartGripRgbPolarity: (polarity: SmartGripRgbPolarity) => void
+  setSmartGripSelectedPart: (partId: string | null) => void
+  setSmartGripHoveredPart: (partId: string | null) => void
+  setSmartGripFocusedWireId: (wireId: string | null) => void
+  setExplodedWiringOpen: (open: boolean) => void
+  toggleExplodedWiring: () => void
+  stepSmartGrip: (dtMs: number) => void
 }
 
 function readCompleted(): string[] {
@@ -277,6 +318,15 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
   infoExpanded: false,
   codeExpanded: false,
 
+  smartGrip: createInitialSmartGripState(),
+  smartGripView: 'assembled',
+  smartGripSectionIdx: 0,
+  smartGripCodeMode: 'complete',
+  smartGripSelectedPart: null,
+  smartGripHoveredPart: null,
+  smartGripFocusedWireId: null,
+  explodedWiringOpen: false,
+
   selectLesson(lessonId) {
     const lesson = getLessonById(lessonId)
     const nextInput = lesson.initialInput ?? 0
@@ -302,6 +352,10 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       selectedComponentId: null,
       hoveredComponentId: null,
       selectedStagePart: null,
+      smartGripSelectedPart: null,
+      smartGripHoveredPart: null,
+      smartGripFocusedWireId: null,
+      explodedWiringOpen: false,
       tracedLine: null,
       activeParamPopover: null,
       cameraCommand: { seq: state.cameraCommand.seq + 1, type: 'reset' },
@@ -361,7 +415,10 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
         { code: state.keypadCode, doorOpenedAt },
         params,
       )
-      const bootLine = formatSerialLine(snap, true)
+      const bootLine =
+        lesson.simulation === 'smartgrip'
+          ? formatSmartGripSerialLine(state.smartGrip, true)
+          : formatSerialLine(snap, true)
       const nextLogs = bootLine
         ? [
             ...state.serialLogs.slice(-39),
@@ -413,6 +470,7 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       doorOpenedAt: null,
       snapshot: snap,
       serialLogs: [],
+      ...(lesson.simulation === 'smartgrip' ? { smartGrip: createInitialSmartGripState() } : {}),
     })
   },
 
@@ -420,8 +478,119 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
     const state = get()
     if (!state.running || state.startedAt === null) return
     const elapsed = Math.max(0, now - state.startedAt)
+    const dtMs = Math.max(10, Math.min(200, elapsed - state.elapsed || 90))
     const lesson = getLessonById(state.activeLessonId)
     const params = state.sketchParams[lesson.id] ?? {}
+
+    if (lesson.simulation === 'smartgrip') {
+      const nextSg = stepSmartGripSimulation(state.smartGrip, dtMs)
+      const snap = computeSimulationSnapshot(
+        lesson,
+        true,
+        elapsed,
+        nextSg.gripPercent,
+        { code: '', doorOpenedAt: null },
+        params,
+      )
+      // Synchronize exact live SmartGrip GPIOs into snapshot for PinoutTable
+      snap.status = !nextSg.powerOn
+        ? 'Power OFF (0 V)'
+        : `Grip ${nextSg.gripPercent}% · LED ${nextSg.zone.toUpperCase()} · Reps ${nextSg.repCount}${nextSg.motorActive ? ' · Motor ON' : ''}`
+      snap.active = nextSg.motorActive
+      snap.color = nextSg.rgbHex
+      snap.adcRaw = nextSg.adcSmoothed[1]
+      snap.gpioStates['0'] = {
+        pin: 'GPIO 0',
+        mode: 'ADC',
+        high: nextSg.fingerPercent[0] >= 50,
+        voltage: nextSg.adcVolts[0],
+        analogRaw: nextSg.adcSmoothed[0],
+        note: `FSR1 ${nextSg.fingerPercent[0]}% (${nextSg.adcSmoothed[0]})`,
+      }
+      snap.gpioStates['1'] = {
+        pin: 'GPIO 1',
+        mode: 'ADC',
+        high: nextSg.fingerPercent[1] >= 50,
+        voltage: nextSg.adcVolts[1],
+        analogRaw: nextSg.adcSmoothed[1],
+        note: `FSR2 ${nextSg.fingerPercent[1]}% (${nextSg.adcSmoothed[1]})`,
+      }
+      snap.gpioStates['3'] = {
+        pin: 'GPIO 3',
+        mode: 'ADC',
+        high: nextSg.fingerPercent[2] >= 50,
+        voltage: nextSg.adcVolts[2],
+        analogRaw: nextSg.adcSmoothed[2],
+        note: `FSR3 ${nextSg.fingerPercent[2]}% (${nextSg.adcSmoothed[2]})`,
+      }
+      snap.gpioStates['4'] = {
+        pin: 'GPIO 4',
+        mode: 'PWM',
+        high: nextSg.powerOn && nextSg.rgbGpioPwm[0] > 127,
+        voltage: nextSg.powerOn ? Number(((nextSg.rgbGpioPwm[0] / 255) * 3.3).toFixed(2)) : 0,
+        dutyPercent: Math.round((nextSg.rgbGpioPwm[0] / 255) * 100),
+        note: `RGB R PWM=${nextSg.rgbGpioPwm[0]}`,
+      }
+      snap.gpioStates['5'] = {
+        pin: 'GPIO 5',
+        mode: 'PWM',
+        high: nextSg.powerOn && nextSg.rgbGpioPwm[1] > 127,
+        voltage: nextSg.powerOn ? Number(((nextSg.rgbGpioPwm[1] / 255) * 3.3).toFixed(2)) : 0,
+        dutyPercent: Math.round((nextSg.rgbGpioPwm[1] / 255) * 100),
+        note: `RGB G PWM=${nextSg.rgbGpioPwm[1]}`,
+      }
+      snap.gpioStates['6'] = {
+        pin: 'GPIO 6',
+        mode: 'PWM',
+        high: nextSg.powerOn && nextSg.rgbGpioPwm[2] > 127,
+        voltage: nextSg.powerOn ? Number(((nextSg.rgbGpioPwm[2] / 255) * 3.3).toFixed(2)) : 0,
+        dutyPercent: Math.round((nextSg.rgbGpioPwm[2] / 255) * 100),
+        note: `RGB B PWM=${nextSg.rgbGpioPwm[2]}`,
+      }
+      snap.gpioStates['7'] = {
+        pin: 'GPIO 7',
+        mode: 'OUTPUT',
+        high: nextSg.motorActive,
+        voltage: nextSg.mosfetGateVolts,
+        note: nextSg.motorActive ? 'AO3400 Gate HIGH (Motor ON)' : 'AO3400 Gate LOW',
+      }
+      snap.gpioStates['10'] = {
+        pin: 'GPIO 10',
+        mode: 'INPUT_PULLUP',
+        high: nextSg.powerOn && !nextSg.calibButtonPressed,
+        voltage: nextSg.powerOn ? (nextSg.calibButtonPressed ? 0 : 3.3) : 0,
+        note: nextSg.calibButtonPressed ? 'Calibrating (LOW)' : 'Idle (HIGH)',
+      }
+      snap.gpioStates['3V3'] = {
+        pin: '3V3',
+        mode: 'POWER',
+        high: nextSg.powerOn,
+        voltage: nextSg.powerOn ? 3.3 : 0,
+        note: nextSg.powerOn ? 'Buck-Boost 3.3 V active' : 'Slide switch OFF (0 V)',
+      }
+
+      const bucket = Math.floor(elapsed / 650)
+      if (bucket > lastSerialTickBucket) {
+        lastSerialTickBucket = bucket
+        const line = formatSmartGripSerialLine(nextSg, false)
+        set({
+          elapsed,
+          input: nextSg.gripPercent,
+          smartGrip: nextSg,
+          snapshot: snap,
+          serialLogs: [
+            ...state.serialLogs.slice(-49),
+            { id: state.serialSeq, timestamp: formatClock(elapsed), text: line, kind: 'data' },
+          ],
+          serialSeq: state.serialSeq + 1,
+        })
+        return
+      }
+
+      set({ elapsed, input: nextSg.gripPercent, smartGrip: nextSg, snapshot: snap })
+      return
+    }
+
     const snap = computeSimulationSnapshot(
       lesson,
       true,
@@ -590,7 +759,21 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       }
     }
     const extraResistor = key === 'ohms' && typeof value === 'number' ? { resistorOhms: value } : {}
-    set({ lessonValues: nextValues, sketchParams: nextSketchParams, ...extraResistor })
+    let nextSmartGrip = state.smartGrip
+    if (lessonId === 'smartgrip' && typeof value === 'number') {
+      const cfg = { ...state.smartGrip.config, thresholds: { ...state.smartGrip.config.thresholds } }
+      if (key === 'greenMin') cfg.thresholds.greenMin = value
+      else if (key === 'redMin') cfg.thresholds.redMin = value
+      else if (key === 'hysteresis') cfg.thresholds.hysteresis = value
+      else if (key === 'smoothPct') cfg.smoothingAlpha = Math.max(0.05, Math.min(1, value / 100))
+      nextSmartGrip = stepSmartGripSimulation({ ...state.smartGrip, config: cfg }, 0)
+    }
+    set({
+      lessonValues: nextValues,
+      sketchParams: nextSketchParams,
+      smartGrip: nextSmartGrip,
+      ...extraResistor,
+    })
   },
 
   setTracedLine(trace) {
@@ -752,5 +935,179 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
 
   clearSerial() {
     set({ serialLogs: [] })
+  },
+
+  setSmartGripView(view) {
+    set({ smartGripView: view })
+  },
+
+  setSmartGripSection(idx, syncView) {
+    set({
+      smartGripSectionIdx: Math.max(0, Math.min(9, idx)),
+      ...(syncView ? { smartGripView: syncView } : {}),
+    })
+  },
+
+  setSmartGripCodeMode(mode) {
+    set({ smartGripCodeMode: mode })
+  },
+
+  setSmartGripFingerPressure(fingerIdx, value) {
+    const state = get()
+    const clamped = Math.max(0, Math.min(100, Number(value) || 0))
+    const nextRaw: [number, number, number] = [...state.smartGrip.rawFingerPressure] as [number, number, number]
+    nextRaw[fingerIdx] = clamped
+    const nextSg = stepSmartGripSimulation({ ...state.smartGrip, rawFingerPressure: nextRaw }, 50)
+    set({ smartGrip: nextSg, input: nextSg.gripPercent })
+  },
+
+  setSmartGripMasterPressure(value) {
+    const state = get()
+    const clamped = Math.max(0, Math.min(100, Number(value) || 0))
+    // Slight natural ergonomic finger distribution (Index 96%, Middle 100%, Ring 88%) while hitting 0% & 100% cleanly
+    const nextRaw: [number, number, number] =
+      clamped <= 0
+        ? [0, 0, 0]
+        : clamped >= 100
+          ? [100, 100, 100]
+          : [
+              Math.round(Math.min(100, clamped * 0.98)),
+              Math.round(clamped),
+              Math.round(Math.min(100, clamped * 0.92)),
+            ]
+    const nextSg = stepSmartGripSimulation({ ...state.smartGrip, rawFingerPressure: nextRaw }, 50)
+    set({ smartGrip: nextSg, input: nextSg.gripPercent })
+  },
+
+  setSmartGripPower(on) {
+    const state = get()
+    const nextSg = stepSmartGripSimulation({ ...state.smartGrip, powerOn: on }, 50)
+    set({ smartGrip: nextSg, input: nextSg.gripPercent })
+  },
+
+  setSmartGripUsbCharging(charging) {
+    const state = get()
+    const nextSg = stepSmartGripSimulation({ ...state.smartGrip, usbCharging: charging }, 50)
+    set({ smartGrip: nextSg })
+  },
+
+  setSmartGripExercise(active) {
+    const state = get()
+    const nextSg = stepSmartGripSimulation(
+      {
+        ...state.smartGrip,
+        exerciseActive: active,
+        ...(active ? { repPhase: 'idle', repPhaseMs: 0 } : {}),
+      },
+      0,
+    )
+    set({ smartGrip: nextSg })
+  },
+
+  setSmartGripCalibPressed(pressed) {
+    const state = get()
+    const nextSg = stepSmartGripSimulation(
+      { ...state.smartGrip, calibButtonPressed: pressed },
+      pressed ? 60 : 20,
+    )
+    set({ smartGrip: nextSg, input: nextSg.gripPercent })
+  },
+
+  triggerSmartGripCalibration() {
+    const state = get()
+    const nextSg = calibrateSmartGripBaseline(state.smartGrip)
+    set({
+      smartGrip: nextSg,
+      input: nextSg.gripPercent,
+      ...(state.running
+        ? {
+            serialLogs: [
+              ...state.serialLogs.slice(-49),
+              {
+                id: state.serialSeq,
+                timestamp: formatClock(state.elapsed),
+                text: `[CAL] GPIO10 LOW -> Baseline zeroed: [${nextSg.baselineAdc.join(', ')}]`,
+                kind: 'system' as const,
+              },
+            ],
+            serialSeq: state.serialSeq + 1,
+          }
+        : {}),
+    })
+  },
+
+  resetSmartGrip() {
+    const state = get()
+    const fresh = createInitialSmartGripState(state.smartGrip.config)
+    set({ smartGrip: fresh, input: 0 })
+  },
+
+  setSmartGripThresholds(partial) {
+    const state = get()
+    const nextThresholds = { ...state.smartGrip.config.thresholds, ...partial }
+    const nextCfg = { ...state.smartGrip.config, thresholds: nextThresholds }
+    const nextSg = stepSmartGripSimulation({ ...state.smartGrip, config: nextCfg }, 0)
+    const currVals = state.lessonValues.smartgrip ?? {}
+    set({
+      smartGrip: nextSg,
+      lessonValues: {
+        ...state.lessonValues,
+        smartgrip: {
+          ...currVals,
+          greenMin: nextThresholds.greenMin,
+          redMin: nextThresholds.redMin,
+          hysteresis: nextThresholds.hysteresis,
+        },
+      },
+    })
+  },
+
+  setSmartGripRgbPolarity(polarity) {
+    const state = get()
+    const nextCfg = { ...state.smartGrip.config, rgbPolarity: polarity }
+    const nextSg = stepSmartGripSimulation({ ...state.smartGrip, config: nextCfg }, 0)
+    set({ smartGrip: nextSg })
+  },
+
+  setSmartGripSelectedPart(partId) {
+    set({ smartGripSelectedPart: partId, selectedComponentId: partId })
+  },
+
+  setSmartGripHoveredPart(partId) {
+    set({ smartGripHoveredPart: partId, hoveredComponentId: partId })
+  },
+
+  setSmartGripFocusedWireId(wireId) {
+    set({ smartGripFocusedWireId: wireId })
+  },
+
+  setExplodedWiringOpen(open) {
+    const state = get()
+    if (state.activeLessonId === 'smartgrip') {
+      set({
+        explodedWiringOpen: open,
+        smartGripFocusedWireId: open ? state.smartGripFocusedWireId : null,
+        smartGripView: open
+          ? state.smartGripView === 'assembled' || state.smartGripView === 'interactive'
+            ? 'exploded'
+            : state.smartGripView
+          : state.smartGripView === 'exploded'
+            ? 'assembled'
+            : state.smartGripView,
+      })
+    } else {
+      set({ explodedWiringOpen: open })
+    }
+  },
+
+  toggleExplodedWiring() {
+    get().setExplodedWiringOpen(!get().explodedWiringOpen)
+  },
+
+  stepSmartGrip(dtMs) {
+    const state = get()
+    if (state.activeLessonId !== 'smartgrip') return
+    const nextSg = stepSmartGripSimulation(state.smartGrip, dtMs)
+    set({ smartGrip: nextSg, input: nextSg.gripPercent })
   },
 }))
