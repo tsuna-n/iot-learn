@@ -9,6 +9,7 @@ import {
   renderPlainRefCode,
 } from './data/referenceLessonsData.js'
 import { SMARTGRIP_META, SMARTGRIP_REF_LESSON } from './data/smartGripData.ts'
+import { GENUFLEX_META, GENUFLEX_REF_LESSON } from './data/genuFlexData.ts'
 
 const LESSON_META_BY_REF_ID = {
   board: { id: 'meet-esp32', simulation: 'board', category: 'Getting started' },
@@ -40,13 +41,22 @@ const LESSON_META_BY_REF_ID = {
     initialInput: 0,
     inputLabel: 'Grip intensity',
   },
+  'genu-flex': {
+    id: 'genu-flex',
+    simulation: 'genu-flex',
+    category: GENUFLEX_META.category.en,
+    difficulty: GENUFLEX_META.difficulty.en,
+    description: GENUFLEX_META.description.en,
+    initialInput: 35,
+    inputLabel: 'Knee angle',
+  },
 }
 
 function stripTags(html) {
   return String(html ?? '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').trim()
 }
 
-export const lessons = [...REFERENCE_LESSONS_RAW, SMARTGRIP_REF_LESSON].map((ref) => {
+export const lessons = [...REFERENCE_LESSONS_RAW, SMARTGRIP_REF_LESSON, GENUFLEX_REF_LESSON].map((ref) => {
   const meta = LESSON_META_BY_REF_ID[ref.id] ?? {
     id: ref.id,
     simulation: ref.sim,
@@ -67,12 +77,23 @@ export const lessons = [...REFERENCE_LESSONS_RAW, SMARTGRIP_REF_LESSON].map((ref
           '18650 Li-Ion + TP4056 USB-C + Slide Switch + 3.3V Buck-Boost',
           '3D-Printed Grip Enclosure + EVA Grip Padding',
         ]
-      : Array.from(
-          new Set([
-            'ESP32 DevKit V1',
-            ...ref.callouts.map((c) => stripTags(c.title)).filter(Boolean),
-          ]),
-        )
+      : ref.id === 'genu-flex'
+        ? [
+            'ESP32-C3 Super Mini (16-pin)',
+            '2× MPU6050 GY-521 IMU Modules (Thigh 0x68 + Shin 0x69)',
+            'AS5600 Magnetic Rotary Position Sensor (0x36) + Diametric Magnet',
+            'OLED SSD1306 0.96" I2C Display (0x3C)',
+            'Calibration Push Button (GPIO3) + Status LED (GPIO6) + 220 Ω',
+            '2× 100 kΩ Battery Divider Resistors (GPIO0) + 100 µF & 0.1 µF Capacitors',
+            '18650 Battery + Protected TP4056 USB-C + 2-Pin Switch + 3.3V Buck-Boost',
+            '3D-Printed Enclosure (proposed 155×38×42 mm) + Knee Frame + 12-Level Knob + Straps',
+          ]
+        : Array.from(
+            new Set([
+              'ESP32 DevKit V1',
+              ...ref.callouts.map((c) => stripTags(c.title)).filter(Boolean),
+            ]),
+          )
   const wiring = ref.pinout.map(([pin, to, what]) => `${pin} → ${to}. ${what}`)
   const goal = ref.example?.[0] ? stripTags(ref.example[0]) : stripTags(ref.lede)
 

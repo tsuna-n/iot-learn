@@ -47,7 +47,7 @@ export interface SandboxLiveEvaluation {
 }
 
 export interface SandboxTemplate {
-  id: 'blank' | 'traffic-light' | 'alarm-buzzer' | 'servo-indicator' | 'smartgrip-lab'
+  id: 'blank' | 'traffic-light' | 'alarm-buzzer' | 'servo-indicator' | 'smartgrip-lab' | 'genuflex-lab'
   name: string
   badge: string
   description: string
@@ -216,6 +216,67 @@ export const SANDBOX_TEMPLATES: SandboxTemplate[] = [
       { id: 'tpl-sg20', fromComponentId: 'diode-1', fromPinId: 'cathode', toComponentId: 'motor-1', toPinId: 'pos', color: '#dc4a38', lift: 0.85 },
     ],
     defaultGpioModes: { '4': 'LOW', '5': 'LOW', '18': 'HIGH', '19': 'HIGH' },
+    defaultGpioPwm: {},
+  },
+  {
+    id: 'genuflex-lab',
+    name: 'GENU-Flex Lab (2× MPU6050 + AS5600 + OLED)',
+    badge: 'GENU-Flex',
+    description: 'วงจร GENU-Flex ครบชุด: บัส I2C (GPIO4/5) ต่อ MPU6050 ต้นขา (0x68) + หน้าแข้ง (0x69) + AS5600 (0x36) + OLED (0x3C) + C 100µF/0.1µF + LED/ปุ่มสอบเทียบ',
+    components: [
+      ...makeBaseBench(),
+      { id: 'mpu-thigh', definitionId: 'mpu6050-module', transform: { position: { x: -1.4, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'mpu-shin', definitionId: 'mpu6050-module', transform: { position: { x: 0.7, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'as5600-1', definitionId: 'as5600-module', transform: { position: { x: 2.8, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'oled-1', definitionId: 'oled', transform: { position: { x: 5.0, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'resistor-led', definitionId: 'resistor', transform: { position: tplBbPos(13, 'c'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { ohms: 220 } },
+      { id: 'led-status', definitionId: 'led', transform: { position: tplBbPos(17.5, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: { color: '#22c55e', ledIndex: 0 } },
+      { id: 'cap-100uf', definitionId: 'capacitor-100uf', transform: { position: tplBbPos(20.5, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'cap-100nf', definitionId: 'capacitor-100nf', transform: { position: tplBbPos(20.5, 'c'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+      { id: 'btn-calib', definitionId: 'tactile-button', transform: { position: { x: -0.6, y: 0, z: 3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }, properties: {} },
+    ],
+    wires: [
+      // Regulated 3.3V & common GND rails
+      { id: 'tpl-gf1', fromComponentId: 'esp32-1', fromPinId: '3V3', toComponentId: 'bb-1', toPinId: 'top_pos1', color: '#dc4a38', lift: 1.2 },
+      { id: 'tpl-gf2', fromComponentId: 'esp32-1', fromPinId: 'GND', toComponentId: 'bb-1', toPinId: 'top_neg1', color: '#2c3138', lift: 1.0 },
+      // Shared I2C Bus on Breadboard Columns 5 (SDA=GPIO4) & 8 (SCL=GPIO5)
+      { id: 'tpl-gf3', fromComponentId: 'esp32-1', fromPinId: '4', toComponentId: 'bb-1', toPinId: 'a5', color: '#ea7a28', lift: 1.5 },
+      { id: 'tpl-gf4', fromComponentId: 'esp32-1', fromPinId: '5', toComponentId: 'bb-1', toPinId: 'a8', color: '#e0ab24', lift: 1.7 },
+      // Thigh MPU6050 #1 (AD0 -> GND = 0x68)
+      { id: 'tpl-gf5', fromComponentId: 'mpu-thigh', fromPinId: 'vcc', toComponentId: 'bb-1', toPinId: 'top_pos3', color: '#dc4a38', lift: 1.1 },
+      { id: 'tpl-gf6', fromComponentId: 'mpu-thigh', fromPinId: 'gnd', toComponentId: 'bb-1', toPinId: 'top_neg3', color: '#2c3138', lift: 0.95 },
+      { id: 'tpl-gf7', fromComponentId: 'mpu-thigh', fromPinId: 'ad0', toComponentId: 'bb-1', toPinId: 'top_neg4', color: '#2c3138', lift: 0.85 },
+      { id: 'tpl-gf8', fromComponentId: 'mpu-thigh', fromPinId: 'sda', toComponentId: 'bb-1', toPinId: 'b5', color: '#ea7a28', lift: 1.35 },
+      { id: 'tpl-gf9', fromComponentId: 'mpu-thigh', fromPinId: 'scl', toComponentId: 'bb-1', toPinId: 'b8', color: '#e0ab24', lift: 1.45 },
+      // Shin MPU6050 #2 (AD0 -> 3.3V = 0x69)
+      { id: 'tpl-gf10', fromComponentId: 'mpu-shin', fromPinId: 'vcc', toComponentId: 'bb-1', toPinId: 'top_pos7', color: '#dc4a38', lift: 1.1 },
+      { id: 'tpl-gf11', fromComponentId: 'mpu-shin', fromPinId: 'gnd', toComponentId: 'bb-1', toPinId: 'top_neg7', color: '#2c3138', lift: 0.95 },
+      { id: 'tpl-gf12', fromComponentId: 'mpu-shin', fromPinId: 'ad0', toComponentId: 'bb-1', toPinId: 'top_pos8', color: '#825bc4', lift: 0.9 },
+      { id: 'tpl-gf13', fromComponentId: 'mpu-shin', fromPinId: 'sda', toComponentId: 'bb-1', toPinId: 'c5', color: '#ea7a28', lift: 1.3 },
+      { id: 'tpl-gf14', fromComponentId: 'mpu-shin', fromPinId: 'scl', toComponentId: 'bb-1', toPinId: 'c8', color: '#e0ab24', lift: 1.4 },
+      // AS5600 Rotary Magnetic Sensor (0x36)
+      { id: 'tpl-gf15', fromComponentId: 'as5600-1', fromPinId: 'vcc', toComponentId: 'bb-1', toPinId: 'top_pos11', color: '#dc4a38', lift: 1.1 },
+      { id: 'tpl-gf16', fromComponentId: 'as5600-1', fromPinId: 'gnd', toComponentId: 'bb-1', toPinId: 'top_neg11', color: '#2c3138', lift: 0.95 },
+      { id: 'tpl-gf17', fromComponentId: 'as5600-1', fromPinId: 'sda', toComponentId: 'bb-1', toPinId: 'd5', color: '#ea7a28', lift: 1.5 },
+      { id: 'tpl-gf18', fromComponentId: 'as5600-1', fromPinId: 'scl', toComponentId: 'bb-1', toPinId: 'd8', color: '#e0ab24', lift: 1.6 },
+      // OLED SSD1306 0.96" (0x3C)
+      { id: 'tpl-gf19', fromComponentId: 'oled-1', fromPinId: 'vcc', toComponentId: 'bb-1', toPinId: 'top_pos15', color: '#dc4a38', lift: 1.15 },
+      { id: 'tpl-gf20', fromComponentId: 'oled-1', fromPinId: 'gnd', toComponentId: 'bb-1', toPinId: 'top_neg15', color: '#2c3138', lift: 1.0 },
+      { id: 'tpl-gf21', fromComponentId: 'oled-1', fromPinId: 'sda', toComponentId: 'bb-1', toPinId: 'e5', color: '#ea7a28', lift: 1.65 },
+      { id: 'tpl-gf22', fromComponentId: 'oled-1', fromPinId: 'scl', toComponentId: 'bb-1', toPinId: 'e8', color: '#e0ab24', lift: 1.75 },
+      // Status LED (GPIO 18 -> 220Ω -> Green LED -> GND) & Calibration Button (GPIO 19 -> GND)
+      { id: 'tpl-gf23', fromComponentId: 'esp32-1', fromPinId: '18', toComponentId: 'resistor-led', toPinId: 'a', color: '#389861', lift: 1.9 },
+      { id: 'tpl-gf24', fromComponentId: 'resistor-led', fromPinId: 'b', toComponentId: 'led-status', toPinId: 'anode', color: '#389861', lift: 0.65 },
+      { id: 'tpl-gf25', fromComponentId: 'led-status', fromPinId: 'cathode', toComponentId: 'bb-1', toPinId: 'top_neg17', color: '#2c3138', lift: 0.6 },
+      { id: 'tpl-gf26', fromComponentId: 'esp32-1', fromPinId: '19', toComponentId: 'btn-calib', toPinId: 'sig', color: '#2d70c4', lift: 1.35 },
+      { id: 'tpl-gf27', fromComponentId: 'btn-calib', fromPinId: 'gnd', toComponentId: 'bb-1', toPinId: 'top_neg23', color: '#2c3138', lift: 1.2 },
+      // Power Rail Decoupling Capacitors (100 µF + 0.1 µF across 3.3V & GND)
+      { id: 'tpl-gf28', fromComponentId: 'cap-100uf', fromPinId: 'pos', toComponentId: 'bb-1', toPinId: 'top_pos20', color: '#dc4a38', lift: 0.6 },
+      { id: 'tpl-gf29', fromComponentId: 'cap-100uf', fromPinId: 'neg', toComponentId: 'bb-1', toPinId: 'top_neg21', color: '#2c3138', lift: 0.55 },
+      { id: 'tpl-gf30', fromComponentId: 'cap-100nf', fromPinId: 'a', toComponentId: 'bb-1', toPinId: 'top_pos22', color: '#dc4a38', lift: 0.65 },
+      { id: 'tpl-gf31', fromComponentId: 'cap-100nf', fromPinId: 'b', toComponentId: 'bb-1', toPinId: 'top_neg22', color: '#2c3138', lift: 0.55 },
+    ],
+    defaultGpioModes: { '4': 'HIGH', '5': 'HIGH', '18': 'BLINK', '19': 'LOW' },
     defaultGpioPwm: {},
   },
 ]
@@ -462,6 +523,32 @@ export function evaluateSandboxCircuit(
       if (adcPin) gpioTargetMap.get(adcPin)?.push(`${label} (${c.id})`)
       const energized = Boolean(running && safeToPower && vccRoots.has(p1Root))
       componentStates[c.id] = { energized, intensity: energized ? 0.8 : 0, drivenByPin: adcPin }
+    } else if (c.definitionId === 'mpu6050-module' || c.definitionId === 'as5600-module') {
+      const vccRoot = signalUf.find(`${c.id}:vcc`)
+      const gndRoot = uf.find(`${c.id}:gnd`)
+      const sdaPin = findDrivingGpioForRoot(signalUf.find(`${c.id}:sda`))
+      const sclPin = findDrivingGpioForRoot(signalUf.find(`${c.id}:scl`))
+      if (sdaPin) gpioTargetMap.get(sdaPin)?.push(`${label} SDA (${c.id})`)
+      if (sclPin) gpioTargetMap.get(sclPin)?.push(`${label} SCL (${c.id})`)
+      const energized = Boolean(running && safeToPower && vccRoots.has(vccRoot) && gndRoots.has(gndRoot))
+      if (energized) anyActive = true
+      componentStates[c.id] = {
+        energized,
+        intensity: energized ? 1 : 0,
+        drivenByPin: sdaPin ?? sclPin,
+        currentMa: energized ? (c.definitionId === 'mpu6050-module' ? 3.8 : 6.5) : 0,
+      }
+    } else if (c.definitionId === 'capacitor-100uf' || c.definitionId === 'capacitor-100nf') {
+      const pA = c.definitionId === 'capacitor-100uf' ? 'pos' : 'a'
+      const pB = c.definitionId === 'capacitor-100uf' ? 'neg' : 'b'
+      const rA = uf.find(`${c.id}:${pA}`)
+      const rB = uf.find(`${c.id}:${pB}`)
+      const energized = Boolean(
+        running &&
+          safeToPower &&
+          ((vccRoots.has(rA) && gndRoots.has(rB)) || (vccRoots.has(rB) && gndRoots.has(rA))),
+      )
+      componentStates[c.id] = { energized, intensity: energized ? 1 : 0, drivenByPin: null }
     } else if (c.definitionId === 'led') {
       const anodeRoot = signalUf.find(`${c.id}:anode`)
       const cathodeRoot = signalUf.find(`${c.id}:cathode`)

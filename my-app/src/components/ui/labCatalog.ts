@@ -494,7 +494,7 @@ export const LAB_CATALOG: LabHardwareItem[] = [
   {
     key: 'res-100k',
     definitionId: 'resistor',
-    name: 'ตัวต้านทาน 100 kΩ (Gate Pull-Down)',
+    name: 'ตัวต้านทาน 100 kΩ (Gate / แบ่งแรงดันแบต)',
     model: 'CF-100K 1/4W',
     spec: '±5% · น้ำตาล-ดำ-เหลือง',
     category: 'passive',
@@ -664,6 +664,86 @@ export const LAB_CATALOG: LabHardwareItem[] = [
         <path d="M26 52v14M40 52v14M54 52v14" stroke="#8a929e" stroke-width="3" stroke-linecap="round"/>
         <rect x="16" y="32" width="48" height="20" rx="3" fill="#cfd6df" stroke="#192030" stroke-width="2.4"/>
         <rect x="42" y="18" width="14" height="16" rx="2" fill="#232a36" stroke="#192030" stroke-width="2.2"/>
+      </svg>
+    `),
+  },
+  // ============================================================================
+  // GENU-Flex Rehabilitation & I2C Sensing Hardware Kit (5 new Lab components)
+  // ============================================================================
+  {
+    key: 'mpu6050-module',
+    definitionId: 'mpu6050-module',
+    name: 'เซ็นเซอร์วัดความเอียง 6 แกน MPU6050 (IMU)',
+    model: 'MPU6050 GY-521',
+    spec: '3.3V I2C · AD0=GND(0x68) / 3V3(0x69)',
+    category: 'sensor',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="14" y="18" width="52" height="38" rx="4" fill="#1d4f8c" stroke="#192030" stroke-width="2.4"/>
+        <rect x="32" y="29" width="16" height="16" rx="2" fill="#1b202b" stroke="#94a3b8" stroke-width="1.4"/>
+        <circle cx="22" cy="26" r="3" fill="#22c55e"/>
+        <path d="M20 56v11M30 56v11M40 56v11M50 56v11M60 56v11" stroke="#d4a84f" stroke-width="2.8" stroke-linecap="round"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'as5600-module',
+    definitionId: 'as5600-module',
+    name: 'เซ็นเซอร์แม่เหล็กวัดมุมหมุน AS5600 (12-Bit)',
+    model: 'AS5600 Rotary 0x36',
+    spec: '3.3V I2C · 0x36 · แม่เหล็กขั้วข้าง 12 ระดับ',
+    category: 'sensor',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="16" y="14" width="48" height="44" rx="5" fill="#f1f5f9" stroke="#192030" stroke-width="2.4"/>
+        <circle cx="40" cy="34" r="13" fill="#dc4a38" stroke="#192030" stroke-width="2"/>
+        <path d="M40 21 A13 13 0 0 1 40 47 Z" fill="#2d70c4" stroke="#192030" stroke-width="1.6"/>
+        <path d="M20 58v10M30 58v10M40 58v10M50 58v10M60 58v10" stroke="#d4a84f" stroke-width="2.8" stroke-linecap="round"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'res-4k7',
+    definitionId: 'resistor',
+    name: 'ตัวต้านทาน 4.7 kΩ (I2C Pull-Up)',
+    model: 'CF-4K7 1/4W',
+    spec: '±5% · เหลือง-ม่วง-แดง',
+    category: 'passive',
+    props: { ohms: 4700 },
+    thumbSvg: resistorThumb('#eab308', '#8b5cf6', '#d64a3a'),
+  },
+  {
+    key: 'capacitor-100uf',
+    definitionId: 'capacitor-100uf',
+    name: 'ตัวเก็บประจุ 100 µF 16V (กันไฟตก Wi-Fi)',
+    model: 'ECAP-100uF 16V',
+    spec: 'Electrolytic · ขาบวก(+) / แถบขาวลบ(−)',
+    category: 'passive',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <path d="M33 50v20M47 50v15" stroke="#8a929e" stroke-width="3.2" stroke-linecap="round"/>
+        <rect x="25" y="16" width="30" height="36" rx="6" fill="#1e293b" stroke="#192030" stroke-width="2.4"/>
+        <rect x="44" y="18" width="9" height="32" rx="2" fill="#cbd5e1"/>
+        <text x="48.5" y="38" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="13" fill="#1e293b">−</text>
+      </svg>
+    `),
+  },
+  {
+    key: 'capacitor-100nf',
+    definitionId: 'capacitor-100nf',
+    name: 'ตัวเก็บประจุเซรามิก 0.1 µF (104 Bypass)',
+    model: 'MLCC-104 50V',
+    spec: 'Non-Polarized · กรองไฟ 3.3V / ADC',
+    category: 'passive',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <path d="M33 48v20M47 48v20" stroke="#8a929e" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="40" cy="34" r="16" fill="#eab308" stroke="#192030" stroke-width="2.4"/>
+        <text x="40" y="39" text-anchor="middle" font-family="monospace" font-weight="800" font-size="12" fill="#192030">104</text>
       </svg>
     `),
   },

@@ -17,9 +17,16 @@ import {
   SMARTGRIP_WIRES,
   type SmartGripWireSpec,
 } from '../three/smartgrip/smartGripLayout.ts'
+import {
+  GENUFLEX_PART_MAP,
+  GENUFLEX_WIRES,
+  type GenuFlexWireGroup,
+  type GenuFlexWireSpec,
+} from '../three/genuflex/genuFlexLayout.ts'
 import { renderRichText } from './RichText.tsx'
 
 type SmartGripWireGroup = 'all' | 'power' | 'fsr' | 'rgb' | 'motor' | 'button'
+type GenuWireFilter = 'all' | GenuFlexWireGroup
 
 const WIRE_GROUPS: Array<{ id: SmartGripWireGroup; en: string; th: string }> = [
   { id: 'all', en: `All (${SMARTGRIP_WIRES.length})`, th: `ทั้งหมด (${SMARTGRIP_WIRES.length})` },
@@ -29,6 +36,40 @@ const WIRE_GROUPS: Array<{ id: SmartGripWireGroup; en: string; th: string }> = [
   { id: 'motor', en: 'MOSFET Motor', th: 'มอเตอร์' },
   { id: 'button', en: 'Calib Btn', th: 'ปุ่มสอบเทียบ' },
 ]
+
+const GENU_WIRE_GROUPS: Array<{ id: GenuWireFilter; en: string; th: string }> = [
+  { id: 'all', en: `All (${GENUFLEX_WIRES.length})`, th: `ทั้งหมด (${GENUFLEX_WIRES.length})` },
+  { id: 'power', en: 'Power', th: 'ภาคจ่ายไฟ' },
+  { id: 'i2c', en: 'I2C Bus', th: 'บัส I2C' },
+  { id: 'ad0', en: 'AD0 Strap', th: 'กำหนด AD0' },
+  { id: 'io', en: 'Btn & LED', th: 'ปุ่ม/LED' },
+  { id: 'vbat', en: 'VBAT ADC', th: 'วัดแบต' },
+]
+
+function getGenuWireTip(wire: GenuFlexWireSpec, isTh: boolean): string {
+  switch (wire.group) {
+    case 'power':
+      return isTh
+        ? '18650 (3.0–4.2V) ต้องผ่าน TP4056 → สวิตช์ → Buck-Boost 3.3V + C 100µF/0.1µF ห้ามต่อแบตเข้า 3V3 ตรง!'
+        : '18650 (3.0–4.2V) MUST go through TP4056 → Switch → 3.3V Buck-Boost + 100µF/0.1µF caps (never direct to 3V3).'
+    case 'i2c':
+      return isTh
+        ? 'บัส I2C ร่วมที่ GPIO4 (SDA) และ GPIO5 (SCL) ความเร็ว 100 kHz — ตรวจ R Pull-up ของทุกบอร์ดก่อนใส่เพิ่ม'
+        : 'Shared 100 kHz I2C bus on GPIO4 (SDA) & GPIO5 (SCL). Check on-board module pull-ups before adding external resistors.'
+    case 'ad0':
+      return isTh
+        ? 'ต่อ AD0 ของ MPU6050 ต้นขาลง GND (0x68) และหน้าแข้งเข้า 3.3V (0x69) เพื่อป้องกันแอดเดรส I2C ชนกัน'
+        : 'Strap Thigh MPU6050 AD0 → GND (0x68) and Shin MPU6050 AD0 → 3.3V (0x69) to prevent I2C address collision.'
+    case 'io':
+      return isTh
+        ? 'ปุ่มสอบเทียบต่อ GPIO3 (INPUT_PULLUP) ลง GND · LED สถานะต่อ GPIO6 → 220 Ω → LED → GND'
+        : 'Calibration button wires GPIO3 (INPUT_PULLUP) → GND; Status LED uses GPIO6 → 220 Ω → LED → GND.'
+    case 'vbat':
+      return isTh
+        ? 'วงจรแบ่งแรงดัน 100 kΩ / 100 kΩ หารแรงดันแบตลงครึ่งหนึ่ง (≤2.1V) ปลอดภัยสำหรับ ADC1 ที่ขา GPIO0'
+        : '100 kΩ / 100 kΩ voltage divider halves VBAT (≤2.1 V max) safely into ESP32-C3 ADC1 on GPIO0.'
+  }
+}
 
 function getWireTip(wire: SmartGripWireSpec, isTh: boolean): string {
   switch (wire.group) {
@@ -65,6 +106,11 @@ export function ExplodeWiringPanel({ lessonId }: { lessonId: string }) {
   const focusedWireId = useSimulatorStore((s) => s.smartGripFocusedWireId)
   const setFocusedWireId = useSimulatorStore((s) => s.setSmartGripFocusedWireId)
   const setSmartGripSelectedPart = useSimulatorStore((s) => s.setSmartGripSelectedPart)
+  const genuFlexView = useSimulatorStore((s) => s.genuFlexView)
+  const setGenuFlexView = useSimulatorStore((s) => s.setGenuFlexView)
+  const genuFocusedWireId = useSimulatorStore((s) => s.genuFlexFocusedWireId)
+  const setGenuFocusedWireId = useSimulatorStore((s) => s.setGenuFlexFocusedWireId)
+  const setGenuSelectedPart = useSimulatorStore((s) => s.setGenuFlexSelectedPart)
   const dispatchStageAction = useSimulatorStore((s) => s.dispatchStageAction)
   const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
 
@@ -73,10 +119,12 @@ export function ExplodeWiringPanel({ lessonId }: { lessonId: string }) {
   const loadTemplate = useSandboxStore((s) => s.loadTemplate)
 
   const [wireGroup, setWireGroup] = useState<SmartGripWireGroup>('all')
+  const [genuWireGroup, setGenuWireGroup] = useState<GenuWireFilter>('all')
   const [activeLessonStep, setActiveLessonStep] = useState<number>(0)
 
   const isTh = language === 'th'
   const isSmartGrip = lessonId === 'smartgrip'
+  const isGenuFlex = lessonId === 'genu-flex'
   const refLesson = useMemo(() => getRefLesson(lessonId), [lessonId])
   const scene = useMemo(() => getLessonScene(lessonId), [lessonId])
 
@@ -84,15 +132,43 @@ export function ExplodeWiringPanel({ lessonId }: { lessonId: string }) {
     () => (wireGroup === 'all' ? SMARTGRIP_WIRES : SMARTGRIP_WIRES.filter((w) => w.group === wireGroup)),
     [wireGroup],
   )
+  const filteredGenuWires = useMemo(
+    () => (genuWireGroup === 'all' ? GENUFLEX_WIRES : GENUFLEX_WIRES.filter((w) => w.group === genuWireGroup)),
+    [genuWireGroup],
+  )
 
   const focusedWire = useMemo(
     () => (focusedWireId ? SMARTGRIP_WIRES.find((w) => w.id === focusedWireId) ?? null : null),
     [focusedWireId],
   )
+  const focusedGenuWire = useMemo(
+    () => (genuFocusedWireId ? GENUFLEX_WIRES.find((w) => w.id === genuFocusedWireId) ?? null : null),
+    [genuFocusedWireId],
+  )
 
   if (!open) return null
 
   const lessonRows = isSmartGrip && isTh ? SMARTGRIP_TH_PINOUT : refLesson.pinout
+
+  function selectGenuWire(wire: GenuFlexWireSpec) {
+    setGenuFocusedWireId(wire.id)
+    setGenuSelectedPart(wire.fromPart)
+    if (genuFlexView !== 'wiring' && genuFlexView !== 'exploded') {
+      setGenuFlexView('wiring')
+    }
+  }
+
+  function stepGenuWire(delta: -1 | 1) {
+    if (filteredGenuWires.length === 0) return
+    const currIdx = genuFocusedWireId ? filteredGenuWires.findIndex((w) => w.id === genuFocusedWireId) : -1
+    const nextIdx =
+      currIdx < 0
+        ? delta > 0
+          ? 0
+          : filteredGenuWires.length - 1
+        : (currIdx + delta + filteredGenuWires.length) % filteredGenuWires.length
+    selectGenuWire(filteredGenuWires[nextIdx])
+  }
 
   function selectSmartGripWire(wire: SmartGripWireSpec) {
     setFocusedWireId(wire.id)
@@ -114,12 +190,26 @@ export function ExplodeWiringPanel({ lessonId }: { lessonId: string }) {
     selectSmartGripWire(filteredWires[nextIdx])
   }
 
-  function openInLab(mode: 'fsr-divider' | 'mosfet-motor' | 'smartgrip-lab' | 'lesson-clone') {
+  function openInLab(
+    mode:
+      | 'fsr-divider'
+      | 'mosfet-motor'
+      | 'smartgrip-lab'
+      | 'genuflex-dual-imu'
+      | 'genuflex-as5600-oled'
+      | 'genuflex-lab'
+      | 'lesson-clone',
+  ) {
     setOpen(false)
-    if (mode === 'fsr-divider' || mode === 'mosfet-motor') {
+    if (
+      mode === 'fsr-divider' ||
+      mode === 'mosfet-motor' ||
+      mode === 'genuflex-dual-imu' ||
+      mode === 'genuflex-as5600-oled'
+    ) {
       summonBeginnerKit(mode, boardVariant)
-    } else if (mode === 'smartgrip-lab') {
-      loadTemplate('smartgrip-lab', boardVariant)
+    } else if (mode === 'smartgrip-lab' || mode === 'genuflex-lab') {
+      loadTemplate(mode, boardVariant)
     } else {
       cloneFromLesson(lessonId, boardVariant)
     }
@@ -137,7 +227,7 @@ export function ExplodeWiringPanel({ lessonId }: { lessonId: string }) {
           <span className="ewp-kicker">
             {isTh ? '🧩 แยกชิ้นส่วน · วิธีต่อสายแบบละเอียด' : '🧩 EXPLODED PARTS · DETAILED WIRING'}
           </span>
-          <h3>{isSmartGrip ? 'SmartGrip (ESP32-C3)' : refLesson.heading}</h3>
+          <h3>{isSmartGrip ? 'SmartGrip (ESP32-C3)' : isGenuFlex ? 'GENU-Flex (ESP32-C3)' : refLesson.heading}</h3>
         </div>
         <button
           type="button"
@@ -274,6 +364,131 @@ export function ExplodeWiringPanel({ lessonId }: { lessonId: string }) {
               </button>
               <button type="button" className="is-accent" onClick={() => openInLab('smartgrip-lab')}>
                 {isTh ? '⚡ เปิดวงจร SmartGrip ใน LAB' : '⚡ Open SmartGrip in Lab'}
+              </button>
+            </div>
+          </div>
+        </>
+      ) : isGenuFlex ? (
+        <>
+          <div className="ewp-mode-bar">
+            <button
+              type="button"
+              className={genuFlexView === 'exploded' ? 'is-active' : undefined}
+              onClick={() => setGenuFlexView('exploded')}
+            >
+              {isTh ? '🧩 แยกชิ้นส่วน 3 มิติ' : '🧩 3D Exploded'}
+            </button>
+            <button
+              type="button"
+              className={genuFlexView === 'wiring' ? 'is-active' : undefined}
+              onClick={() => setGenuFlexView('wiring')}
+            >
+              {isTh ? '🔌 กางวงจรดูสาย' : '🔌 Flat Wiring'}
+            </button>
+            {genuFocusedWireId && (
+              <button
+                type="button"
+                className="ewp-clear-btn"
+                onClick={() => setGenuFocusedWireId(null)}
+              >
+                {isTh ? 'แสดงทุกเส้น' : 'Show All'}
+              </button>
+            )}
+          </div>
+
+          <div className="ewp-group-chips" role="tablist">
+            {GENU_WIRE_GROUPS.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                role="tab"
+                aria-selected={genuWireGroup === g.id}
+                className={genuWireGroup === g.id ? 'is-active' : undefined}
+                onClick={() => {
+                  setGenuWireGroup(g.id)
+                  setGenuFocusedWireId(null)
+                }}
+              >
+                {isTh ? g.th : g.en}
+              </button>
+            ))}
+          </div>
+
+          <div className="ewp-stepper-bar">
+            <button type="button" onClick={() => stepGenuWire(-1)} aria-label="Previous wire">
+              ‹ {isTh ? 'เส้นก่อนหน้า' : 'Prev Wire'}
+            </button>
+            <span>
+              {focusedGenuWire
+                ? `${filteredGenuWires.findIndex((w) => w.id === focusedGenuWire.id) + 1} / ${filteredGenuWires.length}`
+                : isTh
+                  ? `คลิกเลือกทีละเส้น (${filteredGenuWires.length})`
+                  : `Click a wire (${filteredGenuWires.length})`}
+            </span>
+            <button type="button" onClick={() => stepGenuWire(1)} aria-label="Next wire">
+              {isTh ? 'เส้นถัดไป' : 'Next Wire'} ›
+            </button>
+          </div>
+
+          {focusedGenuWire && (
+            <div className="ewp-focus-card" role="status" aria-live="polite">
+              <div className="ewp-focus-top">
+                <span className="wire-dot" style={{ ['--c' as string]: focusedGenuWire.color }} />
+                <strong>{isTh ? focusedGenuWire.label.th : focusedGenuWire.label.en}</strong>
+              </div>
+              <div className="ewp-focus-pins">
+                <code>
+                  {GENUFLEX_PART_MAP.get(focusedGenuWire.fromPart)?.shortLabel} · {focusedGenuWire.fromPin}
+                </code>
+                <span>➔</span>
+                <code>
+                  {GENUFLEX_PART_MAP.get(focusedGenuWire.toPart)?.shortLabel} · {focusedGenuWire.toPin}
+                </code>
+              </div>
+              <p className="ewp-focus-tip">{getGenuWireTip(focusedGenuWire, isTh)}</p>
+            </div>
+          )}
+
+          <ol className="ewp-wire-list">
+            {filteredGenuWires.map((wire, idx) => {
+              const isSel = genuFocusedWireId === wire.id
+              const fromName = GENUFLEX_PART_MAP.get(wire.fromPart)?.shortLabel ?? wire.fromPart
+              const toName = GENUFLEX_PART_MAP.get(wire.toPart)?.shortLabel ?? wire.toPart
+              return (
+                <li key={wire.id}>
+                  <button
+                    type="button"
+                    className={`ewp-wire-item${isSel ? ' is-selected' : ''}`}
+                    onClick={() => selectGenuWire(wire)}
+                  >
+                    <span className="ewp-step-idx">{idx + 1}</span>
+                    <span className="wire-dot" style={{ ['--c' as string]: wire.color }} />
+                    <span className="ewp-wire-text">
+                      <b>{isTh ? wire.label.th : wire.label.en}</b>
+                      <small>
+                        {fromName} [{wire.fromPin}] ➔ {toName} [{wire.toPin}] · {wire.net}
+                      </small>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+
+          {/* 1-Click Send GENU-Flex Practice Kits to Free IoT Lab */}
+          <div className="ewp-lab-footer">
+            <span className="ewp-lab-label">
+              {isTh ? '⚡ นำอุปกรณ์ GENU-Flex ไปทดลองต่อสายเองที่ IoT LAB:' : '⚡ Practice GENU-Flex wiring in Free IoT Lab:'}
+            </span>
+            <div className="ewp-lab-btns">
+              <button type="button" onClick={() => openInLab('genuflex-dual-imu')}>
+                {isTh ? '🦵 ฝึกต่อ Dual IMU (0x68/69)' : '🦵 Dual IMU Kit'}
+              </button>
+              <button type="button" onClick={() => openInLab('genuflex-as5600-oled')}>
+                {isTh ? '🧲 ฝึกต่อ AS5600+OLED' : '🧲 AS5600 + OLED Kit'}
+              </button>
+              <button type="button" className="is-accent" onClick={() => openInLab('genuflex-lab')}>
+                {isTh ? '⚡ เปิดวงจร GENU-Flex ใน LAB' : '⚡ Open GENU-Flex in Lab'}
               </button>
             </div>
           </div>

@@ -9,6 +9,7 @@ import {
   buildRawReferenceSchematic,
 } from './referenceSchematicsEngine.js'
 import { buildSmartGripSchematic } from './smartGripSchematic.ts'
+import { buildGenuFlexSchematic } from './genuFlexSchematic.ts'
 
 export type { BuiltReferenceSchematic }
 
@@ -20,6 +21,9 @@ export function buildReferenceSchematic(
   const merged = { ...getDefaultLessonValues(lesson), ...(values ?? {}) }
   if (lesson.refId === 'smartgrip' || lesson.lessonId === 'smartgrip') {
     return buildSmartGripSchematic(merged, width)
+  }
+  if (lesson.refId === 'genu-flex' || lesson.lessonId === 'genu-flex') {
+    return buildGenuFlexSchematic(merged, width)
   }
   return buildRawReferenceSchematic(lesson, merged, width)
 }

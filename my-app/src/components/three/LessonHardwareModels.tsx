@@ -209,6 +209,7 @@ function ohmsToStageBands(ohms: number): [string, string, string, string] {
   if (val === 220) return ['red', 'red', 'brown', 'gold']
   if (val === 330) return ['orange', 'orange', 'brown', 'gold']
   if (val === 1000) return ['brown', 'black', 'red', 'gold']
+  if (val === 4700) return ['yellow', 'violet', 'red', 'gold']
   if (val === 10000) return ['brown', 'black', 'orange', 'gold']
   if (val === 470) return ['yellow', 'orange', 'brown', 'gold']
   const digits = ['black', 'brown', 'red', 'orange', 'yellow', 'yellow', 'orange', 'red', 'brown', 'black']

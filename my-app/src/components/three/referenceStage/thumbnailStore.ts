@@ -49,7 +49,9 @@ import {
   setWaterPumpLamp,
 } from './stageEngine.js'
 
-const STAGE_BUILTIN_THUMB_KEYS = Object.keys(THUMB_WIDTHS).filter((k) => k !== 'smartgrip')
+const STAGE_BUILTIN_THUMB_KEYS = Object.keys(THUMB_WIDTHS).filter(
+  (k) => k !== 'smartgrip' && k !== 'genuflex',
+)
 const ALL_THUMB_KEYS = Object.keys(THUMB_WIDTHS)
 
 function buildSmartGripThumb(): CustomThumbSpec {
@@ -102,6 +104,69 @@ function buildSmartGripThumb(): CustomThumbSpec {
 
       root.add(frontShell, backShell, rgbCap, calBtn)
       return { group: root, az: 28, el: 20, pad: 1.12, shadow: [28, 22, 0] }
+    },
+  }
+}
+
+function buildGenuFlexThumb(): CustomThumbSpec {
+  return {
+    key: 'genuflex',
+    width: THUMB_WIDTHS.genuflex ?? 96,
+    height: 78,
+    build() {
+      const root = new THREE.Group()
+      const aluMat = new THREE.MeshStandardMaterial({ color: '#6b829b', metalness: 0.65, roughness: 0.34 })
+      const strapMat = new THREE.MeshStandardMaterial({ color: '#243449', roughness: 0.82 })
+      const shellMat = new THREE.MeshStandardMaterial({ color: '#efe7da', roughness: 0.64 })
+
+      // Upper thigh strut + strap
+      const upperBar = new THREE.Mesh(new THREE.BoxGeometry(24, 3.2, 3.2), aluMat)
+      upperBar.position.set(-12, 26, 0)
+      const thighStrap = new THREE.Mesh(new THREE.TorusGeometry(6.8, 1.5, 10, 22), strapMat)
+      thighStrap.rotation.y = Math.PI / 2
+      thighStrap.position.set(-16, 26, -4.5)
+
+      // Lower bent shin strut + strap (~55 deg flexion)
+      const lowerGroup = new THREE.Group()
+      lowerGroup.position.set(0, 26, 0)
+      lowerGroup.rotation.z = -0.98
+      const lowerBar = new THREE.Mesh(new THREE.BoxGeometry(22, 3.0, 3.0), aluMat)
+      lowerBar.position.set(11, 0, 0)
+      const shinStrap = new THREE.Mesh(new THREE.TorusGeometry(5.6, 1.4, 10, 22), strapMat)
+      shinStrap.rotation.y = Math.PI / 2
+      shinStrap.position.set(14, 0, -4.2)
+      const shinImu = new THREE.Mesh(
+        new THREE.BoxGeometry(6.2, 4.4, 1.8),
+        new THREE.MeshStandardMaterial({ color: '#1b5ca8', roughness: 0.45 }),
+      )
+      shinImu.position.set(14, 0, 2.5)
+      lowerGroup.add(lowerBar, shinStrap, shinImu)
+
+      // Knee resistance drum + 12-level orange knob
+      const drum = new THREE.Mesh(
+        new THREE.CylinderGeometry(7.2, 7.6, 4.4, 24),
+        new THREE.MeshStandardMaterial({ color: '#1f2d42', metalness: 0.48, roughness: 0.38 }),
+      )
+      drum.rotation.x = Math.PI / 2
+      drum.position.set(0, 26, 1.6)
+      const knob = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.4, 4.8, 3.2, 20),
+        new THREE.MeshStandardMaterial({ color: '#f86b1d', roughness: 0.42 }),
+      )
+      knob.rotation.x = Math.PI / 2
+      knob.position.set(0, 26, 4.8)
+
+      // Enclosure + glowing cyan OLED screen on thigh
+      const enc = new THREE.Mesh(new THREE.BoxGeometry(16, 6.2, 4.6), shellMat)
+      enc.position.set(-12, 30.2, 2.4)
+      const oled = new THREE.Mesh(
+        new THREE.BoxGeometry(9.6, 4.2, 0.8),
+        new THREE.MeshStandardMaterial({ color: '#0b111c', emissive: '#38bdf8', emissiveIntensity: 0.7 }),
+      )
+      oled.position.set(-12, 30.2, 4.9)
+
+      root.add(upperBar, thighStrap, lowerGroup, drum, knob, enc, oled)
+      return { group: root, az: 24, el: 18, pad: 1.12, shadow: [36, 20, 0] }
     },
   }
 }
@@ -668,6 +733,120 @@ export const LAB_THUMB_SPECS: CustomThumbSpec[] = [
       return { group: g, az: 26, el: 28, pad: 1.16, shadow: [18, 10, 0] }
     },
   },
+  // GENU-Flex IoT Lab 3D isometric thumbnails (5 items)
+  { key: 'res-4k7', build: () => buildResistorThumb(['yellow', 'violet', 'red', 'gold']) },
+  {
+    key: 'mpu6050-module',
+    build: () => {
+      const g = new THREE.Group()
+      const pcb = new THREE.Mesh(
+        new THREE.BoxGeometry(22, 1.6, 16.5),
+        new THREE.MeshStandardMaterial({ color: '#1d4f8c', roughness: 0.48 }),
+      )
+      pcb.position.y = 1.6
+      const ic = new THREE.Mesh(
+        new THREE.BoxGeometry(5.6, 1.4, 5.6),
+        new THREE.MeshStandardMaterial({ color: '#181c26', roughness: 0.42 }),
+      )
+      ic.position.set(0, 3.0, -1.0)
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.9, 1.2),
+        new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#22c55e', emissiveIntensity: 1.5 }),
+      )
+      led.position.set(-6.4, 2.8, 1.8)
+      const header = new THREE.Mesh(
+        new THREE.BoxGeometry(17.5, 1.8, 2.4),
+        new THREE.MeshStandardMaterial({ color: '#1f2430', roughness: 0.55 }),
+      )
+      header.position.set(0, 2.8, 6.4)
+      const gold = new THREE.MeshStandardMaterial({ color: '#d8ab4e', metalness: 0.85, roughness: 0.22 })
+      for (const x of [-6.8, -3.4, 0, 3.4, 6.8]) {
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 4.2, 8), gold)
+        pin.position.set(x, 3.8, 6.4)
+        g.add(pin)
+      }
+      g.add(pcb, ic, led, header)
+      return { group: g, az: 28, el: 34, pad: 1.12, shadow: [26, 20, 0] }
+    },
+  },
+  {
+    key: 'as5600-module',
+    build: () => {
+      const g = new THREE.Group()
+      const pcb = new THREE.Mesh(
+        new THREE.BoxGeometry(21, 1.6, 21),
+        new THREE.MeshStandardMaterial({ color: '#eef2f6', roughness: 0.44 }),
+      )
+      pcb.position.y = 1.6
+      const ic = new THREE.Mesh(
+        new THREE.BoxGeometry(5.2, 1.3, 6.0),
+        new THREE.MeshStandardMaterial({ color: '#1a202c', roughness: 0.42 }),
+      )
+      ic.position.set(0, 2.9, -1.0)
+      const magN = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.2, 4.2, 2.2, 24, 1, false, 0, Math.PI),
+        new THREE.MeshStandardMaterial({ color: '#dc4a38', metalness: 0.35, roughness: 0.32 }),
+      )
+      magN.position.set(0, 6.4, -1.0)
+      const magS = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.2, 4.2, 2.2, 24, 1, false, Math.PI, Math.PI),
+        new THREE.MeshStandardMaterial({ color: '#2d70c4', metalness: 0.35, roughness: 0.32 }),
+      )
+      magS.position.set(0, 6.4, -1.0)
+      const gold = new THREE.MeshStandardMaterial({ color: '#d8ab4e', metalness: 0.85, roughness: 0.22 })
+      for (const x of [-6.8, -3.4, 0, 3.4, 6.8]) {
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 4.0, 8), gold)
+        pin.position.set(x, 3.6, 8.2)
+        g.add(pin)
+      }
+      g.add(pcb, ic, magN, magS)
+      return { group: g, az: 28, el: 34, pad: 1.12, shadow: [24, 24, 0] }
+    },
+  },
+  {
+    key: 'capacitor-100uf',
+    build: () => {
+      const g = new THREE.Group()
+      const silver = new THREE.MeshStandardMaterial({ color: '#cfd6df', metalness: 0.85, roughness: 0.22 })
+      const l1 = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 5.2, 8), silver)
+      l1.position.set(-2.4, 2.6, 0)
+      const l2 = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 4.4, 8), silver)
+      l2.position.set(2.4, 2.2, 0)
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.8, 4.8, 11.2, 24),
+        new THREE.MeshStandardMaterial({ color: '#17253d', roughness: 0.38, metalness: 0.18 }),
+      )
+      body.position.y = 10.6
+      const stripe = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.92, 4.92, 10.2, 12, 1, true, -0.4, 0.8),
+        new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.34, side: THREE.DoubleSide }),
+      )
+      stripe.position.y = 10.6
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 0.5, 24), silver)
+      top.position.y = 16.3
+      g.add(l1, l2, body, stripe, top)
+      return { group: g, az: 26, el: 22, pad: 1.14, shadow: [14, 14, 0] }
+    },
+  },
+  {
+    key: 'capacitor-100nf',
+    build: () => {
+      const g = new THREE.Group()
+      const silver = new THREE.MeshStandardMaterial({ color: '#cfd6df', metalness: 0.85, roughness: 0.22 })
+      const l1 = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 6.4, 8), silver)
+      l1.position.set(-2.4, 3.2, 0)
+      const l2 = l1.clone()
+      l2.position.x = 2.4
+      const disc = new THREE.Mesh(
+        new THREE.SphereGeometry(4.4, 20, 16),
+        new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.34 }),
+      )
+      disc.scale.set(1.12, 1, 0.48)
+      disc.position.y = 9.4
+      g.add(l1, l2, disc)
+      return { group: g, az: 24, el: 22, pad: 1.16, shadow: [12, 10, 0] }
+    },
+  },
 ]
 
 interface ThumbnailStoreState {
@@ -811,12 +990,14 @@ export function ensureStageThumbnails(stage: BoardStage): Promise<void> {
         },
       })
 
-      // Render SmartGrip custom 3D isometric inked thumbnail matching the other 20 lesson cards
-      await renderCustomThumbnails([buildSmartGripThumb()], {
+      // Render SmartGrip + GENU-Flex custom 3D isometric inked thumbnails matching all other lesson cards
+      await renderCustomThumbnails([buildSmartGripThumb(), buildGenuFlexThumb()], {
         renderer: stage.renderer,
         environment: stage.scene.environment,
-        onEach(key, url) {
-          useThumbnailStore.getState().setUrl(key, url, ALL_THUMB_KEYS.length, ALL_THUMB_KEYS.length)
+        onEach(key, url, done) {
+          useThumbnailStore
+            .getState()
+            .setUrl(key, url, STAGE_BUILTIN_THUMB_KEYS.length + done, ALL_THUMB_KEYS.length)
         },
       })
       useThumbnailStore.getState().markReady()

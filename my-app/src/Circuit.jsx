@@ -12,6 +12,7 @@ import { useSimulatorStore } from './store/useSimulatorStore.ts'
 import { useSandboxStore } from './store/useSandboxStore.ts'
 import { LessonControlsBar } from './components/ui/LessonControlsBar.tsx'
 import { SmartGripControlsBar } from './components/ui/SmartGripControlsBar.tsx'
+import { GenuFlexControlsBar } from './components/ui/GenuFlexControlsBar.tsx'
 import { ExplodeWiringPanel } from './components/ui/ExplodeWiringPanel.tsx'
 import { SchematicPanel } from './components/ui/SchematicPanel.tsx'
 import { SandboxPanel } from './components/ui/SandboxPanel.tsx'
@@ -21,6 +22,9 @@ const ReferenceStageCanvas = lazy(() =>
 )
 const SmartGripCanvas = lazy(() =>
   import('./components/three/smartgrip/SmartGripCanvas.tsx').then((m) => ({ default: m.SmartGripCanvas })),
+)
+const GenuFlexCanvas = lazy(() =>
+  import('./components/three/genuflex/GenuFlexCanvas.tsx').then((m) => ({ default: m.GenuFlexCanvas })),
 )
 const SceneCanvas = lazy(() =>
   import('./components/three/SceneCanvas.tsx').then((m) => ({ default: m.SceneCanvas })),
@@ -101,6 +105,8 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
             />
           ) : lesson.id === 'smartgrip' ? (
             <SmartGripCanvas compassNeedleRef={compassNeedleRef} />
+          ) : lesson.id === 'genu-flex' ? (
+            <GenuFlexCanvas compassNeedleRef={compassNeedleRef} />
           ) : (
             <ReferenceStageCanvas compassNeedleRef={compassNeedleRef} />
           )}
@@ -260,6 +266,8 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
         {!sandboxMode &&
           (lesson.id === 'smartgrip' ? (
             <SmartGripControlsBar />
+          ) : lesson.id === 'genu-flex' ? (
+            <GenuFlexControlsBar />
           ) : (
             <LessonControlsBar lesson={lesson} />
           ))}

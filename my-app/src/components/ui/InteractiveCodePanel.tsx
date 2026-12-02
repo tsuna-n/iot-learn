@@ -17,6 +17,7 @@ import {
   renderLessonCodeTemplate,
 } from '../../data/referenceLessons.ts'
 import { SMARTGRIP_META, SMARTGRIP_SECTIONS, pickLang } from '../../data/smartGripData.ts'
+import { GENUFLEX_META, GENUFLEX_STAGES, pickGenuLang } from '../../data/genuFlexData.ts'
 import type { LessonSceneConfig } from '../../engine/lessonScenes.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
@@ -32,8 +33,9 @@ interface InteractiveCodePanelProps {
 const KEYWORDS = new Set([
   'void', 'int', 'long', 'const', 'for', 'if', 'else', 'while', 'return', 'unsigned', 'bool',
   'float', 'char', 'byte', 'sizeof', 'String', 'Servo', 'WebServer', 'BluetoothSerial',
-  'uint8_t', 'uint32_t', 'esp_now_peer_info_t', 'esp_now_recv_info_t', 'Adafruit_NeoPixel',
-  'Adafruit_SSD1306', 'Adafruit_SH1106G', 'Keypad', 'AccelStepper',
+  'uint8_t', 'uint16_t', 'uint32_t', 'constexpr', 'esp_now_peer_info_t', 'esp_now_recv_info_t', 'Adafruit_NeoPixel',
+  'Adafruit_SSD1306', 'Adafruit_SH1106G', 'Adafruit_MPU6050', 'sensors_event_t', 'Keypad', 'AccelStepper',
+  'Wire', 'BLEDevice', 'BLEServer', 'WiFiClientSecure', 'HTTPClient',
   'HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'INPUT_PULLDOWN', 'LED_BUILTIN',
   'WL_CONNECTED', 'WIFI_STA', 'SSD1306_SWITCHCAPVCC', 'SSD1306_WHITE', 'SH110X_WHITE',
   'DRIVER', 'PI', 'true', 'false',
@@ -166,9 +168,14 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
   const smartGripCodeMode = useSimulatorStore((s) => s.smartGripCodeMode)
   const setSmartGripCodeMode = useSimulatorStore((s) => s.setSmartGripCodeMode)
   const smartGripSectionIdx = useSimulatorStore((s) => s.smartGripSectionIdx)
+  const genuFlexCodeMode = useSimulatorStore((s) => s.genuFlexCodeMode)
+  const setGenuFlexCodeMode = useSimulatorStore((s) => s.setGenuFlexCodeMode)
+  const genuFlexStageIdx = useSimulatorStore((s) => s.genuFlexStageIdx)
 
   const isSmartGrip = !sandboxMode && lessonId === 'smartgrip'
+  const isGenuFlex = !sandboxMode && lessonId === 'genu-flex'
   const activeSmartGripSection = SMARTGRIP_SECTIONS[smartGripSectionIdx] ?? SMARTGRIP_SECTIONS[0]
+  const activeGenuFlexStage = GENUFLEX_STAGES[genuFlexStageIdx] ?? GENUFLEX_STAGES[0]
   const refLesson = useMemo(() => getRefLesson(lessonId), [lessonId])
   const currentValues = useMemo(
     () => ({
@@ -183,8 +190,22 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
     if (isSmartGrip && smartGripCodeMode === 'section') {
       return activeSmartGripSection.arduinoCode
     }
+    if (isGenuFlex && genuFlexCodeMode === 'stage') {
+      return activeGenuFlexStage.arduinoCode
+    }
     return renderLessonCodeTemplate(refLesson, currentValues)
-  }, [sandboxMode, sketch, isSmartGrip, smartGripCodeMode, activeSmartGripSection, refLesson, currentValues])
+  }, [
+    sandboxMode,
+    sketch,
+    isSmartGrip,
+    smartGripCodeMode,
+    activeSmartGripSection,
+    isGenuFlex,
+    genuFlexCodeMode,
+    activeGenuFlexStage,
+    refLesson,
+    currentValues,
+  ])
 
   const lines = useMemo(() => templateSource.split('\n'), [templateSource])
 
@@ -224,7 +245,9 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
       ? sketch
       : isSmartGrip && smartGripCodeMode === 'section'
         ? activeSmartGripSection.arduinoCode
-        : renderLessonCodePlain(refLesson, currentValues)
+        : isGenuFlex && genuFlexCodeMode === 'stage'
+          ? activeGenuFlexStage.arduinoCode
+          : renderLessonCodePlain(refLesson, currentValues)
     try {
       await navigator.clipboard.writeText(effectiveSketch)
       setCopied(true)
@@ -327,6 +350,25 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
                 type="button"
                 className="sg-code-mode-btn"
                 onClick={() => setSmartGripCodeMode('complete')}
+              >
+                {language === 'th' ? 'กลับไปโค้ดเต็ม' : 'Full Sketch'}
+              </button>
+            )}
+          </div>
+        )}
+        {isGenuFlex && (
+          <div className="sg-code-notice" role="note">
+            <span>
+              {genuFlexCodeMode === 'stage'
+                ? `${pickGenuLang(activeGenuFlexStage.title, language)} · `
+                : 'ESP32-C3 Arduino (115200 baud) · '}
+              {pickGenuLang(GENUFLEX_META.simulatorNotice, language)}
+            </span>
+            {genuFlexCodeMode === 'stage' && (
+              <button
+                type="button"
+                className="sg-code-mode-btn"
+                onClick={() => setGenuFlexCodeMode('complete')}
               >
                 {language === 'th' ? 'กลับไปโค้ดเต็ม' : 'Full Sketch'}
               </button>

@@ -279,6 +279,25 @@ export function LessonThumb({
           <path d="M68 28c4 4 4 14 0 18M74 24c6 6 6 20 0 26" fill="none" stroke="#f86b1d" strokeWidth="2.2" />
         </g>
       )}
+
+      {simulation === 'genu-flex' && (
+        <g stroke={INK} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          {/* Upper thigh strut + strap */}
+          <rect x="12" y="21" width="38" height="10" rx="4" fill="#6b829b" />
+          <rect x="17" y="15" width="9" height="22" rx="3" fill="#243449" />
+          {/* 3D enclosure + cyan OLED screen */}
+          <rect x="27" y="13" width="22" height="14" rx="3" fill="#efe7da" />
+          <rect x="30" y="16" width="16" height="8" rx="1.5" fill="#0ea5e9" />
+          {/* Lower shin strut bent at ~65 deg + Shin MPU6050 */}
+          <path d="M51 28 L66 64 L57 67 L42 32 Z" fill="#6b829b" />
+          <rect x="53" y="45" width="12" height="9" rx="2" fill="#1d63b8" />
+          {/* Rotary knee hinge drum + 12-level orange knob */}
+          <circle cx="48" cy="28" r="11" fill="#243449" />
+          <circle cx="48" cy="28" r="6" fill="#f86b1d" />
+          {/* Flexion arc indicator */}
+          <path d="M64 26 A18 18 0 0 1 70 46" fill="none" stroke="#27a689" strokeWidth="2.2" strokeDasharray="3 2" />
+        </g>
+      )}
     </svg>
   )
 }

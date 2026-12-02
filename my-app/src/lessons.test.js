@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { lessons } from './lessons.js'
 
-test('the curriculum offers twenty-one distinct experiments in a beginner-to-advanced order', () => {
-  const kinds = ['board', 'blink', 'switch', 'wifi', 'buzzer', 'touch', 'ring', 'rgb', 'light', 'distance', 'motor', 'gate', 'bluetooth', 'espnow', 'parking', 'pump', 'keypad', 'solar', 'radar', 'robot', 'smartgrip']
+test('the curriculum offers twenty-two distinct experiments in a beginner-to-advanced order', () => {
+  const kinds = ['board', 'blink', 'switch', 'wifi', 'buzzer', 'touch', 'ring', 'rgb', 'light', 'distance', 'motor', 'gate', 'bluetooth', 'espnow', 'parking', 'pump', 'keypad', 'solar', 'radar', 'robot', 'smartgrip', 'genu-flex']
 
   assert.deepEqual(lessons.map(({ simulation }) => simulation), kinds)
   assert.equal(new Set(lessons.map(({ id }) => id)).size, kinds.length)

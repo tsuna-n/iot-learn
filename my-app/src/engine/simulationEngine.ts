@@ -351,6 +351,8 @@ export function formatSerialLine(snapshot: SimulationSnapshot, isBootLine = fals
         return 'ESP-NOW initialized on STA interface (broadcast peer added)'
       case 'smartgrip':
         return '[ESP32-C3] SmartGrip booted @ 115200 baud · FSR(GPIO0/1/3) RGB-CA(GPIO4/5/6) MOT(GPIO7) CAL(GPIO10)'
+      case 'genu-flex':
+        return '[ESP32-C3] GENU-Flex v3.0.0-edu @ 115200 baud | I2C(SDA=4,SCL=5): 0x68 0x69 0x36 0x3C'
       default:
         return `[ESP32] Setup complete · ${snapshot.kind.toUpperCase()} active`
     }
@@ -401,6 +403,10 @@ export function formatSerialLine(snapshot: SimulationSnapshot, isBootLine = fals
       const pct = Math.round(snapshot.input)
       const zone = pct >= 80 ? 'RED' : pct >= 35 ? 'GREEN' : 'BLUE'
       return `FSR=[${snapshot.adcRaw},${snapshot.adcRaw},${snapshot.adcRaw}] Grip=${pct}% | LED=${zone} MOT=${pct >= 80 ? 'ON' : 'OFF'}`
+    }
+    case 'genu-flex': {
+      const ang = Math.round(snapshot.angle)
+      return `ANG=${ang}.0deg REP=0/15 AS5600=1365(L${snapshot.level || 4}) BAT=85% WIFI`
     }
     default:
       return snapshot.status

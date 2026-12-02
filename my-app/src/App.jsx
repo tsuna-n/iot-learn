@@ -30,12 +30,20 @@ import { LessonCarousel } from './components/ui/LessonCarousel.tsx'
 import { StatusHeader } from './components/ui/StatusHeader.tsx'
 import { ScenerySvg } from './components/ui/ScenerySvg.tsx'
 import { SmartGripCurriculumPanel } from './components/ui/SmartGripCurriculumPanel.tsx'
+import { GenuFlexCurriculumPanel } from './components/ui/GenuFlexCurriculumPanel.tsx'
+import { GenuFlexDashboardModal } from './components/ui/GenuFlexDashboardModal.tsx'
 import {
   SMARTGRIP_META,
   SMARTGRIP_TH_EXAMPLE,
   SMARTGRIP_TH_SPECS,
   pickLang,
 } from './data/smartGripData.ts'
+import {
+  GENUFLEX_META,
+  GENUFLEX_TH_EXAMPLE,
+  GENUFLEX_TH_SPECS,
+  pickGenuLang,
+} from './data/genuFlexData.ts'
 import {
   BrandLogoSvg,
   ExpandIcon,
@@ -75,6 +83,7 @@ export default function App() {
   const activeDrawer = useSimulatorStore((s) => s.activeDrawer)
   const boardVariant = useSimulatorStore((s) => s.boardVariant)
   const language = useSimulatorStore((s) => s.language)
+  const studioTheme = useSimulatorStore((s) => s.studioTheme)
   const reducedMotion = useSimulatorStore((s) => s.reducedMotion)
   const infoExpanded = useSimulatorStore((s) => s.infoExpanded)
   const codeExpanded = useSimulatorStore((s) => s.codeExpanded)
@@ -140,10 +149,14 @@ export default function App() {
     return () => window.clearTimeout(id)
   }, [])
 
-  // Sync reduced motion class
+  // Sync reduced motion class & light/dark studio theme
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', reducedMotion)
   }, [reducedMotion])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = studioTheme
+  }, [studioTheme])
 
   // Hydrate completed progress from localStorage once
   useEffect(() => {
@@ -226,14 +239,32 @@ export default function App() {
       }
 
   const isSmartGrip = activeLesson.id === 'smartgrip'
-  const exampleSteps = isSmartGrip && language === 'th'
-    ? SMARTGRIP_TH_EXAMPLE
-    : refLesson.example?.length
-      ? refLesson.example
-      : [...scene.exampleNotes, ...activeLesson.wiring]
-  const displaySpecs = isSmartGrip && language === 'th' ? SMARTGRIP_TH_SPECS : refLesson.specs
-  const displayHeading = isSmartGrip ? pickLang(SMARTGRIP_META.title, language) : refLesson.heading
-  const displayLede = isSmartGrip && language === 'th' ? SMARTGRIP_META.description.th : refLesson.lede
+  const isGenuFlex = activeLesson.id === 'genu-flex'
+  const exampleSteps =
+    isSmartGrip && language === 'th'
+      ? SMARTGRIP_TH_EXAMPLE
+      : isGenuFlex && language === 'th'
+        ? GENUFLEX_TH_EXAMPLE
+        : refLesson.example?.length
+          ? refLesson.example
+          : [...scene.exampleNotes, ...activeLesson.wiring]
+  const displaySpecs =
+    isSmartGrip && language === 'th'
+      ? SMARTGRIP_TH_SPECS
+      : isGenuFlex && language === 'th'
+        ? GENUFLEX_TH_SPECS
+        : refLesson.specs
+  const displayHeading = isSmartGrip
+    ? pickLang(SMARTGRIP_META.title, language)
+    : isGenuFlex
+      ? pickGenuLang(GENUFLEX_META.title, language)
+      : refLesson.heading
+  const displayLede =
+    isSmartGrip && language === 'th'
+      ? SMARTGRIP_META.description.th
+      : isGenuFlex && language === 'th'
+        ? GENUFLEX_META.description.th
+        : refLesson.lede
 
   return (
     <>
@@ -464,6 +495,8 @@ export default function App() {
                   <p className="lede">{renderRichText(displayLede)}</p>
                   {isSmartGrip ? (
                     <SmartGripCurriculumPanel />
+                  ) : isGenuFlex ? (
+                    <GenuFlexCurriculumPanel />
                   ) : (
                     <ul className="features">
                       {refLesson.features.map(([iconName, text], i) => (
@@ -523,6 +556,12 @@ export default function App() {
                   {isSmartGrip && (
                     <p className="sg-med-note">{pickLang(SMARTGRIP_META.simulatorNotice, language)}</p>
                   )}
+                  {isGenuFlex && (
+                    <>
+                      <p className="sg-med-note">{pickGenuLang(GENUFLEX_META.enclosureNote, language)}</p>
+                      <p className="sg-med-note">{pickGenuLang(GENUFLEX_META.clinicalDisclaimer, language)}</p>
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -557,6 +596,9 @@ export default function App() {
           </button>
         </footer>
       </div>
+
+      {/* GENU-Flex Real-Time Rehabilitation Dashboard Modal */}
+      {isGenuFlex && <GenuFlexDashboardModal />}
 
       {/* Expanded Vector Schematic Modal */}
       {schematicModalOpen && (

@@ -10,6 +10,7 @@
 import { lessons } from '../../lessons.js'
 import { getRefLesson } from '../../data/referenceLessons.ts'
 import { SMARTGRIP_META, pickLang } from '../../data/smartGripData.ts'
+import { GENUFLEX_META, pickGenuLang } from '../../data/genuFlexData.ts'
 import { ESP32_VARIANTS, type Esp32Variant } from '../../engine/esp32Pinout.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import Tutor from '../../Tutor.jsx'
@@ -61,6 +62,8 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
   const setAudioEnabled = useSimulatorStore((s) => s.setAudioEnabled)
   const language = useSimulatorStore((s) => s.language)
   const setLanguage = useSimulatorStore((s) => s.setLanguage)
+  const studioTheme = useSimulatorStore((s) => s.studioTheme)
+  const setStudioTheme = useSimulatorStore((s) => s.setStudioTheme)
   const resetLayout = useSimulatorStore((s) => s.resetLayout)
   const resetProgress = useSimulatorStore((s) => s.resetProgress)
 
@@ -133,12 +136,18 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
                     </span>
                     <span className="fly-text">
                       <b>
-                        {item.id === 'smartgrip' ? pickLang(SMARTGRIP_META.title, language) : refLesson.title}
+                        {item.id === 'smartgrip'
+                          ? pickLang(SMARTGRIP_META.title, language)
+                          : item.id === 'genu-flex'
+                            ? pickGenuLang(GENUFLEX_META.title, language)
+                            : refLesson.title}
                       </b>
                       <small>
                         {item.id === 'smartgrip'
                           ? `${pickLang(SMARTGRIP_META.category, language)} · ${pickLang(SMARTGRIP_META.difficulty, language)}`
-                          : refLesson.heading}
+                          : item.id === 'genu-flex'
+                            ? `${pickGenuLang(GENUFLEX_META.category, language)} · ${pickGenuLang(GENUFLEX_META.difficulty, language)}`
+                            : refLesson.heading}
                       </small>
                     </span>
                   </button>
@@ -320,6 +329,26 @@ export function OverlayDrawers({ activeLesson }: { activeLesson: LessonObj }) {
                 onClick={() => setCameraProjection('perspective')}
               >
                 Perspective
+              </button>
+            </div>
+          </div>
+
+          <div className="setting-group">
+            <label>{t(language, 'Theme')}</label>
+            <div className="segmented-btns">
+              <button
+                type="button"
+                className={studioTheme === 'light' ? 'is-active' : ''}
+                onClick={() => setStudioTheme('light')}
+              >
+                Light Studio
+              </button>
+              <button
+                type="button"
+                className={studioTheme === 'dark' ? 'is-active' : ''}
+                onClick={() => setStudioTheme('dark')}
+              >
+                Dark Engineering
               </button>
             </div>
           </div>

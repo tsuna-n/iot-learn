@@ -119,6 +119,15 @@ const ACTIVE_POWERED_MODULES = new Set([
   'relay',
   'neopixel-ring',
   'ir-sensor',
+  'mpu6050-module',
+  'as5600-module',
+])
+
+const I2C_BUS_MODULES = new Set([
+  'oled',
+  'lcd',
+  'mpu6050-module',
+  'as5600-module',
 ])
 
 const OUTPUT_ACTUATORS = new Set([
@@ -445,7 +454,8 @@ export function checkElectricalRules(
   for (const [pinKey, drivers] of espGpioDrivers.entries()) {
     const uniqueTargets = new Set(drivers.map((d) => d.targetCompId))
     const pinNum = pinKey.split(':')[1]
-    const isI2cBus = pinNum === '21' || pinNum === '22'
+    const allI2cTargets = drivers.every((d) => I2C_BUS_MODULES.has(d.targetDef))
+    const isI2cBus = pinNum === '21' || pinNum === '22' || allI2cTargets
     if (uniqueTargets.size > 1 && !isI2cBus) {
       faults.push({
         id: `pin-conflict-${pinKey}`,
@@ -569,6 +579,23 @@ export function checkElectricalRules(
       }
     }
 
+    // 5a-genuflex-1. Polarized 100 µF electrolytic capacitor reverse polarity check
+    if (comp.definitionId === 'capacitor-100uf') {
+      const posRoot = compPins.get('pos')
+      const negRoot = compPins.get('neg')
+      if (posRoot && negRoot && gndRoots.has(posRoot) && (v33Roots.has(negRoot) || v5Roots.has(negRoot))) {
+        faults.push({
+          id: `ecap-reverse-${comp.id}`,
+          code: 'reverse-polarity',
+          severity: 'error',
+          title: `ต่อขั้วตัวเก็บประจุ 100 µF กลับด้าน! (${comp.id})`,
+          message: 'ตัวเก็บประจุ Electrolytic มีขั้ว — ขาบวก (+) ต้องต่อเข้า 3V3 และฝั่งแถบสีเงิน (−) ต้องต่อลง GND หากสลับขั้วอาจบวมหรือระเบิดได้',
+          wireIds: [...wiresInNet(posRoot), ...wiresInNet(negRoot)],
+          componentIds: [comp.id],
+        })
+      }
+    }
+
     // 5a. LED checks (polarity & missing current-limiting resistor)
     if (comp.definitionId === 'led') {
       const anodeRoot = compPins.get('anode')
@@ -676,6 +703,44 @@ export function checkElectricalRules(
             componentIds: [comp.id],
           })
         }
+      }
+    }
+  }
+
+  // 6. GENU-Flex Dual MPU6050 I2C Address Collision Check (0x68 vs 0x69 via AD0 pin)
+  const wiredMpus: Array<{ comp: ComponentInstance; addrHex: '0x68' | '0x69'; wireIds: string[] }> = []
+  for (const comp of components) {
+    if (comp.definitionId !== 'mpu6050-module') continue
+    const compPins = new Map<string, string>()
+    for (const w of wires) {
+      if (w.fromComponentId === comp.id) compPins.set(w.fromPinId, uf.find(pinNodeKey(comp, w.fromPinId)))
+      if (w.toComponentId === comp.id) compPins.set(w.toPinId, uf.find(pinNodeKey(comp, w.toPinId)))
+    }
+    if (compPins.size === 0) continue
+    const ad0Root = compPins.get('ad0')
+    // GY-521 pulls AD0 low internally (0x68) unless strapped high to 3.3V (0x69)
+    const addrHex: '0x68' | '0x69' = ad0Root && v33Roots.has(ad0Root) ? '0x69' : '0x68'
+    const relatedWires = Array.from(
+      new Set(Array.from(compPins.values()).flatMap((r) => wiresInNet(r))),
+    )
+    wiredMpus.push({ comp, addrHex, wireIds: relatedWires })
+  }
+  if (wiredMpus.length >= 2) {
+    for (const targetAddr of ['0x68', '0x69'] as const) {
+      const colliding = wiredMpus.filter((m) => m.addrHex === targetAddr)
+      if (colliding.length >= 2) {
+        faults.push({
+          id: `i2c-mpu-collision-${targetAddr}`,
+          code: 'pin-conflict',
+          severity: 'error',
+          title: `แอดเดรส I2C ของ MPU6050 ชนกัน! (${targetAddr} ซ้ำ ${colliding.length} ตัว)`,
+          message:
+            targetAddr === '0x68'
+              ? 'MPU6050 ทั้งคู่ใช้แอดเดรส 0x68 พร้อมกัน (AD0 ลง GND หรือปล่อยลอย) — กรุณาต่อขา AD0 ของตัวที่ 2 เข้าไฟ 3V3 เพื่อเปลี่ยนเป็น 0x69'
+              : 'MPU6050 ทั้งคู่ถูกต่อขา AD0 เข้า 3V3 (0x69 ซ้ำ) — กรุณาต่อขา AD0 ของตัวที่ 1 ลง GND (0x68) และตัวที่ 2 เข้า 3V3 (0x69)',
+          wireIds: Array.from(new Set(colliding.flatMap((m) => m.wireIds))),
+          componentIds: colliding.map((m) => m.comp.id),
+        })
       }
     }
   }

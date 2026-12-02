@@ -7,6 +7,7 @@ const labels = {
   bluetooth: 'Bluetooth link connected', espnow: 'Peer link ready', parking: 'Parking sensor active', pump: 'Moisture monitor active',
   keypad: 'Keypad waiting', solar: 'Light tracker ready', radar: 'Sweep sensor active', robot: 'Servo sequence ready',
   smartgrip: 'SmartGrip ready · Blue zone (0%)',
+  'genu-flex': 'GENU-Flex ready · Knee 35° · Level 4',
 }
 
 export function getSimulation(lesson, running, elapsed = 0, input = 0, interaction = {}) {
@@ -93,6 +94,16 @@ export function getSimulation(lesson, running, elapsed = 0, input = 0, interacti
       state.color = pct >= 80 ? '#e8392e' : pct >= 35 ? '#22c55e' : '#2b7de9'
       state.leds = [Boolean(running && pct >= 80), Boolean(running && pct >= 35 && pct < 80)]
       state.status = `Grip ${pct}% · LED ${zone}${pct >= 80 ? ' · Motor ON' : ''}`
+      break
+    }
+    case 'genu-flex': {
+      const angle = Math.round(value * 1.35)
+      state.angle = angle
+      state.level = Math.max(1, Math.min(12, Math.round(value / 9) + 1))
+      state.active = angle >= 72
+      state.color = angle >= 72 ? '#22c55e' : '#2b7de9'
+      state.leds = [Boolean(running), Boolean(running && angle >= 72)]
+      state.status = `Knee ${angle}° · I2C 0x68/0x69/0x36/0x3C · Level ${state.level}`
       break
     }
     default:

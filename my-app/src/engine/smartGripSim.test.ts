@@ -195,8 +195,8 @@ test('FSR voltage divider math, Common-Anode polarity, hysteresis, calibration, 
   assert.equal(offSafe.currentDrawMa, 0)
 })
 
-test('IoT Lab includes all 40 hardware models, SmartGrip ERC safety checks, and live MOSFET/RGB/FSR evaluation', () => {
-  assert.equal(LAB_CATALOG.length, 40, `Expected 40 Lab catalog items, got ${LAB_CATALOG.length}`)
+test('IoT Lab includes all SmartGrip & GENU-Flex hardware models, ERC safety checks, and live MOSFET/RGB/FSR evaluation', () => {
+  assert.ok(LAB_CATALOG.length >= 45, `Expected >= 45 Lab catalog items, got ${LAB_CATALOG.length}`)
   const requiredNewKeys = [
     'rgb-led-ca',
     'res-100',

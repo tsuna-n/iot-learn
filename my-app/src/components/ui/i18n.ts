@@ -55,7 +55,11 @@ const THAI: Record<string, string> = {
   'Reset progress': 'รีเซ็ตความคืบหน้า',
   Controls: 'การควบคุม',
   'Advanced / Healthcare IoT': 'ขั้นสูง / IoT เพื่อสุขภาพ',
+  'Advanced Healthcare IoT': 'ขั้นสูง / IoT เพื่อสุขภาพ',
   'SmartGrip — Smart Hand Grip Trainer': 'SmartGrip — อุปกรณ์ฝึกแรงบีบมืออัจฉริยะ',
+  'GENU-Flex — Smart Knee Rehabilitation': 'GENU-Flex — อุปกรณ์ฟื้นฟูข้อเข่าอัจฉริยะ',
+  Dashboard: 'แดชบอร์ด',
+  Theme: 'ธีมหน้าจอ',
 }
 
 export function t(lang: string, key: string): string {

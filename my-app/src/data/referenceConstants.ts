@@ -61,6 +61,7 @@ export const THUMB_WIDTHS: Record<string, number> = {
   espnow: 104,
   tank: 84,
   smartgrip: 92,
+  genuflex: 96,
 }
 
 export const LESSON_CARD_WIDTHS: Record<string, number> = {
@@ -85,6 +86,7 @@ export const LESSON_CARD_WIDTHS: Record<string, number> = {
   radar: 230,
   stepper: 318,
   smartgrip: 278,
+  'genu-flex': 284,
 }
 
 export function formatStageNumber(val: number, decimals = 0): string {

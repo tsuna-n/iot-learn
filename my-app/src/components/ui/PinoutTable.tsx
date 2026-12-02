@@ -6,6 +6,7 @@
 import { useMemo } from 'react'
 import { getRefLesson } from '../../data/referenceLessons.ts'
 import { SMARTGRIP_TH_PINOUT } from '../../data/smartGripData.ts'
+import { GENUFLEX_TH_PINOUT } from '../../data/genuFlexData.ts'
 import { validateCircuit } from '../../engine/circuitGraph.ts'
 import { ESP32_VARIANTS } from '../../engine/esp32Pinout.ts'
 import type { LessonSceneConfig } from '../../engine/lessonScenes.ts'
@@ -22,6 +23,7 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
   const refLesson = useMemo(() => getRefLesson(scene.lessonId), [scene.lessonId])
   const effectiveVariant = scene.targetBoard ?? boardVariant
   const isSmartGrip = scene.lessonId === 'smartgrip'
+  const isGenuFlex = scene.lessonId === 'genu-flex'
 
   const report = useMemo(
     () => validateCircuit(scene.components, scene.wires, scene.pinout, effectiveVariant, Boolean(scene.requiresWifi)),
@@ -40,7 +42,12 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
     if (!check.valid) boardWarnings.push(check.message)
   }
 
-  const rows = isSmartGrip && language === 'th' ? SMARTGRIP_TH_PINOUT : refLesson.pinout
+  const rows =
+    isSmartGrip && language === 'th'
+      ? SMARTGRIP_TH_PINOUT
+      : isGenuFlex && language === 'th'
+        ? GENUFLEX_TH_PINOUT
+        : refLesson.pinout
 
   return (
     <div className="pinout-panel">
@@ -50,9 +57,13 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
           ? language === 'th'
             ? 'ผังขาต่อสายสำหรับ ESP32-C3 Super Mini (16 ขา) ของ SmartGrip'
             : 'Verified ESP32-C3 Super Mini (16-pin) hardware wiring map.'
-          : refLesson.refId === 'board'
-            ? 'How the ESP32’s headers are grouped.'
-            : t(language, 'How this circuit is wired.')}
+          : isGenuFlex
+            ? language === 'th'
+              ? 'ผังขาต่อสาย GENU-Flex บน ESP32-C3 Super Mini (I2C: GPIO4/5 · ปุ่ม: GPIO3 · LED: GPIO6 · แบต: GPIO0)'
+              : 'GENU-Flex ESP32-C3 Super Mini wiring map (I2C GPIO4/5 · 0x68/0x69/0x36/0x3C · GPIO3/6/0).'
+            : refLesson.refId === 'board'
+              ? 'How the ESP32’s headers are grouped.'
+              : t(language, 'How this circuit is wired.')}
       </p>
 
       {boardWarnings.length > 0 && (

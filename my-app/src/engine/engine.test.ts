@@ -66,9 +66,9 @@ test('ESP32 variant validator distinguishes Classic ESP32 vs ESP32-C3 accurately
   assert.equal(adc2Wifi.severity, 'warning')
 })
 
-test('all 21 lessons have matching 3D scenes with 100% valid wire endpoints on their target ESP32 variant', () => {
-  assert.equal(LESSON_SCENES.length, 21)
-  assert.equal(lessons.length, 21)
+test('all 22 lessons have matching 3D scenes with 100% valid wire endpoints on their target ESP32 variant', () => {
+  assert.equal(LESSON_SCENES.length, 22)
+  assert.equal(lessons.length, 22)
 
   for (const lesson of lessons) {
     const scene = getLessonScene(lesson.id)

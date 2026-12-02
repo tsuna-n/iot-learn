@@ -158,11 +158,20 @@ const LARGE_OFF_BREADBOARD = new Set([
   'coin-vibe-motor',
   'ao3400-mosfet',
   'slide-switch',
+  'mpu6050-module',
+  'as5600-module',
 ])
 
 export type LabPanelTab = 'parts' | 'wire' | 'run' | 'list'
 export type LabToolMode = 'wire' | 'move'
-export type BeginnerGuideId = 'led-basic' | 'buzzer-basic' | 'servo-basic' | 'fsr-divider' | 'mosfet-motor'
+export type BeginnerGuideId =
+  | 'led-basic'
+  | 'buzzer-basic'
+  | 'servo-basic'
+  | 'fsr-divider'
+  | 'mosfet-motor'
+  | 'genuflex-dual-imu'
+  | 'genuflex-as5600-oled'
 
 interface SandboxState {
   sandboxMode: boolean
@@ -305,7 +314,11 @@ function snapPositionToBreadboard(
 
   const pitch = BREADBOARD_LAYOUT.pitch
   if (!isVertical) {
-    const isHalfPitchSpan = definitionId === 'led' || definitionId === 'ldr'
+    const isHalfPitchSpan =
+      definitionId === 'led' ||
+      definitionId === 'ldr' ||
+      definitionId === 'capacitor-100uf' ||
+      definitionId === 'capacitor-100nf'
     let colCenter: number
     if (isHalfPitchSpan) {
       const col = Math.max(1, Math.min(BREADBOARD_LAYOUT.cols - 1, Math.round(lx / pitch + 11.5)))
@@ -457,6 +470,42 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
           properties: {},
         },
       )
+    } else if (kitId === 'genuflex-dual-imu') {
+      extra.push(
+        {
+          id: 'mpu-1',
+          definitionId: 'mpu6050-module',
+          transform: { position: { x: -0.2, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: {},
+        },
+        {
+          id: 'mpu-2',
+          definitionId: 'mpu6050-module',
+          transform: { position: { x: 2.6, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: {},
+        },
+      )
+    } else if (kitId === 'genuflex-as5600-oled') {
+      extra.push(
+        {
+          id: 'as5600-1',
+          definitionId: 'as5600-module',
+          transform: { position: { x: 0.2, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: {},
+        },
+        {
+          id: 'oled-1',
+          definitionId: 'oled',
+          transform: { position: { x: 3.1, y: 0, z: -3.35 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: {},
+        },
+        {
+          id: 'cap-1',
+          definitionId: 'capacitor-100uf',
+          transform: { position: bbWorldXY(16.5, 'h'), rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: {},
+        },
+      )
     }
     const components = [...base, ...extra]
     const wires: SceneWireSpec[] = []
@@ -584,6 +633,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   cloneFromLesson: (lessonId, variant = 'esp32-wroom-32') => {
     if (lessonId === 'smartgrip') {
       get().loadTemplate('smartgrip-lab', variant)
+      return
+    }
+    if (lessonId === 'genu-flex') {
+      get().loadTemplate('genuflex-lab', variant)
       return
     }
     const scene = getLessonScene(lessonId)

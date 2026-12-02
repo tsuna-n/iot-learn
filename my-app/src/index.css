@@ -47,6 +47,38 @@
   --font-mono: var(--mono);
 }
 
+/* Optional Dark Engineering Theme (Settings -> Theme) */
+html[data-theme='dark'] {
+  --bg: #111926;
+  --bg-deep: #0b111c;
+  --card: #182334;
+  --card-soft: #182334f2;
+  --panel: #152030cc;
+  --code-bg: #121b29;
+  --line: #2a3b52;
+  --line-strong: #3c516e;
+  --line-soft: #223045;
+  --navy: #f1f5f9;
+  --navy-2: #e2e8f0;
+  --ink: #cbd5e1;
+  --muted: #94a3b8;
+  --faint: #64748b;
+  --accent-soft: #3a2315;
+  --track: #243347;
+  --kw: #7cc4fa;
+  --fn: #fb923c;
+  --num: #93c5fd;
+  --str: #86efac;
+  --gutter: #64748b;
+  --surface: var(--card);
+  --surface-elevated: #1e2d42;
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --ink-muted: var(--muted);
+  --green-soft: #14332a;
+  color-scheme: dark;
+}
+
 *,
 *::before,
 *::after {

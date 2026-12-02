@@ -30,7 +30,7 @@ test('analog display fills scale with bounded input', () => {
 })
 
 test('each supported lesson kind returns a coherent educational state', () => {
-  const kinds = ['board', 'blink', 'switch', 'wifi', 'buzzer', 'touch', 'ring', 'rgb', 'light', 'distance', 'motor', 'gate', 'bluetooth', 'espnow', 'parking', 'pump', 'keypad', 'solar', 'radar', 'robot', 'smartgrip']
+  const kinds = ['board', 'blink', 'switch', 'wifi', 'buzzer', 'touch', 'ring', 'rgb', 'light', 'distance', 'motor', 'gate', 'bluetooth', 'espnow', 'parking', 'pump', 'keypad', 'solar', 'radar', 'robot', 'smartgrip', 'genu-flex']
   for (const kind of kinds) {
     const state = getSimulation(lesson(kind), true, 2450, 63)
     assert.equal(typeof state.status, 'string', `${kind} status`)

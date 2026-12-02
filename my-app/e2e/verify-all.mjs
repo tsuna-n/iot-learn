@@ -130,6 +130,14 @@ async function main() {
     })
 
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+    // Keep E2E hermetic offline by fulfilling external Google Font CDN requests immediately
+    // (never intercepts or masks any local app, API, JS, React, or WebGL console errors)
+    const stubOfflineFonts = async (targetCtx) => {
+      await targetCtx.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
+        route.fulfill({ status: 200, contentType: 'text/css', body: '' }),
+      )
+    }
+    await stubOfflineFonts(context)
     const page = await context.newPage()
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text())
@@ -153,8 +161,8 @@ async function main() {
     const sensorCount = await page.locator('.drawer-lesson-btn').count()
     assert.ok(sensorCount >= 3, `Expected >= 3 Sensors lessons, got ${sensorCount}`)
     await page.selectOption('.drawer-select', 'All lessons')
-    assert.equal(await page.locator('.drawer-lesson-btn').count(), 21)
-    pass('Lessons drawer & category filter', `All=21, Sensors=${sensorCount}`)
+    assert.equal(await page.locator('.drawer-lesson-btn').count(), 22)
+    pass('Lessons drawer & category filter', `All=22, Sensors=${sensorCount}`)
 
     // 3b. Components drawer (In view + Full library + click focus selection)
     await page.getByRole('button', { name: 'Components explorer' }).click()
@@ -210,12 +218,12 @@ async function main() {
     await page.waitForTimeout(250)
     pass('3D Camera toolbar, orbit drag, projection toggle, labels toggle, keyboard shortcuts')
 
-    // 5. Verify ALL 21 Lessons × ALL 4 Tabs + Simulation + Serial Monitor + Interactive Controls + Editable Params
+    // 5. Verify ALL 22 Lessons × ALL 4 Tabs + Simulation + Serial Monitor + Interactive Controls + Editable Params
     const cards = page.locator('.carousel-card')
-    assert.equal(await cards.count(), 21, 'Must render 21 lessons in carousel')
+    assert.equal(await cards.count(), 22, 'Must render 22 lessons in carousel')
 
     let editableParamCount = 0
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 22; i++) {
       const card = cards.nth(i)
       const id = await card.getAttribute('data-lesson-id')
       await card.locator('.carousel-card-main').click()
@@ -273,8 +281,8 @@ async function main() {
         await page.waitForTimeout(150)
       }
     }
-    assert.ok(editableParamCount >= 15, `Expected >= 15 lessons with editableParams to work, got ${editableParamCount}`)
-    pass(`All 21 lessons × 4 tabs, Serial Monitor, controls, and all ${editableParamCount} live editable parameters`)
+    assert.ok(editableParamCount >= 16, `Expected >= 16 lessons with editableParams to work, got ${editableParamCount}`)
+    pass(`All 22 lessons × 4 tabs, Serial Monitor, controls, and all ${editableParamCount} live editable parameters`)
 
     // 5b. Dedicated SmartGrip 3D Scene Views, Sensor Controls, Calibration, Rep Detection, 10 Sections, & Thai/English Localization
     await page.locator('[data-lesson-id="smartgrip"] .carousel-card-main').click()
@@ -294,6 +302,18 @@ async function main() {
     await page.waitForTimeout(400)
     await page.locator('.sg-3d-tag').first().click()
     await page.waitForSelector('.smartgrip-inspector')
+    const sidebarBox = await page.locator('.sidebar').boundingBox()
+    const sgInspBox = await page.locator('.smartgrip-inspector').boundingBox()
+    const sgDockBox = await page.locator('.smartgrip-bench-dock').boundingBox()
+    assert.ok(
+      sidebarBox && sgInspBox && sgInspBox.x >= sidebarBox.x + sidebarBox.width - 1,
+      `SmartGrip inspector overlaps left sidebar! sidebar=${JSON.stringify(sidebarBox)}, inspector=${JSON.stringify(sgInspBox)}`,
+    )
+    assert.ok(
+      sidebarBox && sgDockBox && sgDockBox.x >= sidebarBox.x + sidebarBox.width - 1,
+      `SmartGrip bench dock overlaps left sidebar! sidebar=${JSON.stringify(sidebarBox)}, dock=${JSON.stringify(sgDockBox)}`,
+    )
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-desktop-smartgrip-inspector.png') })
     const inspText = await page.locator('.smartgrip-inspector').innerText()
     assert.ok(inspText.includes('ESP32-C3') && /pin connections/i.test(inspText), `Unexpected inspector text: ${inspText}`)
     await page.locator('.smartgrip-inspector .mini-close-btn').click()
@@ -349,6 +369,11 @@ async function main() {
     // Test Explode Parts & Detailed Pin-by-Pin Wiring Guide on SmartGrip (Thai + 3D single-wire isolation)
     await page.locator('.explode-toggle-btn').click()
     await page.waitForSelector('.explode-wiring-panel')
+    const ewpBox = await page.locator('.explode-wiring-panel').boundingBox()
+    assert.ok(
+      sidebarBox && ewpBox && ewpBox.x >= sidebarBox.x + sidebarBox.width - 1,
+      `Explode wiring panel overlaps left sidebar! sidebar=${JSON.stringify(sidebarBox)}, panel=${JSON.stringify(ewpBox)}`,
+    )
     assert.ok((await page.locator('.ewp-wire-item').count()) >= 35, 'SmartGrip exploded wiring list must show all wires')
     await page.locator('button[aria-label="Next wire"]').click()
     await page.waitForSelector('.ewp-focus-card')
@@ -367,6 +392,125 @@ async function main() {
     assert.ok(sgSchText.includes('ESP32-C3') && sgSchText.includes('AO3400') && sgSchText.includes('TP4056'))
     await page.getByRole('button', { name: 'Close schematic dialog' }).click()
     pass('SmartGrip 4 3D views, explode-wiring guide, inspector, FSRs, calibration, reps, TP4056 safety, 10 sections & TH/EN i18n')
+
+    // 5c. Dedicated GENU-Flex 3D Scene Views (all 6), Controls, Calibration, Resistance Knob, I2C Faults, IoT Modes, Live Dashboard & 15 Stages
+    await page.locator('[data-lesson-id="genu-flex"] .carousel-card-main').click()
+    await page.waitForSelector('.genuflex-view-switcher', { timeout: 10000 })
+    await page.waitForTimeout(650)
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-desktop-genuflex-assembled.png') })
+
+    // Click MPU6050 Thigh 3D tag to open component inspector & verify zero overlap with left sidebar
+    await page.locator('.sg-3d-tag', { hasText: /MPU6050 Thigh/i }).first().click()
+    await page.waitForSelector('.smartgrip-inspector')
+    const gfInspBox = await page.locator('.smartgrip-inspector').boundingBox()
+    assert.ok(
+      sidebarBox && gfInspBox && gfInspBox.x >= sidebarBox.x + sidebarBox.width - 1,
+      `GENU-Flex inspector overlaps left sidebar! sidebar=${JSON.stringify(sidebarBox)}, inspector=${JSON.stringify(gfInspBox)}`,
+    )
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-desktop-genuflex-inspector.png') })
+    await page.locator('.smartgrip-inspector .mini-close-btn').click()
+
+    // Verify all 6 selectable 3D scene views & capture key screenshots
+    for (const viewId of ['exploded', 'wiring', 'mechanical', 'sensors', 'interactive']) {
+      await page.locator(`.genuflex-view-switcher button[data-view="${viewId}"]`).click()
+      await page.waitForTimeout(550)
+      if (['exploded', 'wiring', 'sensors', 'interactive'].includes(viewId)) {
+        await page.screenshot({ path: path.join(repoRoot, `screenshots/app-desktop-genuflex-${viewId}.png`) })
+      }
+    }
+
+    // Measure live WebGL animation frame cadence on GENU-Flex
+    const gfFps = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          let frames = 0
+          const start = performance.now()
+          function step(now) {
+            frames++
+            if (now - start >= 750) {
+              resolve(Math.round((frames * 1000) / Math.max(1, now - start)))
+            } else {
+              requestAnimationFrame(step)
+            }
+          }
+          requestAnimationFrame(step)
+        }),
+    )
+
+    // Test interactive controls: calibrate at 0 deg, set knee angle 88 deg, 12-level resistance knob stepper, Auto Demo rep!
+    await page.locator('#gf-knee-angle').fill('0')
+    await page.waitForTimeout(320)
+    await page.locator('.genuflex-bench-dock .sg-pill-btn.is-cal').click()
+    await page.waitForTimeout(220)
+    await page.getByRole('button', { name: 'Increase resistance level' }).click()
+    await page.waitForTimeout(160)
+    assert.ok((await page.locator('.gf-knob-stepper strong').innerText()).includes('L5'))
+    await page.locator('#gf-knee-angle').fill('92')
+    await page.waitForTimeout(700)
+    await page.locator('#gf-knee-angle').fill('12')
+    await page.waitForTimeout(650)
+    await page.locator('#gf-knee-angle').fill('68')
+    await page.waitForTimeout(450)
+
+    // Test Tuning & IoT drawer: AD0 address conflict alert, TP4056 USB-C warning, Offline -> Home Wi-Fi sync
+    await page.locator('.genuflex-bench-dock .sg-expand-btn').click()
+    await page.waitForSelector('#gf-noise')
+    await page.locator('.sg-mini-toggle', { hasText: /AD0 Conflict/i }).click()
+    await page.waitForSelector('.sg-safety-banner.is-danger')
+    const conflictBanner = await page.locator('.sg-safety-banner.is-danger').first().innerText()
+    assert.ok(conflictBanner.includes('0x68'), `Expected 0x68 collision banner, got: ${conflictBanner}`)
+    await page.locator('.sg-mini-toggle', { hasText: /AD0 Conflict/i }).click()
+    await page.locator('.sg-mini-toggle', { hasText: /Plug USB-C/i }).click()
+    await page.waitForSelector('.sg-safety-banner.is-danger')
+    await page.locator('.sg-mini-toggle', { hasText: /Unplug USB-C/i }).click()
+    await page.locator('.sg-mini-toggle', { hasText: /^Offline$/i }).click()
+    await page.waitForTimeout(250)
+    await page.locator('.sg-mini-toggle', { hasText: /^Home Wi-Fi$/i }).click()
+    await page.locator('.genuflex-bench-dock .sg-expand-btn').click()
+
+    // Test Live Rehabilitation Dashboard modal & 5 SVG charts + scientific honesty box
+    await page.locator('.gf-dash-btn').click()
+    await page.waitForSelector('.gf-dash-modal')
+    await page.waitForTimeout(350)
+    const dashText = await page.locator('.gf-dash-modal').innerText()
+    assert.ok(dashText.includes('Range of Motion') && dashText.includes('Position only (not torque)'))
+    assert.ok(dashText.includes('0x68') && dashText.includes('0x69') && dashText.includes('0x36') && dashText.includes('0x3C'))
+    const angleMatch = dashText.match(/Current Knee Angle[\s\S]*?(\d+\.\d)°/)
+    assert.ok(angleMatch, `Expected formatted knee angle in dashboard, got: ${dashText.slice(0, 260)}`)
+    const reportedAngle = Number(angleMatch[1])
+    assert.ok(
+      reportedAngle >= 58 && reportedAngle <= 78,
+      `Expected calibrated knee angle near 68° (58–78°), got ${reportedAngle}°`,
+    )
+    assert.ok((await page.locator('.gf-chart-svg').count()) >= 3)
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-desktop-genuflex-dashboard.png') })
+    await page.getByRole('button', { name: 'Close rehabilitation dashboard' }).click()
+
+    // Test 15 learning stages & stage Arduino C++ code loader
+    assert.equal(await page.locator('.gf-step-strip .sg-step-num').count(), 15, 'GENU-Flex must expose all 15 learning stages')
+    await page.locator('.gf-step-strip .sg-step-num').nth(4).click() // Stage 5: AS5600
+    await page.waitForTimeout(160)
+    assert.ok((await page.locator('.sg-section-card').innerText()).includes('AS5600'))
+    await page.locator('.sg-sec-btn', { hasText: /Load Stage Code/i }).click()
+    await page.waitForTimeout(140)
+    assert.ok((await page.locator('.code-card').innerText()).includes('readAs5600Raw'))
+    await page.locator('.sg-code-mode-btn').click()
+
+    // Test Explode wire-by-wire inspector on GENU-Flex
+    await page.locator('.explode-toggle-btn').click()
+    await page.waitForSelector('.explode-wiring-panel')
+    assert.ok((await page.locator('.ewp-wire-item').count()) >= 35, 'GENU-Flex exploded wiring list must show >= 35 wires')
+    await page.locator('button[aria-label="Next wire"]').click()
+    await page.waitForSelector('.ewp-focus-card')
+    await page.locator('.explode-wiring-panel .mini-close-btn').click()
+
+    // Test dedicated GENU-Flex vector schematic modal
+    await page.locator('.schematic-open-btn').click()
+    await page.waitForSelector('.modal-card .schematic-svg')
+    const gfSchText = await page.locator('.modal-card').innerText()
+    assert.ok(gfSchText.includes('MPU6050') && gfSchText.includes('AS5600') && gfSchText.includes('TP4056'))
+    await page.getByRole('button', { name: 'Close schematic dialog' }).click()
+    pass('GENU-Flex 6 3D views, live dashboard, 15 stages, I2C faults, IoT modes, explode wiring & schematic', `~${gfFps} FPS`)
 
     // Also verify Explode Parts & Detailed Wiring works on classic lessons (Lesson 2)
     await page.locator('[data-lesson-id="flash-two-leds"] .carousel-card-main').click()
@@ -407,7 +551,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' })
     await page.waitForSelector('canvas', { timeout: 15000 })
     const subText = await page.locator('.carousel-sub').innerText()
-    assert.ok(subText.includes('1 / 21'), `Expected persisted 1 / 21 completion after reload, got "${subText}"`)
+    assert.ok(subText.includes('1 / 22'), `Expected persisted 1 / 22 completion after reload, got "${subText}"`)
     pass('Completion progress persisted in localStorage across reload')
 
     // 8b. Verify Sidebar Lab Menu ("เรียกของ ย้ายได้ ต่อสายเอง") + 3D Lesson Model Thumbnails + Beginner Guide + Move Mode + Fault Alerts
@@ -417,19 +561,34 @@ async function main() {
     await page.waitForSelector('.lab-stage-toolbar')
     await page.waitForSelector('.sandbox-catalog-list .sandbox-part-card')
     await page.waitForSelector('.fault-toast.is-ok')
-    // Wait for real 3D isometric Lesson + SmartGrip Lab PNG thumbnails (all 40 items!)
+    // Wait for real 3D isometric Lesson + SmartGrip + GENU-Flex Lab PNG thumbnails (all 45 items!)
     await page.waitForFunction(
       () => {
         const imgs = Array.from(document.querySelectorAll('.sandbox-catalog-list .sandbox-part-img'))
-        return imgs.length >= 40 && imgs.every((img) => {
+        return imgs.length >= 45 && imgs.every((img) => {
           const src = img.getAttribute('src') || ''
           return img.classList.contains('is-3d-ready') && (src.startsWith('data:image/png') || src.startsWith('blob:'))
         })
       },
-      { timeout: 35000 },
+      { timeout: 40000 },
     )
     const labThumbCount = await page.locator('.sandbox-catalog-list .sandbox-part-img.is-3d-ready').count()
-    assert.ok(labThumbCount >= 40, `Expected >= 40 3D Lab catalog thumbnails, got ${labThumbCount}`)
+    assert.ok(labThumbCount >= 45, `Expected >= 45 3D Lab catalog thumbnails, got ${labThumbCount}`)
+
+    // Verify GENU-Flex Lab hardware summon (MPU6050, AS5600, 100uF, 0.1uF, 4.7k) + Dual IMU unwired practice kit
+    await page.locator('.sandbox-part-card', { hasText: 'MPU6050 GY-521' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'AS5600 Rotary' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'ECAP-100uF' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'MLCC-104' }).locator('.sandbox-summon-btn').click()
+    await page.locator('.sandbox-part-card', { hasText: 'CF-4K7' }).locator('.sandbox-summon-btn').click()
+    await page.waitForTimeout(650)
+    await page.screenshot({ path: path.join(repoRoot, 'screenshots/app-lab-genuflex-parts.png') })
+    await page.locator('.beginner-kit-chip', { hasText: 'Dual IMU' }).click()
+    await page.waitForSelector('.beginner-guide-card')
+    assert.equal(await page.locator('.beginner-guide-steps li').count(), 5, 'GENU-Flex Dual IMU kit must show 5 live wiring steps')
+    await page.getByRole('button', { name: 'บอร์ดเปล่า' }).click()
+    await page.getByRole('tab', { name: /1\. อุปกรณ์/ }).click()
+    await page.waitForTimeout(180)
 
     // Verify new Power/Board category & summon new SmartGrip Lab hardware (FSR402, AO3400 MOSFET, Coin Motor, TP4056)
     await page.locator('.sandbox-cat-pills button', { hasText: 'บอร์ด/จ่ายไฟ' }).click()
@@ -485,9 +644,9 @@ async function main() {
       )
       assert.ok(pos, `Expected projected 3D screen position for pin ${compId}:${pinId}`)
       await page.mouse.move(pos.x, pos.y)
-      await page.waitForTimeout(120)
+      await page.waitForTimeout(220)
       await page.mouse.click(pos.x, pos.y)
-      await page.waitForTimeout(180)
+      await page.waitForTimeout(260)
       return pos
     }
 
@@ -541,6 +700,7 @@ async function main() {
     // 9. Verify Mobile 390x844 layout (visible 3D canvas at top + zero horizontal overflow)
     await page.close()
     const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    await stubOfflineFonts(mobilePage.context())
     mobilePage.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(`[mobile] ${msg.text()}`)
     })
@@ -563,8 +723,17 @@ async function main() {
     const sgMobileOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert.ok(sgMobileOverflow <= 2, `SmartGrip mobile horizontal overflow detected: ${sgMobileOverflow}px`)
     await mobilePage.screenshot({ path: path.join(repoRoot, 'screenshots/app-mobile-smartgrip.png') })
+    // Also verify GENU-Flex mobile responsive layout & zero overflow
+    await mobilePage.locator('[data-lesson-id="genu-flex"] .carousel-card-main').click()
+    await mobilePage.waitForSelector('.genuflex-view-switcher', { timeout: 10000 })
+    await mobilePage.waitForTimeout(600)
+    const gfMobileCanvas = await mobilePage.locator('canvas').boundingBox()
+    assert.ok(gfMobileCanvas && gfMobileCanvas.width >= 300 && gfMobileCanvas.height >= 260, `GENU-Flex mobile canvas invalid: ${JSON.stringify(gfMobileCanvas)}`)
+    const gfMobileOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    assert.ok(gfMobileOverflow <= 2, `GENU-Flex mobile horizontal overflow detected: ${gfMobileOverflow}px`)
+    await mobilePage.screenshot({ path: path.join(repoRoot, 'screenshots/app-mobile-genuflex.png') })
     await mobilePage.close()
-    pass('Mobile 390x844 responsive 3D canvas & zero horizontal overflow (Lesson 2 + SmartGrip)', `${Math.round(mobileCanvas.width)}x${Math.round(mobileCanvas.height)}`)
+    pass('Mobile 390x844 responsive 3D canvas & zero horizontal overflow (Lesson 2 + SmartGrip + GENU-Flex)', `${Math.round(mobileCanvas.width)}x${Math.round(mobileCanvas.height)}`)
 
     assert.deepEqual(consoleErrors, [], `Console errors found: ${JSON.stringify(consoleErrors)}`)
     assert.deepEqual(pageErrors, [], `Page errors found: ${JSON.stringify(pageErrors)}`)

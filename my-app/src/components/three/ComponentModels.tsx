@@ -47,6 +47,12 @@ import {
   LabTactileButtonModel,
   LabTp4056Model,
 } from './SmartGripLabModels.tsx'
+import {
+  LabAs5600Model,
+  LabCapacitor100nFModel,
+  LabCapacitor100uFModel,
+  LabMpu6050Model,
+} from './GenuFlexLabModels.tsx'
 
 export type ModelRenderProps = LessonModelProps
 
@@ -128,6 +134,14 @@ export function Component3D(props: ModelRenderProps) {
       return <LabBuckBoost3v3Model {...props} />
     case 'slide-switch':
       return <LabSlideSwitchModel {...props} />
+    case 'mpu6050-module':
+      return <LabMpu6050Model {...props} />
+    case 'as5600-module':
+      return <LabAs5600Model {...props} />
+    case 'capacitor-100uf':
+      return <LabCapacitor100uFModel {...props} />
+    case 'capacitor-100nf':
+      return <LabCapacitor100nFModel {...props} />
     default:
       return (
         <mesh position={[0, 0.25, 0]} castShadow>

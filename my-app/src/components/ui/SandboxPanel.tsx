@@ -303,6 +303,85 @@ const BEGINNER_GUIDES: BeginnerGuideSpec[] = [
       },
     ],
   },
+  {
+    id: 'genuflex-dual-imu',
+    shortName: '🦵 Dual IMU',
+    badge: 'GENU-Flex',
+    title: 'ไกด์ต่อ MPU6050 2 ตัว (0x68 & 0x69) บนบัส I2C เดียวกัน',
+    steps: [
+      {
+        id: 'imu-pwr',
+        text: 'ต่อ 3V3 → VCC และ GND → GND ให้ทั้ง mpu-1 และ mpu-2',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'esp32', (p) => normalizePinId(p) === '3V3', 'mpu-1', (p) => p === 'vcc') &&
+          hasWireBetween(ws, cs, 'esp32', isGndPin, 'mpu-1', (p) => p === 'gnd') &&
+          hasWireBetween(ws, cs, 'esp32', (p) => normalizePinId(p) === '3V3', 'mpu-2', (p) => p === 'vcc') &&
+          hasWireBetween(ws, cs, 'esp32', isGndPin, 'mpu-2', (p) => p === 'gnd'),
+      },
+      {
+        id: 'imu-sda',
+        text: 'ต่อสาย SDA ร่วมจาก ESP32 (GPIO 4 หรือ 21) → mpu-1 & mpu-2 (SDA)',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN', 'mpu-1', (p) => p === 'sda') &&
+          hasWireBetween(ws, cs, 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN', 'mpu-2', (p) => p === 'sda'),
+      },
+      {
+        id: 'imu-scl',
+        text: 'ต่อสาย SCL ร่วมจาก ESP32 (GPIO 5 หรือ 22) → mpu-1 & mpu-2 (SCL)',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN', 'mpu-1', (p) => p === 'scl') &&
+          hasWireBetween(ws, cs, 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN', 'mpu-2', (p) => p === 'scl'),
+      },
+      {
+        id: 'imu1-ad0-gnd',
+        text: 'ต่อ mpu-1 ขา AD0 → GND (กำหนดแอดเดรส 0x68 ต้นขา)',
+        done: (ws, cs) => hasWireBetween(ws, cs, 'mpu-1', (p) => p === 'ad0', 'esp32', isGndPin),
+      },
+      {
+        id: 'imu2-ad0-3v3',
+        text: 'ต่อ mpu-2 ขา AD0 → 3V3 (กำหนดแอดเดรส 0x69 หน้าแข้ง กันชนกัน!)',
+        done: (ws, cs) => hasWireBetween(ws, cs, 'mpu-2', (p) => p === 'ad0', 'esp32', (p) => normalizePinId(p) === '3V3'),
+      },
+    ],
+  },
+  {
+    id: 'genuflex-as5600-oled',
+    shortName: '🧲 AS5600+OLED',
+    badge: 'GENU-Flex',
+    title: 'ไกด์ต่อ AS5600 (0x36) + จอ OLED (0x3C) + C 100 µF',
+    steps: [
+      {
+        id: 'as-oled-pwr',
+        text: 'ต่อ 3V3 → VCC และ GND → GND ให้ทั้ง AS5600 และ OLED',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'esp32', (p) => normalizePinId(p) === '3V3', 'as5600-1', (p) => p === 'vcc') &&
+          hasWireBetween(ws, cs, 'esp32', isGndPin, 'as5600-1', (p) => p === 'gnd') &&
+          hasWireBetween(ws, cs, 'esp32', (p) => normalizePinId(p) === '3V3', 'oled-1', (p) => p === 'vcc') &&
+          hasWireBetween(ws, cs, 'esp32', isGndPin, 'oled-1', (p) => p === 'gnd'),
+      },
+      {
+        id: 'as-oled-sda',
+        text: 'ต่อสาย SDA ร่วมจาก ESP32 (GPIO 4 หรือ 21) → AS5600 & OLED (SDA)',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN', 'as5600-1', (p) => p === 'sda') &&
+          hasWireBetween(ws, cs, 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN', 'oled-1', (p) => p === 'sda'),
+      },
+      {
+        id: 'as-oled-scl',
+        text: 'ต่อสาย SCL ร่วมจาก ESP32 (GPIO 5 หรือ 22) → AS5600 & OLED (SCL)',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN', 'as5600-1', (p) => p === 'scl') &&
+          hasWireBetween(ws, cs, 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN', 'oled-1', (p) => p === 'scl'),
+      },
+      {
+        id: 'cap-decouple',
+        text: 'ต่อตัวเก็บประจุ 100 µF ขาบวก (+) → 3V3 และขาลบ (−) → GND',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'cap-1', (p) => p === 'pos', 'esp32', (p) => normalizePinId(p) === '3V3') &&
+          hasWireBetween(ws, cs, 'cap-1', (p) => p === 'neg', 'esp32', isGndPin),
+      },
+    ],
+  },
 ]
 
 interface SelectablePinOption {
