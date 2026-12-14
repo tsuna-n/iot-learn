@@ -13,12 +13,17 @@ import type { GenuFlexOledFrame } from '../../../engine/genuFlexSim.ts'
 
 export interface GenuFlexTextureBundle {
   esp32C3Top: THREE.CanvasTexture
+  esp32C3V1Top: THREE.CanvasTexture
   mpu6050ThighTop: THREE.CanvasTexture
   mpu6050ShinTop: THREE.CanvasTexture
   as5600Top: THREE.CanvasTexture
   tp4056Top: THREE.CanvasTexture
   buckBoostTop: THREE.CanvasTexture
   battery18650: THREE.CanvasTexture
+  i2cHubTop: THREE.CanvasTexture
+  lipoPouchTop: THREE.CanvasTexture
+  vbatDividerTop: THREE.CanvasTexture
+  hallDetentTop: THREE.CanvasTexture
   resistanceDial: THREE.CanvasTexture
   oledCanvas: HTMLCanvasElement
   oledCtx: CanvasRenderingContext2D
@@ -503,14 +508,238 @@ export function renderGenuFlexOledCanvas(
   tex.needsUpdate = true
 }
 
+function buildEsp32C3V1Texture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 640)
+  ctx.fillStyle = '#1b2434'
+  ctx.fillRect(0, 0, 512, 640)
+
+  ctx.strokeStyle = 'rgba(84, 126, 174, 0.28)'
+  ctx.lineWidth = 3
+  for (let i = 0; i < 8; i++) {
+    const y = 104 + i * 62
+    ctx.beginPath()
+    ctx.moveTo(64, y)
+    ctx.lineTo(175, y)
+    ctx.moveTo(448, y)
+    ctx.lineTo(337, y)
+    ctx.stroke()
+  }
+
+  ctx.strokeStyle = 'rgba(244, 240, 232, 0.55)'
+  ctx.lineWidth = 4
+  ctx.strokeRect(12, 12, 488, 616)
+
+  const leftLabels = ['5', '6', '7', '8', '9', '10', '20', '21']
+  const rightLabels = ['5V', 'GND', '3V3', '4', '3', '2', '1', '0']
+
+  ctx.font = 'bold 26px "JetBrains Mono", monospace'
+  ctx.textBaseline = 'middle'
+
+  for (let i = 0; i < 8; i++) {
+    const y = 104 + i * 62
+    ctx.fillStyle = '#d8ab4e'
+    ctx.beginPath()
+    ctx.arc(46, y, 16, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#1b2434'
+    ctx.beginPath()
+    ctx.arc(46, y, 8, 0, Math.PI * 2)
+    ctx.fill()
+
+    // V1 active left pins: 5=SCL, 6=LED, 10=Calib Btn
+    ctx.fillStyle =
+      leftLabels[i] === '5'
+        ? '#facc15'
+        : leftLabels[i] === '6'
+          ? '#4ade80'
+          : leftLabels[i] === '10'
+            ? '#60a5fa'
+            : '#f5f2ea'
+    ctx.textAlign = 'left'
+    ctx.fillText(leftLabels[i], 74, y)
+
+    ctx.fillStyle = '#d8ab4e'
+    ctx.beginPath()
+    ctx.arc(466, y, 16, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#1b2434'
+    ctx.beginPath()
+    ctx.arc(466, y, 8, 0, Math.PI * 2)
+    ctx.fill()
+
+    // V1 active right pins: 3V3, 4=SDA, 3=Hall Detent, 2=E-Release, 0=VBAT
+    ctx.fillStyle =
+      rightLabels[i] === '3V3'
+        ? '#ff8b78'
+        : rightLabels[i] === '4'
+          ? '#fb923c'
+          : rightLabels[i] === '3'
+            ? '#c084fc'
+            : rightLabels[i] === '2'
+              ? '#f87171'
+              : rightLabels[i] === '0'
+                ? '#2dd4bf'
+                : '#f5f2ea'
+    ctx.textAlign = 'right'
+    ctx.fillText(rightLabels[i], 438, y)
+  }
+
+  ctx.fillStyle = '#f5f2ea'
+  ctx.textAlign = 'center'
+  ctx.font = 'bold 24px "Barlow Semi Condensed", sans-serif'
+  ctx.fillText('ESP32-C3 V1', 256, 220)
+  ctx.font = '600 18px "Barlow Semi Condensed", sans-serif'
+  ctx.fillStyle = '#a8c2de'
+  ctx.fillText('SUPER MINI', 256, 248)
+  ctx.fillStyle = '#7ad4b8'
+  ctx.font = '600 16px "JetBrains Mono", monospace'
+  ctx.fillText('2.4G ANT', 256, 594)
+  return toTexture(c)
+}
+
+function buildI2cHubTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 448)
+  ctx.fillStyle = '#3730a3'
+  ctx.fillRect(0, 0, 512, 448)
+  ctx.strokeStyle = 'rgba(224, 231, 255, 0.72)'
+  ctx.lineWidth = 4
+  ctx.strokeRect(12, 12, 488, 424)
+
+  ctx.fillStyle = '#f8fafc'
+  ctx.textAlign = 'center'
+  ctx.font = 'bold 34px "Barlow Semi Condensed", sans-serif'
+  ctx.fillText('I2C HUB 4CH', 256, 54)
+  ctx.font = '600 20px "JetBrains Mono", monospace'
+  ctx.fillStyle = '#c7d2fe'
+  ctx.fillText('3.3V STAR BUS · 100kHz', 256, 88)
+
+  // Left IN header labels
+  ctx.textAlign = 'left'
+  ctx.font = 'bold 22px "JetBrains Mono", monospace'
+  const inPins: Array<[string, string, number]> = [
+    ['3V3', '#fca5a5', 142],
+    ['GND', '#cbd5e1', 198],
+    ['SDA', '#fdba74', 254],
+    ['SCL', '#fde047', 310],
+  ]
+  for (const [lbl, col, y] of inPins) {
+    ctx.fillStyle = col
+    ctx.fillText(`IN ${lbl}`, 34, y)
+  }
+
+  // Right branch port labels
+  ctx.textAlign = 'right'
+  ctx.font = 'bold 20px "JetBrains Mono", monospace'
+  ctx.fillStyle = '#e0e7ff'
+  ctx.fillText('P1 · 0x68', 476, 148)
+  ctx.fillText('P2 · 0x69', 476, 232)
+  ctx.fillText('P3 · 0x36', 476, 316)
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#bae6fd'
+  ctx.fillText('P4 · OLED 0x3C', 256, 408)
+  return toTexture(c)
+}
+
+function buildLipoPouchTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 320)
+  ctx.fillStyle = '#d4dce6'
+  ctx.fillRect(0, 0, 512, 320)
+  ctx.strokeStyle = '#94a3b8'
+  ctx.lineWidth = 6
+  ctx.strokeRect(10, 10, 492, 300)
+
+  // Kapton protection tape strip on right edge
+  ctx.fillStyle = '#d97706'
+  ctx.fillRect(436, 12, 64, 296)
+
+  ctx.fillStyle = '#1e293b'
+  ctx.textAlign = 'left'
+  ctx.font = 'bold 42px "Barlow Semi Condensed", sans-serif'
+  ctx.fillText('Li-Po 3.7V · 1000mAh', 36, 124)
+  ctx.font = 'bold 22px "JetBrains Mono", monospace'
+  ctx.fillStyle = '#475569'
+  ctx.fillText('3.0–4.2V · PROTECTED PCB', 36, 174)
+  ctx.fillStyle = '#b91c1c'
+  ctx.fillText('USE TP4056 + 3.3V REG ONLY', 36, 218)
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#fef3c7'
+  ctx.font = 'bold 26px "JetBrains Mono", monospace'
+  ctx.fillText('B+', 468, 104)
+  ctx.fillText('B−', 468, 224)
+  return toTexture(c)
+}
+
+function buildVbatDividerTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(384, 320)
+  ctx.fillStyle = '#0f766e'
+  ctx.fillRect(0, 0, 384, 320)
+  ctx.strokeStyle = 'rgba(204, 251, 241, 0.72)'
+  ctx.lineWidth = 4
+  ctx.strokeRect(12, 12, 360, 296)
+
+  ctx.fillStyle = '#f0fdfa'
+  ctx.textAlign = 'center'
+  ctx.font = 'bold 32px "Barlow Semi Condensed", sans-serif'
+  ctx.fillText('VBAT DIVIDER', 192, 56)
+  ctx.font = 'bold 22px "JetBrains Mono", monospace'
+  ctx.fillStyle = '#99f6e4'
+  ctx.fillText('100kΩ / 100kΩ', 192, 94)
+  ctx.font = '600 18px "JetBrains Mono", monospace'
+  ctx.fillStyle = '#fef08a'
+  ctx.fillText('VOUT = VBAT / 2', 192, 266)
+
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#fdba74'
+  ctx.fillText('VIN', 26, 124)
+  ctx.fillStyle = '#cbd5e1'
+  ctx.fillText('GND', 26, 214)
+  ctx.textAlign = 'right'
+  ctx.fillStyle = '#5eead4'
+  ctx.fillText('ADC0', 358, 168)
+  return toTexture(c)
+}
+
+function buildHallDetentTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(384, 320)
+  ctx.fillStyle = '#1e293b'
+  ctx.fillRect(0, 0, 384, 320)
+  ctx.strokeStyle = 'rgba(196, 181, 253, 0.75)'
+  ctx.lineWidth = 4
+  ctx.strokeRect(12, 12, 360, 296)
+
+  ctx.fillStyle = '#f8fafc'
+  ctx.textAlign = 'center'
+  ctx.font = 'bold 30px "Barlow Semi Condensed", sans-serif'
+  ctx.fillText('A3144 HALL DETENT', 192, 178)
+  ctx.font = 'bold 20px "JetBrains Mono", monospace'
+  ctx.fillStyle = '#c4b5fd'
+  ctx.fillText('DIAL LOCK → GPIO3', 192, 224)
+
+  ctx.font = 'bold 20px "JetBrains Mono", monospace'
+  ctx.fillStyle = '#fca5a5'
+  ctx.fillText('VCC', 84, 52)
+  ctx.fillStyle = '#cbd5e1'
+  ctx.fillText('GND', 192, 52)
+  ctx.fillStyle = '#c4b5fd'
+  ctx.fillText('OUT', 300, 52)
+  return toTexture(c)
+}
+
 export function createGenuFlexTextures(): GenuFlexTextureBundle {
   const esp32C3Top = buildEsp32C3Texture()
+  const esp32C3V1Top = buildEsp32C3V1Texture()
   const mpu6050ThighTop = buildMpu6050Texture('0x68', 'THIGH', false)
   const mpu6050ShinTop = buildMpu6050Texture('0x69', 'SHIN', true)
   const as5600Top = buildAs5600Texture()
   const tp4056Top = buildTp4056Texture()
   const buckBoostTop = buildBuckBoostTexture()
   const battery18650 = buildBattery18650Texture()
+  const i2cHubTop = buildI2cHubTexture()
+  const lipoPouchTop = buildLipoPouchTexture()
+  const vbatDividerTop = buildVbatDividerTexture()
+  const hallDetentTop = buildHallDetentTexture()
   const resistanceDial = buildResistanceDialTexture()
   const glowSprite = buildGlowSprite()
 
@@ -521,12 +750,17 @@ export function createGenuFlexTextures(): GenuFlexTextureBundle {
 
   return {
     esp32C3Top,
+    esp32C3V1Top,
     mpu6050ThighTop,
     mpu6050ShinTop,
     as5600Top,
     tp4056Top,
     buckBoostTop,
     battery18650,
+    i2cHubTop,
+    lipoPouchTop,
+    vbatDividerTop,
+    hallDetentTop,
     resistanceDial,
     oledCanvas,
     oledCtx,
@@ -534,12 +768,17 @@ export function createGenuFlexTextures(): GenuFlexTextureBundle {
     glowSprite,
     dispose() {
       esp32C3Top.dispose()
+      esp32C3V1Top.dispose()
       mpu6050ThighTop.dispose()
       mpu6050ShinTop.dispose()
       as5600Top.dispose()
       tp4056Top.dispose()
       buckBoostTop.dispose()
       battery18650.dispose()
+      i2cHubTop.dispose()
+      lipoPouchTop.dispose()
+      vbatDividerTop.dispose()
+      hallDetentTop.dispose()
       resistanceDial.dispose()
       oledTexture.dispose()
       glowSprite.dispose()

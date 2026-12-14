@@ -11,6 +11,7 @@ import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef,
 import { REFERENCE_LESSONS } from '../../data/referenceLessons.ts'
 import { SMARTGRIP_META, pickLang } from '../../data/smartGripData.ts'
 import { GENUFLEX_META, pickGenuLang } from '../../data/genuFlexData.ts'
+import { GENUFLEX_V1_META } from '../../data/genuFlexV1Data.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useThumbnailStore } from '../three/referenceStage/thumbnailStore.ts'
 import { LessonThumb } from './LessonThumbs.tsx'
@@ -155,13 +156,17 @@ export function LessonCarousel() {
               ? pickLang(SMARTGRIP_META.title, language)
               : refLesson.lessonId === 'genu-flex'
                 ? pickGenuLang(GENUFLEX_META.title, language)
-                : refLesson.title
+                : refLesson.lessonId === 'genu-flex-v1'
+                  ? pickGenuLang(GENUFLEX_V1_META.title, language)
+                  : refLesson.title
           const displayCardTitle =
             refLesson.lessonId === 'smartgrip'
               ? pickLang(SMARTGRIP_META.cardTitle, language)
               : refLesson.lessonId === 'genu-flex'
                 ? pickGenuLang(GENUFLEX_META.cardTitle, language)
-                : refLesson.cardTitle
+                : refLesson.lessonId === 'genu-flex-v1'
+                  ? pickGenuLang(GENUFLEX_V1_META.cardTitle, language)
+                  : refLesson.cardTitle
           const plainTitle = stripHtmlTags(displayTitle)
 
           return (

@@ -12,6 +12,7 @@ import {
   getRefLesson,
 } from '../data/referenceLessons.ts'
 import { useSandboxStore } from './useSandboxStore.ts'
+import { collectLoopSerialBetween } from '../engine/sandboxSketchEngine.ts'
 import type { Esp32Variant } from '../engine/esp32Pinout.ts'
 import { getLessonScene } from '../engine/lessonScenes.ts'
 import {
@@ -34,12 +35,14 @@ import {
   type GenuFlexConfig,
   type GenuFlexFaultConfig,
   type GenuFlexIoTScenario,
+  type GenuFlexLegSide,
   type GenuFlexSimState,
   type GenuFlexViewMode,
   calibrateGenuFlexBaseline,
   createInitialGenuFlexState,
   formatGenuFlexSerialLine,
   setGenuFlexIoTScenario as applyGenuFlexIoTScenario,
+  setGenuFlexLegSide as applyGenuFlexLegSide,
   stepGenuFlexSimulation,
   syncGenuFlexLocalBuffer,
 } from '../engine/genuFlexSim.ts'
@@ -62,6 +65,24 @@ const PROGRESS_STORAGE_KEY = 'esp32-workspace-completed-v1'
 export type InfoTab = 'overview' | 'pinout' | 'example' | 'specifications'
 export type DrawerView = 'none' | 'lessons' | 'components' | 'lab' | 'reference' | 'settings' | 'language'
 export type CameraProjection = 'orthographic' | 'perspective'
+
+export type GenuFlexWearPosture = 'standing' | 'seated' | 'xray' | 'exploded' | 'wiring'
+export type GenuFlexWearWireGroup = 'all' | 'power' | 'i2c' | 'ad0' | 'safety' | 'vbat' | 'io'
+
+export type GenuFlexWearPartId =
+  | 'wear-esp32'
+  | 'wear-i2c-hub'
+  | 'wear-lipo'
+  | 'wear-vbat-divider'
+  | 'wear-oled'
+  | 'wear-mpu-thigh'
+  | 'wear-mpu-shin'
+  | 'wear-as5600-knob'
+  | 'wear-hall-detent'
+  | 'wear-emergency-switch'
+  | 'wear-calib-button'
+  | 'wear-status-led'
+  | 'wear-straps'
 
 export interface SerialEntry {
   id: number
@@ -146,6 +167,10 @@ interface SimulatorStoreState {
   genuFlexHoveredPart: string | null
   genuFlexFocusedWireId: string | null
   genuFlexDashboardOpen: boolean
+  genuFlexWearPosture: GenuFlexWearPosture
+  genuFlexWearSelectedPart: GenuFlexWearPartId | null
+  genuFlexWearFocusedWireId: string | null
+  genuFlexWearWireGroup: GenuFlexWearWireGroup
 
   // Actions
   selectLesson: (lessonId: string) => void
@@ -153,6 +178,7 @@ interface SimulatorStoreState {
   prevLesson: () => void
   toggleRunning: () => void
   setRunning: (run: boolean) => void
+  restartSimulation: () => void
   resetLesson: () => void
   tick: (now: number) => void
   setInput: (value: number) => void
@@ -226,6 +252,8 @@ interface SimulatorStoreState {
   setGenuFlexResistanceLevel: (level: number) => void
   setGenuFlexPower: (on: boolean) => void
   setGenuFlexUsbCharging: (charging: boolean) => void
+  setGenuFlexLegSide: (legSide: GenuFlexLegSide) => void
+  setGenuFlexBatteryVolts: (volts: number) => void
   startGenuFlexExercise: () => void
   pauseGenuFlexExercise: () => void
   stopGenuFlexSession: () => void
@@ -242,6 +270,10 @@ interface SimulatorStoreState {
   setGenuFlexHoveredPart: (partId: string | null) => void
   setGenuFlexFocusedWireId: (wireId: string | null) => void
   setGenuFlexDashboardOpen: (open: boolean) => void
+  setGenuFlexWearPosture: (posture: GenuFlexWearPosture) => void
+  setGenuFlexWearSelectedPart: (partId: GenuFlexWearPartId | null) => void
+  setGenuFlexWearFocusedWireId: (wireId: string | null) => void
+  setGenuFlexWearWireGroup: (group: GenuFlexWearWireGroup) => void
   stepGenuFlex: (dtMs: number) => void
 }
 
@@ -387,6 +419,10 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
   genuFlexHoveredPart: null,
   genuFlexFocusedWireId: null,
   genuFlexDashboardOpen: false,
+  genuFlexWearPosture: 'standing',
+  genuFlexWearSelectedPart: null,
+  genuFlexWearFocusedWireId: null,
+  genuFlexWearWireGroup: 'all',
 
   selectLesson(lessonId) {
     const lesson = getLessonById(lessonId)
@@ -420,6 +456,12 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       genuFlexHoveredPart: null,
       genuFlexFocusedWireId: null,
       genuFlexDashboardOpen: false,
+      genuFlexWearSelectedPart: null,
+      genuFlexWearFocusedWireId: null,
+      genuFlexWearWireGroup: 'all',
+      ...(lesson.id === 'genu-flex-v1'
+        ? { boardVariant: 'esp32-c3' as Esp32Variant, genuFlexWearPosture: 'standing' as GenuFlexWearPosture }
+        : {}),
       explodedWiringOpen: false,
       tracedLine: null,
       activeParamPopover: null,
@@ -470,6 +512,63 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
         })
         return
       }
+      if (sb.sandboxMode && sb.useCustomSketch && sb.parsedCustomSketch && !sb.parsedCustomSketch.ok) {
+        const errLogs = sb.parsedCustomSketch.diagnostics
+          .filter((d) => d.severity === 'error')
+          .slice(0, 3)
+          .map((d, idx) => ({
+            id: state.serialSeq + idx,
+            timestamp: formatClock(state.elapsed),
+            text: `[CODE ERROR] Line ${d.line}: ${d.message}`,
+            kind: 'system' as const,
+          }))
+        set({
+          running: false,
+          serialLogs: [...state.serialLogs.slice(-36), ...errLogs],
+          serialSeq: state.serialSeq + errLogs.length,
+        })
+        return
+      }
+      if (sb.sandboxMode) {
+        const parsed = sb.useCustomSketch ? sb.parsedCustomSketch : null
+        const startElapsed = 0
+        const startedAt = now
+        const freshLogs: SerialEntry[] = []
+        let nextSeq = state.serialSeq
+        if (parsed && parsed.ok) {
+          freshLogs.push({
+            id: nextSeq++,
+            timestamp: formatClock(0),
+            text: `[IoT Lab] Custom sketch active (${parsed.baudRate} baud · ${parsed.loopDurationMs} ms cycle)`,
+            kind: 'boot',
+          })
+          for (const ev of parsed.setupSerial.slice(0, 8)) {
+            freshLogs.push({
+              id: nextSeq++,
+              timestamp: formatClock(0),
+              text: ev.text,
+              kind: 'data',
+            })
+          }
+        } else {
+          freshLogs.push({
+            id: nextSeq++,
+            timestamp: formatClock(0),
+            text: `[IoT Lab] Power ON · ${sb.wires.length} wire(s) connected`,
+            kind: 'boot',
+          })
+        }
+        lastSerialTickBucket = 0
+        set({
+          running: true,
+          startedAt,
+          elapsed: startElapsed,
+          baudRate: parsed?.baudRate ?? 115200,
+          serialLogs: [...state.serialLogs.slice(-32), ...freshLogs],
+          serialSeq: nextSeq,
+        })
+        return
+      }
       const startedAt = now - state.elapsed
       const doorOpenedAt = lesson.simulation === 'switch' && state.input >= 50 ? state.elapsed : null
       const snap = computeSimulationSnapshot(
@@ -483,7 +582,7 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       const bootLine =
         lesson.simulation === 'smartgrip'
           ? formatSmartGripSerialLine(state.smartGrip, true)
-          : lesson.simulation === 'genu-flex'
+          : lesson.simulation === 'genu-flex' || lesson.simulation === 'genu-flex-v1'
             ? formatGenuFlexSerialLine(state.genuFlex, true)
             : formatSerialLine(snap, true)
       const nextLogs = bootLine
@@ -521,6 +620,11 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
     }
   },
 
+  restartSimulation() {
+    set({ running: false, startedAt: null, elapsed: 0, serialLogs: [], tracedLine: null })
+    get().setRunning(true)
+  },
+
   resetLesson() {
     const state = get()
     const lesson = getLessonById(state.activeLessonId)
@@ -538,7 +642,19 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       snapshot: snap,
       serialLogs: [],
       ...(lesson.simulation === 'smartgrip' ? { smartGrip: createInitialSmartGripState() } : {}),
-      ...(lesson.simulation === 'genu-flex' ? { genuFlex: createInitialGenuFlexState() } : {}),
+      ...(lesson.simulation === 'genu-flex' || lesson.simulation === 'genu-flex-v1'
+        ? {
+            genuFlex: createInitialGenuFlexState(),
+            ...(lesson.simulation === 'genu-flex-v1'
+              ? {
+                  genuFlexWearPosture: 'standing' as GenuFlexWearPosture,
+                  genuFlexWearSelectedPart: null,
+                  genuFlexWearFocusedWireId: null,
+                  genuFlexWearWireGroup: 'all' as GenuFlexWearWireGroup,
+                }
+              : {}),
+          }
+        : {}),
     })
   },
 
@@ -549,6 +665,31 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
     const dtMs = Math.max(10, Math.min(200, elapsed - state.elapsed || 90))
     const lesson = getLessonById(state.activeLessonId)
     const params = state.sketchParams[lesson.id] ?? {}
+
+    const sb = useSandboxStore.getState()
+    if (sb.sandboxMode) {
+      const parsed = sb.useCustomSketch ? sb.parsedCustomSketch : null
+      if (parsed && parsed.ok) {
+        const fired = collectLoopSerialBetween(parsed, state.elapsed, elapsed)
+        if (fired.length > 0) {
+          let nextSeq = state.serialSeq
+          const added = fired.map((ev) => ({
+            id: nextSeq++,
+            timestamp: formatClock(elapsed),
+            text: ev.text,
+            kind: 'data' as const,
+          }))
+          set({
+            elapsed,
+            serialLogs: [...state.serialLogs.slice(-(50 - added.length)), ...added],
+            serialSeq: nextSeq,
+          })
+          return
+        }
+      }
+      set({ elapsed })
+      return
+    }
 
     if (lesson.simulation === 'smartgrip') {
       const nextSg = stepSmartGripSimulation(state.smartGrip, dtMs)
@@ -659,7 +800,8 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       return
     }
 
-    if (lesson.simulation === 'genu-flex') {
+    if (lesson.simulation === 'genu-flex' || lesson.simulation === 'genu-flex-v1') {
+      const isV1 = lesson.simulation === 'genu-flex-v1'
       const nextGf = stepGenuFlexSimulation(state.genuFlex, dtMs)
       const anglePct = Math.round((nextGf.estimatedAngleDeg / 135) * 100)
       const snap = computeSimulationSnapshot(
@@ -672,10 +814,12 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       )
       snap.status = !nextGf.powerOn
         ? 'Power OFF (0 V)'
-        : nextGf.i2cErrorMessage
-          ? nextGf.i2cErrorMessage
-          : `Knee ${nextGf.estimatedAngleDeg.toFixed(1)}° · ROM ${nextGf.romDeg.toFixed(0)}° · Reps ${nextGf.repCount}/${nextGf.config.targetReps} · L${nextGf.as5600.resistanceLevel ?? '-'}`
-      snap.angle = nextGf.estimatedAngleDeg
+        : nextGf.faults.emergencyRelease
+          ? 'EMERGENCY RELEASE — Training Halted'
+          : nextGf.i2cErrorMessage
+            ? nextGf.i2cErrorMessage
+            : `Knee ${nextGf.kneeAngleDeg !== null ? `${nextGf.kneeAngleDeg.toFixed(1)}°` : '—'} · ROM ${nextGf.romDeg.toFixed(0)}° · Reps ${nextGf.repCount}/${nextGf.config.targetReps} · L${nextGf.resistanceLevel ?? '-'}`
+      snap.angle = nextGf.kneeAngleDeg ?? 0
       snap.active = nextGf.exerciseRunning && !nextGf.exercisePaused
       snap.color = nextGf.statusLedColor
       snap.adcRaw = nextGf.vbatAdcRaw
@@ -693,12 +837,36 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
         voltage: nextGf.powerOn ? 3.3 : 0,
         note: 'I2C SCL 100 kHz',
       }
-      snap.gpioStates['3'] = {
-        pin: 'GPIO 3',
-        mode: 'INPUT_PULLUP',
-        high: nextGf.powerOn && !nextGf.calibButtonPressed,
-        voltage: nextGf.powerOn ? (nextGf.calibButtonPressed ? 0 : 3.3) : 0,
-        note: nextGf.deviceState === 'calibrating' ? 'Calibrating (LOW)' : 'Idle (HIGH)',
+      if (isV1) {
+        snap.gpioStates['2'] = {
+          pin: 'GPIO 2',
+          mode: 'INPUT_PULLUP',
+          high: nextGf.powerOn && !nextGf.faults.emergencyRelease,
+          voltage: nextGf.powerOn ? (nextGf.faults.emergencyRelease ? 0 : 3.3) : 0,
+          note: nextGf.faults.emergencyRelease ? 'EMERGENCY_RELEASE (LOW)' : 'E-Release Normal (HIGH)',
+        }
+        snap.gpioStates['3'] = {
+          pin: 'GPIO 3',
+          mode: 'INPUT_PULLUP',
+          high: nextGf.powerOn && !nextGf.faults.resistanceNotLocked,
+          voltage: nextGf.powerOn ? (nextGf.faults.resistanceNotLocked ? 0 : 3.3) : 0,
+          note: nextGf.faults.resistanceNotLocked ? 'RESISTANCE_NOT_LOCKED' : 'Hall Detent Locked (OK)',
+        }
+        snap.gpioStates['10'] = {
+          pin: 'GPIO 10',
+          mode: 'INPUT_PULLUP',
+          high: nextGf.powerOn && !nextGf.calibButtonPressed,
+          voltage: nextGf.powerOn ? (nextGf.calibButtonPressed ? 0 : 3.3) : 0,
+          note: nextGf.deviceState === 'calibrating' ? 'Calibrating (LOW)' : 'Calib Idle (HIGH)',
+        }
+      } else {
+        snap.gpioStates['3'] = {
+          pin: 'GPIO 3',
+          mode: 'INPUT_PULLUP',
+          high: nextGf.powerOn && !nextGf.calibButtonPressed,
+          voltage: nextGf.powerOn ? (nextGf.calibButtonPressed ? 0 : 3.3) : 0,
+          note: nextGf.deviceState === 'calibrating' ? 'Calibrating (LOW)' : 'Idle (HIGH)',
+        }
       }
       snap.gpioStates['6'] = {
         pin: 'GPIO 6',
@@ -710,10 +878,12 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       snap.gpioStates['0'] = {
         pin: 'GPIO 0',
         mode: 'ADC',
-        high: nextGf.powerOn && nextGf.vbatDividerVolts > 1.5,
-        voltage: nextGf.vbatDividerVolts,
-        analogRaw: nextGf.vbatAdcRaw,
-        note: `VBAT/2 ${nextGf.vbatDividerVolts.toFixed(2)}V (${nextGf.batteryPercent}%)`,
+        high: nextGf.powerOn && !nextGf.faults.batteryAdcFault && nextGf.vbatDividerVolts > 1.5,
+        voltage: nextGf.faults.batteryAdcFault ? 0 : nextGf.vbatDividerVolts,
+        analogRaw: nextGf.faults.batteryAdcFault ? 0 : nextGf.vbatAdcRaw,
+        note: nextGf.faults.batteryAdcFault
+          ? 'VBAT ADC Fault (unavailable)'
+          : `VBAT/2 ${nextGf.vbatDividerVolts.toFixed(2)}V (${nextGf.batteryPct ?? '—'}%)`,
       }
       snap.gpioStates['3V3'] = {
         pin: '3V3',
@@ -923,9 +1093,10 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
       nextSmartGrip = stepSmartGripSimulation({ ...state.smartGrip, config: cfg }, 0)
     }
     let nextGenuFlex = state.genuFlex
-    if (lessonId === 'genu-flex' && typeof value === 'number') {
+    if ((lessonId === 'genu-flex' || lessonId === 'genu-flex-v1') && typeof value === 'number') {
       const cfg = { ...state.genuFlex.config }
       if (key === 'alphaPct') cfg.filterAlpha = Math.max(0.8, Math.min(0.99, value / 100))
+      else if (key === 'targetHoldDeg') cfg.targetAngleDeg = value
       else if (key === 'repHighDeg') cfg.repHighDeg = value
       else if (key === 'repLowDeg') cfg.repLowDeg = value
       else if (key === 'sampleHz') cfg.sampleRateHz = value
@@ -1275,6 +1446,19 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
             ? 'assembled'
             : state.genuFlexView,
       })
+    } else if (state.activeLessonId === 'genu-flex-v1') {
+      set({
+        explodedWiringOpen: open,
+        genuFlexWearFocusedWireId: open ? state.genuFlexWearFocusedWireId : null,
+        genuFlexWearWireGroup: open ? state.genuFlexWearWireGroup : 'all',
+        genuFlexWearPosture: open
+          ? state.genuFlexWearPosture === 'exploded' || state.genuFlexWearPosture === 'wiring'
+            ? state.genuFlexWearPosture
+            : 'exploded'
+          : state.genuFlexWearPosture === 'exploded'
+            ? 'standing'
+            : state.genuFlexWearPosture,
+      })
     } else {
       set({ explodedWiringOpen: open })
     }
@@ -1336,6 +1520,27 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
     set({ genuFlex: nextGf })
   },
 
+  setGenuFlexLegSide(legSide) {
+    const state = get()
+    const nextGf = applyGenuFlexLegSide(state.genuFlex, legSide)
+    set({ genuFlex: nextGf })
+  },
+
+  setGenuFlexBatteryVolts(volts) {
+    const state = get()
+    const clamped = Math.max(3.0, Math.min(4.2, Number(volts) || 3.0))
+    const nextGf = stepGenuFlexSimulation(
+      {
+        ...state.genuFlex,
+        groundTruth: { ...state.genuFlex.groundTruth, batteryVolts: clamped },
+        batterySampleTimestampMs: null,
+        sampledBatteryVolts: null,
+      },
+      0,
+    )
+    set({ genuFlex: nextGf })
+  },
+
   startGenuFlexExercise() {
     const state = get()
     const nextGf = stepGenuFlexSimulation(
@@ -1361,12 +1566,15 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
 
   stopGenuFlexSession() {
     const state = get()
+    const hasProgress = state.genuFlex.repCount > 0 || state.genuFlex.sessionDurationMs > 0
     const nextGf = stepGenuFlexSimulation(
       {
         ...state.genuFlex,
         exerciseRunning: false,
         exercisePaused: false,
         autoDemoActive: false,
+        sessionStatus: hasProgress ? 'completed' : 'idle',
+        ...(hasProgress ? {} : { sessionId: null }),
       },
       0,
     )
@@ -1398,7 +1606,7 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
               {
                 id: state.serialSeq,
                 timestamp: formatClock(state.elapsed),
-                text: `[CAL] GPIO3 LOW -> Baseline zeroed (offset=${nextGf.zeroAngleOffsetDeg.toFixed(1)} deg)`,
+                text: `[CAL] ${state.activeLessonId === 'genu-flex-v1' ? 'GPIO10' : 'GPIO3'} LOW -> Baseline zeroed (offset=${nextGf.zeroAngleOffsetDeg.toFixed(1)} deg)`,
                 kind: 'system' as const,
               },
             ],
@@ -1419,6 +1627,7 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
     const nextCfg = { ...state.genuFlex.config, ...partial }
     const nextGf = stepGenuFlexSimulation({ ...state.genuFlex, config: nextCfg }, 0)
     const currVals = state.lessonValues['genu-flex'] ?? {}
+    const currV1Vals = state.lessonValues['genu-flex-v1'] ?? {}
     set({
       genuFlex: nextGf,
       lessonValues: {
@@ -1426,6 +1635,13 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
         'genu-flex': {
           ...currVals,
           alphaPct: Math.round(nextCfg.filterAlpha * 100),
+          repHighDeg: nextCfg.repHighDeg,
+          repLowDeg: nextCfg.repLowDeg,
+          sampleHz: nextCfg.sampleRateHz,
+        },
+        'genu-flex-v1': {
+          ...currV1Vals,
+          ...(nextCfg.targetAngleDeg !== null ? { targetHoldDeg: nextCfg.targetAngleDeg } : {}),
           repHighDeg: nextCfg.repHighDeg,
           repLowDeg: nextCfg.repLowDeg,
           sampleHz: nextCfg.sampleRateHz,
@@ -1483,9 +1699,25 @@ export const useSimulatorStore = create<SimulatorStoreState>((set, get) => ({
     set({ genuFlexDashboardOpen: open })
   },
 
+  setGenuFlexWearPosture(posture) {
+    set({ genuFlexWearPosture: posture })
+  },
+
+  setGenuFlexWearSelectedPart(partId) {
+    set({ genuFlexWearSelectedPart: partId, selectedComponentId: partId })
+  },
+
+  setGenuFlexWearFocusedWireId(wireId) {
+    set({ genuFlexWearFocusedWireId: wireId })
+  },
+
+  setGenuFlexWearWireGroup(group) {
+    set({ genuFlexWearWireGroup: group })
+  },
+
   stepGenuFlex(dtMs) {
     const state = get()
-    if (state.activeLessonId !== 'genu-flex') return
+    if (state.activeLessonId !== 'genu-flex' && state.activeLessonId !== 'genu-flex-v1') return
     const nextGf = stepGenuFlexSimulation(state.genuFlex, dtMs)
     set({ genuFlex: nextGf, input: Math.round((nextGf.estimatedAngleDeg / 135) * 100) })
   },

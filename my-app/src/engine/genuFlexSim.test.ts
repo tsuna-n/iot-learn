@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  GENUFLEX_ALERT_CATALOG,
   GENUFLEX_I2C_ADDR,
   batteryVoltsToPercent,
+  buildGenuFlexV1Snapshot,
   calibrateGenuFlexBaseline,
   computeBatteryDividerAdc,
+  computeGenuFlexDashboardSummary,
   computeI2cPullupOhms,
   createInitialGenuFlexState,
   encodeGenuBleV1Frame,
@@ -13,18 +16,34 @@ import {
   raw12BitToResistanceLevel,
   resistanceLevelToShaftDeg,
   setGenuFlexIoTScenario,
+  setGenuFlexLegSide,
   shortestAngleDeltaDeg,
   stepGenuFlexSimulation,
   syncGenuFlexLocalBuffer,
   wrapDelta12Bit,
 } from './genuFlexSim.ts'
+import type { GenuFlexSimState } from './genuFlexSim.ts'
 import { GENUFLEX_META, GENUFLEX_REF_LESSON, GENUFLEX_STAGES } from '../data/genuFlexData.ts'
 import { buildGenuFlexSchematic } from '../data/genuFlexSchematic.ts'
+import {
+  GENUFLEX_V1_META,
+  GENUFLEX_V1_WEAR_PARTS,
+  GENUFLEX_V1_WEAR_STEPS,
+} from '../data/genuFlexV1Data.ts'
+import { buildGenuFlexV1Schematic } from '../data/genuFlexV1Schematic.ts'
+import { useSimulatorStore } from '../store/useSimulatorStore.ts'
+import { lessons } from '../lessons.js'
 import {
   GENUFLEX_PARTS,
   GENUFLEX_PART_MAP,
   GENUFLEX_WIRES,
 } from '../components/three/genuflex/genuFlexLayout.ts'
+import {
+  GENUFLEX_V1_PARTS,
+  GENUFLEX_V1_PART_MAP,
+  GENUFLEX_V1_WIRES,
+  getGenuFlexV1WiresForPart,
+} from '../components/three/genuflex/genuFlexV1Layout.ts'
 import { LAB_CATALOG } from '../components/ui/labCatalog.ts'
 import { componentRegistry } from './componentRegistry.ts'
 import { checkElectricalRules } from './electricalRules.ts'
@@ -373,12 +392,34 @@ test('fast slider jumps at alpha=0.99 and irregular frame rates never overshoot 
 })
 
 test('IoT Lab includes GENU-Flex hardware, detects Dual-MPU6050 AD0 collisions & cap polarity, and runs genuflex-lab template cleanly', () => {
-  assert.equal(LAB_CATALOG.length, 45, `Expected 45 Lab catalog items, got ${LAB_CATALOG.length}`)
+  assert.equal(LAB_CATALOG.length, 50, `Expected 50 Lab catalog items, got ${LAB_CATALOG.length}`)
   for (const key of ['mpu6050-module', 'as5600-module', 'res-4k7', 'capacitor-100uf', 'capacitor-100nf']) {
     const item = LAB_CATALOG.find((c) => c.key === key)
     assert.ok(item, `Missing GENU-Flex Lab catalog item: ${key}`)
     const def = componentRegistry.get(item.definitionId)
     assert.ok(def && def.pins.length > 0, `GENU-Flex Lab item ${key} must expose clickable 3D pins`)
+  }
+
+  // GENU-Flex V1 IoT expansion (+5 devices) must be catalogued with matching registry pins
+  const newIoTDevices: Record<string, string[]> = {
+    'lipo-battery-3v7': ['pos', 'neg'],
+    'vbat-divider-module': ['vbat_in', 'vout_adc', 'gnd'],
+    'emergency-release-switch': ['sig', 'gnd'],
+    'hall-detent-sensor': ['vcc', 'gnd', 'out'],
+    'i2c-hub-4ch': ['vcc', 'gnd', 'sda_in', 'scl_in', 'sda_out', 'scl_out'],
+  }
+  for (const [key, expectedPins] of Object.entries(newIoTDevices)) {
+    const item = LAB_CATALOG.find((c) => c.key === key)
+    assert.ok(item, `Missing GENU-Flex V1 IoT catalog item: ${key}`)
+    const def = componentRegistry.get(item.definitionId)
+    assert.ok(def, `Registry definition missing for ${key}`)
+    assert.deepEqual(
+      def.pins.map((p) => p.id).sort(),
+      [...expectedPins].sort(),
+      `${key} must expose exactly the wired pins`,
+    )
+    assert.ok(def.specs.length >= 1, `${key} needs hardware specs for learners`)
+    assert.ok(def.boundingBox.max.x > def.boundingBox.min.x, `${key} needs a valid bounding box`)
   }
 
   const mkComp = (id: string, definitionId: string): ComponentInstance => ({
@@ -448,3 +489,673 @@ test('IoT Lab includes GENU-Flex hardware, detects Dual-MPU6050 AD0 collisions &
   assert.equal(live.componentStates['cap-100uf']?.energized, true)
   assert.equal(live.componentStates['led-status']?.energized, true)
 })
+
+/** Runs one complete low -> high -> low knee cycle (~2.2 s) to register one valid rep */
+function runRepCycle(state: GenuFlexSimState, ms = 50): GenuFlexSimState {
+  let st: GenuFlexSimState = { ...state, targetKneeAngleDeg: 12 }
+  for (let i = 0; i < 15; i++) st = stepGenuFlexSimulation(st, ms)
+  st = { ...st, targetKneeAngleDeg: 95 }
+  for (let i = 0; i < 15; i++) st = stepGenuFlexSimulation(st, ms)
+  st = { ...st, targetKneeAngleDeg: 12 }
+  for (let i = 0; i < 15; i++) st = stepGenuFlexSimulation(st, ms)
+  return st
+}
+
+test('Notion V1 training values fall back to null (never 0°) whenever an IMU is faulty or powered off', () => {
+  const healthy = createInitialGenuFlexState({ noisePercent: 0 })
+  assert.equal(healthy.kneeAngleDeg, 35)
+  assert.equal(healthy.angularVelocityDegS, 0)
+  assert.equal(healthy.movementPhase, 'still')
+
+  const noThigh = stepGenuFlexSimulation(
+    { ...healthy, faults: { ...healthy.faults, thighImuDisconnected: true } },
+    50,
+  )
+  assert.equal(noThigh.kneeAngleDeg, null, 'Knee angle must be null, never a fabricated 0°')
+  assert.equal(noThigh.angularVelocityDegS, null)
+  assert.equal(noThigh.movementPhase, 'unknown')
+  assert.equal(noThigh.currentHoldS, null)
+  assert.equal(noThigh.sensorStatus.thigh_imu, 'error')
+  assert.ok(noThigh.activeAlerts.includes('THIGH_IMU_ERROR'))
+  assert.ok(noThigh.errorCodes.includes('THIGH_IMU_ERROR'))
+  // Ground-truth kinematics stay available for teaching, but are never exposed as measurements
+  assert.ok(noThigh.groundTruth.kneeAngleDeg > 0)
+
+  const conflict = stepGenuFlexSimulation(
+    { ...healthy, faults: { ...healthy.faults, ad0AddressConflict: true } },
+    50,
+  )
+  assert.equal(conflict.kneeAngleDeg, null)
+  assert.equal(conflict.angularVelocityDegS, null)
+  assert.equal(conflict.sensorStatus.thigh_imu, 'error')
+  assert.equal(conflict.sensorStatus.shank_imu, 'error')
+
+  const off = stepGenuFlexSimulation({ ...healthy, powerOn: false }, 50)
+  assert.equal(off.kneeAngleDeg, null)
+  assert.equal(off.angularVelocityDegS, null)
+  assert.equal(off.movementPhase, 'unknown')
+  assert.deepEqual(off.sensorStatus, {
+    thigh_imu: 'unavailable',
+    shank_imu: 'unavailable',
+    dial: 'unavailable',
+    battery_adc: 'unavailable',
+  })
+})
+
+test('rep metrics stay null before the first valid rep, then report ROM, duration, peak speed and cadence from 2+ reps', () => {
+  let st: GenuFlexSimState = createInitialGenuFlexState({ noisePercent: 0, filterAlpha: 0.9 })
+  st = { ...st, exerciseRunning: true }
+  assert.equal(st.lastRepRomDeg, null)
+  assert.equal(st.lastRepDurationS, null)
+  assert.equal(st.lastRepPeakSpeedDegS, null)
+  assert.equal(st.recentCadenceRpm, null)
+
+  st = runRepCycle(st)
+  assert.equal(st.repCount, 1)
+  assert.ok(st.lastRepRomDeg !== null && st.lastRepRomDeg >= 65, `ROM too small: ${st.lastRepRomDeg}`)
+  assert.ok(st.lastRepDurationS !== null && st.lastRepDurationS >= 0.5, `Duration too small: ${st.lastRepDurationS}`)
+  assert.ok(
+    st.lastRepPeakSpeedDegS !== null && st.lastRepPeakSpeedDegS > 0,
+    `Peak speed must be recorded: ${st.lastRepPeakSpeedDegS}`,
+  )
+  assert.equal(st.recentCadenceRpm, null, 'Cadence needs at least 2 consecutive valid reps')
+  assert.equal(st.cadenceStreakDurationsS.length, 1)
+
+  st = runRepCycle(st)
+  assert.equal(st.repCount, 2)
+  assert.equal(st.cadenceStreakDurationsS.length, 2)
+  const streakSum = st.cadenceStreakDurationsS.reduce((acc, v) => acc + v, 0)
+  const expectedCadence = Math.round((60 * 2) / streakSum * 10) / 10
+  assert.equal(st.recentCadenceRpm, expectedCadence, 'Cadence must equal 60 * n / Σ(T)')
+  assert.ok(st.recentCadenceRpm !== null && st.recentCadenceRpm > 5 && st.recentCadenceRpm < 120)
+
+  st = runRepCycle(st)
+  assert.equal(st.repCount, 3)
+  assert.equal(st.cadenceStreakDurationsS.length, 3, 'Streak keeps the rolling window of completed reps')
+
+  // Pausing invalidates the in-progress rep and clears the cadence streak
+  const paused = stepGenuFlexSimulation({ ...st, exercisePaused: true }, 50)
+  assert.equal(paused.recentCadenceRpm, null)
+  assert.equal(paused.cadenceStreakDurationsS.length, 0)
+  assert.equal(paused.repPhase, 'idle')
+
+  // Changing resistance level mid-session clears the cadence streak too
+  const resistanceChanged = stepGenuFlexSimulation({ ...st, targetResistanceLevel: 7 }, 50)
+  assert.equal(resistanceChanged.recentCadenceRpm, null)
+  assert.equal(resistanceChanged.cadenceStreakDurationsS.length, 0)
+
+  // IMU loss clears the streak and never keeps stale cadence
+  const imuLost = stepGenuFlexSimulation(
+    { ...st, faults: { ...st.faults, shinImuDisconnected: true } },
+    50,
+  )
+  assert.equal(imuLost.recentCadenceRpm, null)
+  assert.equal(imuLost.cadenceStreakDurationsS.length, 0)
+})
+
+test('current_hold_s accumulates only while training inside the target window, then raises the HOLD alert', () => {
+  let st: GenuFlexSimState = createInitialGenuFlexState({
+    noisePercent: 0,
+    filterAlpha: 0.9,
+    targetAngleDeg: 90,
+    toleranceDeg: 5,
+    holdSpeedLimitDegS: 6,
+    holdConfirmS: 0.5,
+  })
+  st = { ...st, targetKneeAngleDeg: 90, exerciseRunning: true }
+
+  let steps = 0
+  while (!st.isHoldingTarget && steps < 120) {
+    st = stepGenuFlexSimulation(st, 50)
+    steps += 1
+    assert.equal(st.sessionStatus, 'training')
+  }
+  assert.equal(st.isHoldingTarget, true, 'Hold must confirm after holdConfirmS')
+  assert.ok(st.currentHoldS !== null && st.currentHoldS >= 0.5)
+  assert.ok(st.activeAlerts.includes('HOLD'))
+  assert.equal(st.errorCodes.includes('HOLD'), false, 'HOLD is informational, not an error code')
+
+  // Leaving the target window resets the hold timer immediately
+  const outside = stepGenuFlexSimulation({ ...st, targetKneeAngleDeg: 20 }, 50)
+  assert.equal(outside.currentHoldS, 0)
+  assert.equal(outside.isHoldingTarget, false)
+  assert.equal(outside.activeAlerts.includes('HOLD'), false)
+
+  // Paused training never accumulates hold time
+  const paused = stepGenuFlexSimulation({ ...st, exercisePaused: true }, 50)
+  assert.equal(paused.currentHoldS, 0)
+  assert.equal(paused.isHoldingTarget, false)
+
+  // Disabled target angle => current_hold_s is null (metric not applicable)
+  const noTarget = createInitialGenuFlexState({ noisePercent: 0, targetAngleDeg: null })
+  assert.equal(noTarget.currentHoldS, null)
+  let noTargetRun: GenuFlexSimState = { ...noTarget, exerciseRunning: true, targetKneeAngleDeg: 90 }
+  for (let i = 0; i < 20; i++) noTargetRun = stepGenuFlexSimulation(noTargetRun, 50)
+  assert.equal(noTargetRun.currentHoldS, null)
+  assert.equal(noTargetRun.isHoldingTarget, false)
+
+  // IMU fault => null, not a frozen hold value
+  const imuFault = stepGenuFlexSimulation(
+    { ...st, faults: { ...st.faults, shinImuDisconnected: true } },
+    50,
+  )
+  assert.equal(imuFault.currentHoldS, null)
+  assert.equal(imuFault.isHoldingTarget, false)
+})
+
+test('movement_phase reports flexion / extension / still / unknown with a 3.5 °/s deadband', () => {
+  let st: GenuFlexSimState = createInitialGenuFlexState({ noisePercent: 0, filterAlpha: 0.9 })
+  const phases = new Set<string>([st.movementPhase])
+  assert.equal(st.movementPhase, 'still')
+
+  st = { ...st, targetKneeAngleDeg: 110 }
+  for (let i = 0; i < 10; i++) {
+    st = stepGenuFlexSimulation(st, 50)
+    phases.add(st.movementPhase)
+  }
+  assert.equal(st.movementPhase, 'flexion', 'Flexing knee must report flexion')
+  assert.ok(st.angularVelocityDegS !== null && st.angularVelocityDegS > 3.5)
+
+  st = { ...st, targetKneeAngleDeg: 2 }
+  for (let i = 0; i < 10; i++) {
+    st = stepGenuFlexSimulation(st, 50)
+    phases.add(st.movementPhase)
+  }
+  assert.equal(st.movementPhase, 'extension', 'Extending knee must report extension')
+  assert.ok(st.angularVelocityDegS !== null && st.angularVelocityDegS < -3.5)
+
+  for (let i = 0; i < 15; i++) st = stepGenuFlexSimulation(st, 50)
+  assert.equal(st.movementPhase, 'still', 'Settled knee must be reported as still')
+  assert.ok(Math.abs(st.angularVelocityDegS ?? 0) <= 3.5)
+  assert.deepEqual([...phases].sort(), ['extension', 'flexion', 'still'])
+
+  const unknown = stepGenuFlexSimulation(
+    { ...st, faults: { ...st.faults, thighImuDisconnected: true } },
+    50,
+  )
+  assert.equal(unknown.movementPhase, 'unknown')
+})
+
+test('session_active_s counts only unpaused training time and each session start allocates a fresh session id', () => {
+  let st: GenuFlexSimState = createInitialGenuFlexState({ noisePercent: 0, filterAlpha: 0.9 })
+  assert.equal(st.sessionActiveS, 0)
+  assert.equal(st.sessionId, null)
+
+  st = { ...st, targetKneeAngleDeg: 90, exerciseRunning: true }
+  for (let i = 0; i < 20; i++) st = stepGenuFlexSimulation(st, 50)
+  assert.equal(st.sessionId, 'sess-00001')
+  assert.equal(st.sessionActiveS, 1)
+  assert.equal(st.sessionStatus, 'training')
+
+  // Paused time must NOT accumulate (including hold time)
+  const pausedAt = st.sessionActiveS
+  let paused: GenuFlexSimState = { ...st, exercisePaused: true }
+  for (let i = 0; i < 20; i++) paused = stepGenuFlexSimulation(paused, 50)
+  assert.equal(paused.sessionActiveS, pausedAt)
+  assert.equal(paused.sessionStatus, 'paused')
+
+  // Resuming continues counting from the same value
+  let resumed: GenuFlexSimState = { ...paused, exercisePaused: false }
+  for (let i = 0; i < 10; i++) resumed = stepGenuFlexSimulation(resumed, 50)
+  assert.equal(resumed.sessionActiveS, pausedAt + 0.5)
+
+  // A new session after completion restarts counters and gets the next session id
+  const completed: GenuFlexSimState = { ...resumed, exerciseRunning: false, sessionStatus: 'completed' }
+  let next: GenuFlexSimState = { ...completed, exerciseRunning: true }
+  next = stepGenuFlexSimulation(next, 50)
+  assert.equal(next.sessionId, 'sess-00002')
+  assert.equal(next.repCount, 0)
+  assert.ok(next.sessionActiveS < 0.2, `New session must restart accumulation, got ${next.sessionActiveS}s`)
+})
+
+test('battery_pct follows the monotonic Li-Po lookup curve while ADC faults and charging are reported honestly', () => {
+  const curve: Array<[number, number]> = [
+    [3.0, 0],
+    [3.3, 8],
+    [3.5, 18],
+    [3.65, 32],
+    [3.75, 50],
+    [3.85, 68],
+    [3.95, 82],
+    [4.05, 92],
+    [4.2, 100],
+  ]
+  for (const [volts, pct] of curve) {
+    assert.equal(batteryVoltsToPercent(volts), pct, `${volts} V must map to ${pct}%`)
+  }
+  // Monotonic and clamped at both ends
+  let prev = -1
+  for (let v = 3.0; v <= 4.2 + 1e-9; v += 0.02) {
+    const pct = batteryVoltsToPercent(v)
+    assert.ok(pct >= prev, 'Curve must be monotonic')
+    prev = pct
+  }
+  assert.equal(batteryVoltsToPercent(2.7), 0)
+  assert.equal(batteryVoltsToPercent(4.4), 100)
+
+  const base = createInitialGenuFlexState({ noisePercent: 0 })
+  const adcFault = stepGenuFlexSimulation(
+    { ...base, faults: { ...base.faults, batteryAdcFault: true } },
+    50,
+  )
+  assert.equal(adcFault.batteryVoltageV, null)
+  assert.equal(adcFault.batteryPct, null)
+  assert.equal(adcFault.batterySampleTimestampMs, null)
+  assert.equal(adcFault.sensorStatus.battery_adc, 'unavailable')
+  assert.ok(adcFault.activeAlerts.includes('BATTERY_ADC_UNAVAILABLE'))
+
+  const low = stepGenuFlexSimulation(
+    { ...base, groundTruth: { ...base.groundTruth, batteryVolts: 3.5 } },
+    50,
+  )
+  assert.equal(low.batteryPct, 18)
+  assert.ok(low.activeAlerts.includes('LOW_BATTERY'))
+  assert.equal(low.activeAlerts.includes('CRITICAL_BATTERY'), false)
+
+  const critical = stepGenuFlexSimulation(
+    { ...base, groundTruth: { ...base.groundTruth, batteryVolts: 3.32 } },
+    50,
+  )
+  assert.equal(critical.batteryPct, 9)
+  assert.ok(critical.activeAlerts.includes('CRITICAL_BATTERY'))
+  assert.equal(critical.activeAlerts.includes('LOW_BATTERY'), false, 'Critical battery replaces low battery')
+
+  const charging = stepGenuFlexSimulation({ ...base, usbCharging: true }, 50)
+  assert.ok(charging.activeAlerts.includes('CHARGING'))
+  assert.equal(charging.errorCodes.includes('CHARGING'), false)
+})
+
+test('computeGenuFlexDashboardSummary averages only valid completed reps and reports incomplete data', () => {
+  const empty = computeGenuFlexDashboardSummary([], 0)
+  assert.deepEqual(empty, {
+    avg_rep_rom_deg: null,
+    max_rep_rom_deg: null,
+    avg_rep_duration_s: null,
+    valid_rep_count: 0,
+    data_incomplete: false,
+  })
+
+  const reps = [
+    { repNumber: 1, timestampMs: 1000, durationMs: 1500, minAngleDeg: 10, maxAngleDeg: 90, romDeg: 80, resistanceLevel: 4, peakSpeedDegS: 120 },
+    { repNumber: 2, timestampMs: 4000, durationMs: 2000, minAngleDeg: 12, maxAngleDeg: 82, romDeg: 70, resistanceLevel: 4, peakSpeedDegS: 98 },
+    // Invalid records (zero ROM / zero duration) must be excluded from the summary
+    { repNumber: 3, timestampMs: 7000, durationMs: 0, minAngleDeg: 30, maxAngleDeg: 31, romDeg: 1, resistanceLevel: 4, peakSpeedDegS: 12 },
+  ]
+  const summary = computeGenuFlexDashboardSummary(reps, 0)
+  assert.equal(summary.avg_rep_rom_deg, 75)
+  assert.equal(summary.max_rep_rom_deg, 80)
+  assert.equal(summary.avg_rep_duration_s, 1.75)
+  assert.equal(summary.valid_rep_count, 2)
+  assert.equal(summary.data_incomplete, false)
+
+  const lossy = computeGenuFlexDashboardSummary(reps, 3)
+  assert.equal(lossy.data_incomplete, true, 'Ring-buffer overflow means the summary is incomplete')
+
+  const flagged = computeGenuFlexDashboardSummary(reps, 0, true)
+  assert.equal(flagged.data_incomplete, true)
+})
+
+test('V1 Logical JSON snapshot mirrors the exact Notion schema and 12 system info fields', () => {
+  const st = createInitialGenuFlexState({ noisePercent: 0 })
+  const snapshot = buildGenuFlexV1Snapshot(st, 'snapshot')
+  assert.deepEqual(Object.keys(snapshot), [
+    'schema_version',
+    'message_type',
+    'device_id',
+    'boot_id',
+    'session_id',
+    'seq',
+    'timestamp_ms',
+    'leg_side',
+    'knee_angle_deg',
+    'rep_count',
+    'last_rep_rom_deg',
+    'last_rep_duration_s',
+    'resistance_level',
+    'angular_velocity_deg_s',
+    'current_hold_s',
+    'movement_phase',
+    'recent_cadence_rpm',
+    'last_rep_peak_speed_deg_s',
+    'session_active_s',
+    'battery_voltage_v',
+    'battery_pct',
+    'session_status',
+    'calibration_status',
+    'sensor_status',
+    'error_codes',
+    'battery_sample_timestamp_ms',
+  ])
+  assert.equal(snapshot.schema_version, 1)
+  assert.equal(snapshot.message_type, 'snapshot')
+  assert.equal(snapshot.device_id, '11111111-1111-4111-8111-111111111111')
+  assert.equal(snapshot.boot_id, 'boot-00001')
+  assert.equal(snapshot.session_id, null)
+  assert.equal(snapshot.leg_side, 'left')
+  assert.equal(snapshot.session_status, 'idle')
+  assert.equal(snapshot.calibration_status, 'calibrated')
+  assert.deepEqual(Object.keys(snapshot.sensor_status).sort(), [
+    'battery_adc',
+    'dial',
+    'shank_imu',
+    'thigh_imu',
+  ])
+  assert.ok(Array.isArray(snapshot.error_codes))
+
+  const repCompleted = buildGenuFlexV1Snapshot(st, 'rep_completed')
+  assert.equal(repCompleted.message_type, 'rep_completed')
+  // Snapshot is a plain deep copy: mutating it must not corrupt live state
+  repCompleted.error_codes.push('LOW_BATTERY')
+  repCompleted.sensor_status.dial = 'error'
+  assert.equal(st.errorCodes.includes('LOW_BATTERY'), false)
+  assert.equal(st.sensorStatus.dial, 'ok')
+
+  // Live state keeps its own snapshot in sync with telemetry sequence & sim clock
+  const stepped = stepGenuFlexSimulation(st, 50)
+  assert.equal(stepped.v1Snapshot.seq, stepped.telemetrySequence)
+  assert.equal(stepped.v1Snapshot.timestamp_ms, Math.round(stepped.simTimeMs))
+})
+
+test('changing leg_side ends the session and requires re-calibration, and a power cycle regenerates boot_id', () => {
+  let st: GenuFlexSimState = createInitialGenuFlexState({ noisePercent: 0, filterAlpha: 0.9 })
+  st = { ...st, targetKneeAngleDeg: 90, exerciseRunning: true }
+  for (let i = 0; i < 20; i++) st = stepGenuFlexSimulation(st, 50)
+  assert.equal(st.sessionId, 'sess-00001')
+  assert.equal(st.calibrationStatus, 'calibrated')
+
+  const sameSide = setGenuFlexLegSide(st, 'left')
+  assert.equal(sameSide, st, 'Selecting the same leg side must be a no-op')
+
+  const switched = setGenuFlexLegSide(st, 'right')
+  assert.equal(switched.legSide, 'right')
+  assert.equal(switched.sessionId, null)
+  assert.equal(switched.sessionStatus, 'idle')
+  assert.equal(switched.exerciseRunning, false)
+  assert.equal(switched.calibrationStatus, 'not_calibrated')
+  assert.equal(switched.calibrated, false)
+  assert.equal(switched.repCount, 0)
+  assert.equal(switched.recentCadenceRpm, null)
+  assert.ok(switched.activeAlerts.includes('CALIBRATION_REQUIRED'))
+  assert.ok(switched.errorCodes.includes('CALIBRATION_REQUIRED'))
+
+  const boot1 = st.bootId
+  const off = stepGenuFlexSimulation({ ...st, powerOn: false }, 50)
+  assert.equal(off.bootId, boot1, 'Powering down keeps the current boot id')
+  const rebooted = stepGenuFlexSimulation({ ...off, powerOn: true }, 50)
+  assert.notEqual(rebooted.bootId, boot1, 'Power cycle must regenerate boot_id')
+  assert.equal(rebooted.bootId, 'boot-00002')
+  assert.equal(rebooted.bootCount, 2)
+  assert.equal(rebooted.sessionId, null)
+})
+
+test('dataStale flips only after 3 s without a heartbeat and marks every live sensor stale', () => {
+  let st: GenuFlexSimState = createInitialGenuFlexState({ noisePercent: 0 })
+  st = { ...st, iot: { ...st.iot, connectionDropped: true } }
+  for (let i = 0; i < 11; i++) st = stepGenuFlexSimulation(st, 250)
+  assert.equal(st.disconnectedElapsedMs, 2750)
+  assert.equal(st.dataStale, false)
+  assert.equal(st.sensorStatus.thigh_imu, 'ok')
+
+  st = stepGenuFlexSimulation(st, 250)
+  assert.equal(st.disconnectedElapsedMs, 3000)
+  assert.equal(st.dataStale, true)
+  assert.ok(st.activeAlerts.includes('STALE_DATA'))
+  assert.equal(st.sensorStatus.thigh_imu, 'stale')
+  assert.equal(st.sensorStatus.battery_adc, 'stale')
+
+  // Reconnecting clears staleness and restores live sensor status
+  const reconnected = stepGenuFlexSimulation({ ...st, iot: { ...st.iot, connectionDropped: false } }, 50)
+  assert.equal(reconnected.dataStale, false)
+  assert.equal(reconnected.disconnectedElapsedMs, 0)
+  assert.equal(reconnected.sensorStatus.thigh_imu, 'ok')
+  assert.equal(reconnected.activeAlerts.includes('STALE_DATA'), false)
+
+  // Offline scenario alone is not "stale" until the 3 s threshold is crossed
+  let offline: GenuFlexSimState = createInitialGenuFlexState({ noisePercent: 0 })
+  offline = setGenuFlexIoTScenario(offline, 'offline')
+  offline = stepGenuFlexSimulation(offline, 50)
+  assert.equal(offline.dataStale, false)
+  assert.ok(offline.activeAlerts.includes('OFFLINE'))
+})
+
+test('the 20 Notion alerts catalog is complete and error codes only carry warning/error severities', () => {
+  assert.equal(GENUFLEX_ALERT_CATALOG.length, 20)
+  const codes = GENUFLEX_ALERT_CATALOG.map((a) => a.code)
+  assert.equal(new Set(codes).size, 20, 'Every alert code must be unique')
+  for (const entry of GENUFLEX_ALERT_CATALOG) {
+    assert.ok(entry.titleEn.length > 0 && entry.titleTh.length > 0, `${entry.code} needs EN/TH titles`)
+    assert.ok(entry.meaningTh.length > 5, `${entry.code} needs a Thai explanation`)
+    assert.ok(['info', 'warning', 'error'].includes(entry.severity), `${entry.code} has an invalid severity`)
+  }
+
+  const base = createInitialGenuFlexState({ noisePercent: 0 })
+  assert.deepEqual(base.activeAlerts, [], 'An idle, healthy boot has no active alert')
+  assert.ok(base.activeAlerts.every((c) => codes.includes(c)), 'Active alerts must come from the catalog')
+  assert.equal(base.errorCodes.includes('READY'), false, 'Info alerts must never be error codes')
+
+  // A live training session reports its informational alerts without raising error codes
+  let training: GenuFlexSimState = { ...base, targetKneeAngleDeg: 90, exerciseRunning: true }
+  for (let i = 0; i < 20; i++) training = stepGenuFlexSimulation(training, 50)
+  assert.equal(training.sessionStatus, 'training')
+  assert.ok(training.activeAlerts.includes('TRAINING'))
+  assert.ok(training.activeAlerts.includes('HOLD'))
+  assert.ok(training.activeAlerts.every((c) => codes.includes(c)))
+  assert.equal(training.errorCodes.includes('TRAINING'), false)
+  assert.equal(training.errorCodes.includes('HOLD'), false)
+  const emergency = stepGenuFlexSimulation(
+    { ...training, faults: { ...training.faults, emergencyRelease: true } },
+    50,
+  )
+  assert.equal(emergency.exerciseRunning, false)
+  assert.equal(emergency.sessionStatus, 'error')
+  assert.equal(emergency.repPhase, 'idle')
+  assert.equal(emergency.recentCadenceRpm, null)
+  assert.ok(emergency.activeAlerts.includes('EMERGENCY_RELEASE'))
+  assert.ok(emergency.errorCodes.includes('EMERGENCY_RELEASE'))
+
+  // RESISTANCE_NOT_LOCKED nulls the resistance level without touching the IMUs
+  const unlocked = stepGenuFlexSimulation(
+    { ...base, faults: { ...base.faults, resistanceNotLocked: true } },
+    50,
+  )
+  assert.equal(unlocked.resistanceLevel, null)
+  assert.ok(unlocked.activeAlerts.includes('RESISTANCE_NOT_LOCKED'))
+  assert.ok(unlocked.errorCodes.includes('RESISTANCE_NOT_LOCKED'))
+  assert.equal(unlocked.kneeAngleDeg, 35, 'Dial state must not blank healthy IMU angles')
+
+  // Calibration failure blocks training with a dedicated error
+  const calibFailed = stepGenuFlexSimulation(
+    { ...base, faults: { ...base.faults, calibrationFailed: true } },
+    50,
+  )
+  assert.equal(calibFailed.calibrationStatus, 'failed')
+  assert.ok(calibFailed.activeAlerts.includes('CALIBRATION_FAILED'))
+  assert.ok(calibFailed.errorCodes.includes('CALIBRATION_FAILED'))
+})
+
+test('Lesson 23 GENU-Flex V1 wearable metadata exposes bilingual copy, 5 wear steps and 13 part zones', () => {
+  assert.equal(GENUFLEX_V1_META.id, 'genu-flex-v1')
+  assert.match(GENUFLEX_V1_META.title.en, /GENU-Flex V1/)
+  assert.match(GENUFLEX_V1_META.title.th, /GENU-Flex V1/)
+  assert.match(GENUFLEX_V1_META.cardTitle.th, /^23\./)
+  assert.match(GENUFLEX_V1_META.cardTitle.en, /<br \/>/, 'Lesson card title must keep its two-line <br /> split')
+  assert.equal(GENUFLEX_V1_META.category.en, 'Advanced Healthcare IoT')
+  assert.equal(GENUFLEX_V1_META.difficulty.en, 'Advanced')
+  assert.ok(GENUFLEX_V1_META.description.th.length > 60)
+  assert.ok(GENUFLEX_V1_META.wearFitNote.en.length > 40)
+  assert.match(GENUFLEX_V1_META.clinicalDisclaimer.th, /แพทย์|ผู้เชี่ยวชาญ|การรักษา/)
+
+  // 5-step fitting & safety flow stays bilingual and focused on the right hardware zones
+  assert.equal(GENUFLEX_V1_WEAR_STEPS.length, 5)
+  assert.deepEqual(
+    GENUFLEX_V1_WEAR_STEPS.map((step) => step.step),
+    [1, 2, 3, 4, 5],
+  )
+  for (const step of GENUFLEX_V1_WEAR_STEPS) {
+    assert.ok(step.title.en.length > 0 && step.title.th.length > 0, `Step ${step.step} needs bilingual titles`)
+    assert.ok(step.instruction.th.length > 10, `Step ${step.step} needs a Thai instruction`)
+    assert.ok(step.safetyCheck.en.length > 5, `Step ${step.step} needs an EN safety check`)
+    assert.ok(step.focusPartIds.length > 0, `Step ${step.step} must focus at least one 3D part`)
+    assert.ok(['standing', 'seated', 'xray'].includes(step.recommendedPosture))
+  }
+
+  // 13 wearable hardware zones, each with mount position, pin/bus and Notion V1 metrics
+  assert.equal(GENUFLEX_V1_WEAR_PARTS.length, 13)
+  assert.deepEqual(GENUFLEX_V1_WEAR_PARTS.map((part) => part.id), [
+    'wear-esp32',
+    'wear-i2c-hub',
+    'wear-lipo',
+    'wear-vbat-divider',
+    'wear-oled',
+    'wear-mpu-thigh',
+    'wear-mpu-shin',
+    'wear-as5600-knob',
+    'wear-hall-detent',
+    'wear-emergency-switch',
+    'wear-calib-button',
+    'wear-status-led',
+    'wear-straps',
+  ])
+  for (const part of GENUFLEX_V1_WEAR_PARTS) {
+    assert.ok(part.shortLabel.length > 0, `${part.id} needs a short 3D label`)
+    assert.ok(part.pinOrBus.length > 0, `${part.id} needs a GPIO/I2C mapping`)
+    assert.ok(part.notionMetrics.length > 0, `${part.id} must drive at least one Notion V1 metric`)
+    assert.ok(part.name.en.length > 0 && part.name.th.length > 0, `${part.id} needs a bilingual name`)
+    assert.ok(part.mountZone.en.length > 0 && part.mountZone.th.length > 0, `${part.id} needs a bilingual mount zone`)
+    assert.ok(part.description.th.length > 5, `${part.id} needs a Thai description`)
+  }
+
+  // Every wearable part referenced by a safety step must exist in the part catalog
+  const knownIds = new Set(GENUFLEX_V1_WEAR_PARTS.map((part) => part.id))
+  for (const step of GENUFLEX_V1_WEAR_STEPS) {
+    for (const partId of step.focusPartIds) {
+      assert.ok(knownIds.has(partId), `Wear step ${step.step} references unknown part ${partId}`)
+    }
+  }
+})
+
+test('buildGenuFlexV1Schematic renders a complete wearable V1 SVG with all four I2C addresses and safety rails', () => {
+  const schematic = buildGenuFlexV1Schematic()
+  assert.ok(schematic.svg.startsWith('<svg'), 'Schematic must return a raw <svg> document')
+  assert.match(schematic.svg, /viewBox="0 0 480 586"/)
+  assert.equal(schematic.w, 480)
+  assert.equal(schematic.h, 586)
+  assert.ok(schematic.notes.length > 0, 'Schematic must ship wiring notes')
+
+  for (const token of ['ESP32-C3', 'I2C Hub', 'Li-Po', 'TP4056', 'VBAT', 'GPIO 0', 'GPIO 2', 'GPIO 3', 'GPIO 10', 'GPIO 6']) {
+    assert.ok(schematic.svg.includes(token), `Schematic must label ${token}`)
+  }
+  for (const address of ['0x68', '0x69', '0x36', '0x3C']) {
+    assert.ok(schematic.svg.includes(address), `Schematic must show I2C address ${address}`)
+  }
+  assert.ok(!schematic.svg.includes('undefined'), 'Schematic must never emit undefined values')
+  assert.ok(!schematic.svg.includes('NaN'), 'Schematic must never emit NaN values')
+
+  // Live editable values must flow into the drawing, and width stays clamped to 480..560
+  const custom = buildGenuFlexV1Schematic({ targetHoldDeg: 75, sampleHz: 40 })
+  assert.ok(custom.svg.includes('75'), 'Custom hold target must appear in the schematic')
+  assert.ok(custom.svg.includes('40'), 'Custom sample rate must appear in the schematic')
+  assert.equal(buildGenuFlexV1Schematic({}, 320).w, 480)
+  assert.equal(buildGenuFlexV1Schematic({}, 999).w, 560)
+})
+
+test('simulator store exposes Lesson 23 wearable posture and selected-part state without touching Lesson 22', () => {
+  const store = useSimulatorStore.getState()
+
+  // Defaults
+  assert.equal(store.genuFlexWearPosture, 'standing')
+  assert.equal(store.genuFlexWearSelectedPart, null)
+
+  // The three wearable postures round-trip through the store
+  for (const posture of ['seated', 'xray', 'standing'] as const) {
+    store.setGenuFlexWearPosture(posture)
+    assert.equal(useSimulatorStore.getState().genuFlexWearPosture, posture)
+  }
+
+  // Part inspection round-trips and can be cleared
+  store.setGenuFlexWearSelectedPart('wear-lipo')
+  assert.equal(useSimulatorStore.getState().genuFlexWearSelectedPart, 'wear-lipo')
+  store.setGenuFlexWearSelectedPart('wear-hall-detent')
+  assert.equal(useSimulatorStore.getState().genuFlexWearSelectedPart, 'wear-hall-detent')
+  store.setGenuFlexWearSelectedPart(null)
+  assert.equal(useSimulatorStore.getState().genuFlexWearSelectedPart, null)
+
+  // Selecting Lesson 23 auto-switches to the ESP32-C3 and resets the wearable view
+  store.setGenuFlexWearPosture('seated')
+  store.setGenuFlexWearSelectedPart('wear-esp32')
+  store.selectLesson('genu-flex-v1')
+  const v1 = useSimulatorStore.getState()
+  assert.equal(v1.activeLessonId, 'genu-flex-v1')
+  assert.equal(v1.boardVariant, 'esp32-c3')
+  assert.equal(v1.genuFlexWearPosture, 'standing', 'Lesson 23 must open in the standing wearable view')
+  assert.equal(v1.genuFlexWearSelectedPart, null, 'Lesson 23 must clear any stale part selection')
+  assert.equal(v1.running, false)
+
+  // Lesson 22 keeps its own GENU-Flex behaviour and never inherits Lesson 23 state
+  store.selectLesson('genu-flex')
+  assert.equal(useSimulatorStore.getState().activeLessonId, 'genu-flex')
+  assert.ok(lessons.length >= 23)
+})
+
+test('Lesson 23 V1 exploded/flat-wiring manifest has valid pins across all 17 boards and 45 wires', () => {
+  assert.equal(GENUFLEX_V1_PARTS.length, 17)
+  assert.equal(GENUFLEX_V1_WIRES.length, 45)
+
+  const seenWireIds = new Set<string>()
+  const groups = new Set<string>()
+  for (const wire of GENUFLEX_V1_WIRES) {
+    assert.ok(!seenWireIds.has(wire.id), `Duplicate V1 wire id: ${wire.id}`)
+    seenWireIds.add(wire.id)
+    groups.add(wire.group)
+
+    const fromPart = GENUFLEX_V1_PART_MAP.get(wire.fromPart)
+    const toPart = GENUFLEX_V1_PART_MAP.get(wire.toPart)
+    assert.ok(fromPart, `Missing fromPart ${wire.fromPart} on ${wire.id}`)
+    assert.ok(toPart, `Missing toPart ${wire.toPart} on ${wire.id}`)
+    assert.ok(fromPart.pins[wire.fromPin], `Missing pin ${wire.fromPart}.${wire.fromPin} on ${wire.id}`)
+    assert.ok(toPart.pins[wire.toPin], `Missing pin ${wire.toPart}.${wire.toPin} on ${wire.id}`)
+  }
+
+  for (const g of ['power', 'i2c', 'ad0', 'safety', 'vbat', 'io']) {
+    assert.ok(groups.has(g), `Expected V1 wire group ${g}`)
+  }
+
+  // Verify ESP32-C3 V1 GPIO assignments (0=VBAT, 2=E-Release, 3=Hall Detent, 4=SDA, 5=SCL, 6=LED, 10=Calib)
+  const espWires = getGenuFlexV1WiresForPart('v1-esp32')
+  const espPinsUsed = new Set(
+    espWires.flatMap((w) => [
+      ...(w.fromPart === 'v1-esp32' ? [w.fromPin] : []),
+      ...(w.toPart === 'v1-esp32' ? [w.toPin] : []),
+    ]),
+  )
+  for (const pin of ['0', '2', '3', '4', '5', '6', '10', '3V3', 'GND']) {
+    assert.ok(espPinsUsed.has(pin), `ESP32-C3 V1 pin ${pin} must be wired`)
+  }
+})
+
+test('opening Explode Wiring mode on Lesson 23 switches to 3D exploded view and resets cleanly on close', () => {
+  const store = useSimulatorStore.getState()
+  store.selectLesson('genu-flex-v1')
+  assert.equal(useSimulatorStore.getState().genuFlexWearPosture, 'standing')
+
+  store.setExplodedWiringOpen(true)
+  assert.equal(useSimulatorStore.getState().explodedWiringOpen, true)
+  assert.equal(useSimulatorStore.getState().genuFlexWearPosture, 'exploded')
+
+  store.setGenuFlexWearWireGroup('safety')
+  store.setGenuFlexWearFocusedWireId('v1-w-emerg-sig')
+  store.setGenuFlexWearPosture('wiring')
+  assert.equal(useSimulatorStore.getState().genuFlexWearWireGroup, 'safety')
+  assert.equal(useSimulatorStore.getState().genuFlexWearFocusedWireId, 'v1-w-emerg-sig')
+  assert.equal(useSimulatorStore.getState().genuFlexWearPosture, 'wiring')
+
+  // Closing from exploded returns to standing and clears focused wire & group filter
+  store.setGenuFlexWearPosture('exploded')
+  store.setExplodedWiringOpen(false)
+  assert.equal(useSimulatorStore.getState().explodedWiringOpen, false)
+  assert.equal(useSimulatorStore.getState().genuFlexWearPosture, 'standing')
+  assert.equal(useSimulatorStore.getState().genuFlexWearFocusedWireId, null)
+  assert.equal(useSimulatorStore.getState().genuFlexWearWireGroup, 'all')
+})
+
+

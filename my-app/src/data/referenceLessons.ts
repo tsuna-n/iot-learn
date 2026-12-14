@@ -7,6 +7,7 @@
 import { LESSON_CARD_WIDTHS, THUMB_WIDTHS } from './referenceConstants.ts'
 import { SMARTGRIP_REF_LESSON } from './smartGripData.ts'
 import { GENUFLEX_REF_LESSON } from './genuFlexData.ts'
+import { GENUFLEX_V1_REF_LESSON } from './genuFlexV1Data.ts'
 import {
   REFERENCE_LESSONS_RAW,
   type RawRefCallout,
@@ -71,9 +72,20 @@ const APP_ID_META: Record<string, { lessonId: string; legacySim: string; categor
     category: 'Advanced Healthcare IoT',
     difficulty: 'Advanced',
   },
+  'genu-flex-v1': {
+    lessonId: 'genu-flex-v1',
+    legacySim: 'genu-flex-v1',
+    category: 'Advanced Healthcare IoT',
+    difficulty: 'Advanced',
+  },
 }
 
-const ALL_RAW_LESSONS: RawRefLesson[] = [...REFERENCE_LESSONS_RAW, SMARTGRIP_REF_LESSON, GENUFLEX_REF_LESSON]
+const ALL_RAW_LESSONS: RawRefLesson[] = [
+  ...REFERENCE_LESSONS_RAW,
+  SMARTGRIP_REF_LESSON,
+  GENUFLEX_REF_LESSON,
+  GENUFLEX_V1_REF_LESSON,
+]
 
 export const REFERENCE_LESSONS: MappedRefLesson[] = ALL_RAW_LESSONS.map((raw, idx) => {
   const meta = APP_ID_META[raw.id] ?? { lessonId: raw.id, legacySim: raw.sim, category: 'Basics' }

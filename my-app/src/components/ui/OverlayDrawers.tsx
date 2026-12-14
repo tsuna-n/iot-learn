@@ -10,6 +10,7 @@ import { lessons } from '../../lessons.js'
 import { getRefLesson } from '../../data/referenceLessons.ts'
 import { SMARTGRIP_META, pickLang } from '../../data/smartGripData.ts'
 import { GENUFLEX_META, pickGenuLang } from '../../data/genuFlexData.ts'
+import { GENUFLEX_V1_META } from '../../data/genuFlexV1Data.ts'
 import { ESP32_VARIANTS, type Esp32Variant } from '../../engine/esp32Pinout.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { AgentBridgePanel } from './AgentBridgePanel.tsx'
@@ -131,14 +132,18 @@ export function OverlayDrawers() {
                           ? pickLang(SMARTGRIP_META.title, language)
                           : item.id === 'genu-flex'
                             ? pickGenuLang(GENUFLEX_META.title, language)
-                            : refLesson.title}
+                            : item.id === 'genu-flex-v1'
+                              ? pickGenuLang(GENUFLEX_V1_META.title, language)
+                              : refLesson.title}
                       </b>
                       <small>
                         {item.id === 'smartgrip'
                           ? `${pickLang(SMARTGRIP_META.category, language)} · ${pickLang(SMARTGRIP_META.difficulty, language)}`
                           : item.id === 'genu-flex'
                             ? `${pickGenuLang(GENUFLEX_META.category, language)} · ${pickGenuLang(GENUFLEX_META.difficulty, language)}`
-                            : refLesson.heading}
+                            : item.id === 'genu-flex-v1'
+                              ? `${pickGenuLang(GENUFLEX_V1_META.category, language)} · ${pickGenuLang(GENUFLEX_V1_META.difficulty, language)}`
+                              : refLesson.heading}
                       </small>
                     </span>
                   </button>

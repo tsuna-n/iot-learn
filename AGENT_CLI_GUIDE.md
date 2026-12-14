@@ -77,7 +77,7 @@ JSON
 | คำสั่ง | ทำอะไร |
 | --- | --- |
 | `pnpm lab status` | เช็กว่าหน้าเว็บเชื่อมต่อ Bridge อยู่หรือไม่ |
-| `pnpm lab catalog [คำค้น]` | ดูรายชื่ออุปกรณ์ 45 รุ่น พร้อมชื่อขา Pin ทั้งหมด |
+| `pnpm lab catalog [คำค้น]` | ดูรายชื่ออุปกรณ์ 50 รุ่น พร้อมชื่อขา Pin ทั้งหมด |
 | `pnpm lab pins <ชื่อชิ้น>` | ดูรายชื่อขาที่ถูกต้อง (เช่น `esp32-1`, `mpu6050`, `breadboard`) |
 | `pnpm lab state --sketch` | ดูสถานะวงจร, ผลตรวจ ERC และโค้ด Arduino ปัจจุบัน |
 | `pnpm lab apply <ไฟล์.json \| ->` | วางของ + ต่อสาย + คุม GPIO + เปิดไฟ ในคำสั่งเดียว |
@@ -87,7 +87,13 @@ JSON
 | `pnpm lab run` / `pnpm lab stop` | เปิด / ปิดการจ่ายไฟทดลอง |
 | `pnpm lab erc` | ตรวจความปลอดภัยวงจร (ไฟช็อต, 5V เกิน, ขั้วกลับ, I2C ชน) |
 | `pnpm lab sketch` | พิมพ์โค้ด Arduino C++ ที่สร้างจากวงจรปัจจุบัน |
-| `pnpm lab lessons` / `pnpm lab lesson genu-flex` | ดูรายชื่อและสลับเปิดบทเรียนทั้ง 22 บทเรียน |
+| `pnpm lab lessons` / `pnpm lab lesson genu-flex-v1` | ดูรายชื่อและสลับเปิดบทเรียนทั้ง 23 บทเรียน (บทที่ 23 คือ `genu-flex-v1`) |
+
+> **ชุด GENU-Flex V1 IoT (ใหม่)**: เรียกอุปกรณ์ใหม่ด้วย alias สั้นๆ ผ่าน `pnpm lab add` / `lab_add_part` ได้แก่ `lipo` (`lipo-battery-3v7`), `vbat` หรือ `divider` (`vbat-divider-module`), `estop` หรือ `emergency` (`emergency-release-switch`), `hall` หรือ `detent` (`hall-detent-sensor`) และ `i2chub` หรือ `hub` (`i2c-hub-4ch`) — โหลดชุดครบเครื่องด้วย `pnpm lab apply` / `lab_load_template` พร้อมเทมเพลต `genuflex-v1-iot` (ผ่าน ERC 0 ข้อผิดพลาดทั้ง `esp32-wroom-32` และ `esp32-c3`)
+>
+> **ความปลอดภัยแบตเตอรี่**: ห้ามต่อ Li-Po 4.2V เข้า `3V3` / GPIO โดยตรง ต้องผ่าน VBAT divider หรือ TP4056 + buck-boost 3.3V เท่านั้น
+
+> **บทเรียนที่ 23 — `genu-flex-v1` (สวมใส่จริง 3D)**: เปิดด้วย `pnpm lab lesson genu-flex-v1` หรือ URL `#genu-flex-v1` ระบบจะสลับบอร์ดเป็น `esp32-c3` และเปิดท่าสวมใส่ `standing` ให้อัตโนมัติ พร้อม 3 ท่า (`standing` / `seated` / `xray`), สลับขาซ้าย-ขวา, คลิกอุปกรณ์สวมใส่ได้ 13 จุด, และใช้ข้อมูล Notion V1 ชุดเดียวกับบทที่ 22
 
 > เติม `--json` หลัง `pnpm lab` (เช่น `pnpm lab --json state`) เมื่อต้องการผลลัพธ์แบบ JSON ล้วนสำหรับสคริปต์หรือ AI Agent
 

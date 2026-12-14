@@ -1206,6 +1206,107 @@ export const COMPONENT_DEFINITIONS: RichComponentDefinition[] = [
       { label: 'Articulation', value: '0°–135° Knee Flexion · 12-Level Mechanical Dial' },
     ],
   },
+  // ============================================================================
+  // GENU-Flex V1 IoT Lab Hardware Expansion (+5 devices)
+  // ============================================================================
+  {
+    id: 'lipo-battery-3v7',
+    name: '3.7V Li-Po Pouch Battery (1000 mAh)',
+    shortLabel: 'Li-Po 3.7V',
+    category: 'power',
+    description: '3.7 V nominal (3.0–4.2 V) single-cell lithium-polymer pouch battery with JST-PH pigtail. Never wire raw 4.2 V into ESP32 3V3 or GPIO; measure through VBAT Divider or regulate via TP4056 + 3.3 V Buck-Boost.',
+    pins: [
+      { id: 'pos', label: 'VBAT + (3.7V)', direction: 'power', position: { x: -0.14, y: 0.14, z: 0.88 } },
+      { id: 'neg', label: 'GND (−)', direction: 'ground', position: { x: 0.14, y: 0.14, z: 0.88 } },
+    ],
+    model: { type: 'procedural', generator: 'lipo-battery-3v7' },
+    boundingBox: { min: { x: -0.68, y: 0, z: -0.78 }, max: { x: 0.68, y: 0.36, z: 0.96 } },
+    tags: ['battery', 'lipo', '3.7v', 'power', 'genu-flex'],
+    specs: [
+      { label: 'Voltage', value: '3.7 V nominal (4.2 V full / 3.0 V cutoff)' },
+      { label: 'Safety', value: 'Route via 100k/100k VBAT Divider for ADC or TP4056 + 3.3V Reg' },
+    ],
+  },
+  {
+    id: 'vbat-divider-module',
+    name: 'VBAT 100kΩ/100kΩ ADC Voltage Divider',
+    shortLabel: 'VBAT Divider',
+    category: 'power',
+    description: 'Precision 1:1 resistor divider (100 kΩ / 100 kΩ + 0.1 µF filter) scaling 3.0–4.2 V Li-Po voltage down to safe 1.5–2.1 V for ESP32 12-bit ADC1.',
+    pins: [
+      { id: 'vbat_in', label: 'VBAT IN', direction: 'power', position: { x: -0.34, y: 0.14, z: 0.36 } },
+      { id: 'vout_adc', label: 'VOUT ADC (VBAT/2)', direction: 'output', position: { x: 0, y: 0.14, z: 0.36 } },
+      { id: 'gnd', label: 'GND', direction: 'ground', position: { x: 0.34, y: 0.14, z: 0.36 } },
+    ],
+    model: { type: 'procedural', generator: 'vbat-divider-module' },
+    boundingBox: { min: { x: -0.58, y: 0, z: -0.48 }, max: { x: 0.58, y: 0.28, z: 0.48 } },
+    tags: ['vbat', 'divider', 'adc', 'battery-sense', 'genu-flex'],
+    specs: [
+      { label: 'Ratio', value: '100 kΩ / 100 kΩ (Vout = VBAT / 2)' },
+      { label: 'Safe Output', value: '1.50 V – 2.10 V (< 3.3 V ADC limit, GND required!)' },
+    ],
+  },
+  {
+    id: 'emergency-release-switch',
+    name: 'Emergency Release Micro Switch',
+    shortLabel: 'E-Release',
+    category: 'sensor',
+    description: 'Mechanical quick-release limit micro-switch on the GENU-Flex knee brace hinge. Triggers an immediate EMERGENCY_RELEASE stop signal (Active-LOW) if pulled.',
+    pins: [
+      { id: 'sig', label: 'SIG (GPIO)', direction: 'output', position: { x: -0.28, y: 0.1, z: 0.42 } },
+      { id: 'gnd', label: 'GND', direction: 'ground', position: { x: 0.28, y: 0.1, z: 0.42 } },
+    ],
+    model: { type: 'procedural', generator: 'emergency-release-switch' },
+    boundingBox: { min: { x: -0.54, y: 0, z: -0.38 }, max: { x: 0.54, y: 0.48, z: 0.5 } },
+    interactive: true,
+    tags: ['emergency', 'switch', 'safety', 'genu-flex'],
+    specs: [
+      { label: 'Logic', value: 'Active-LOW with ESP32 INPUT_PULLUP' },
+      { label: 'Response', value: 'Halts active training immediately on trigger' },
+    ],
+  },
+  {
+    id: 'hall-detent-sensor',
+    name: 'A3144 Hall Detent Lock Sensor',
+    shortLabel: 'Hall Detent',
+    category: 'sensor',
+    description: '3.3 V unipolar Hall-effect detent lock sensor verifying that the 12-level mechanical resistance dial is seated cleanly in a detent notch (prevents RESISTANCE_NOT_LOCKED).',
+    pins: [
+      { id: 'vcc', label: 'VCC (3.3V)', direction: 'power', position: { x: -0.28, y: 0.14, z: 0.42 } },
+      { id: 'gnd', label: 'GND', direction: 'ground', position: { x: 0, y: 0.14, z: 0.42 } },
+      { id: 'out', label: 'OUT (LOCK)', direction: 'output', position: { x: 0.28, y: 0.14, z: 0.42 } },
+    ],
+    model: { type: 'procedural', generator: 'hall-detent-sensor' },
+    boundingBox: { min: { x: -0.56, y: 0, z: -0.46 }, max: { x: 0.56, y: 0.34, z: 0.52 } },
+    interactive: true,
+    tags: ['hall', 'detent', 'lock', 'a3144', 'genu-flex'],
+    specs: [
+      { label: 'Supply', value: '3.3 V DC (open-drain output + 10 kΩ pull-up)' },
+      { label: 'Function', value: 'Confirms mechanical resistance knob detent lock' },
+    ],
+  },
+  {
+    id: 'i2c-hub-4ch',
+    name: '4-Channel 3.3V I2C Distribution Hub',
+    shortLabel: 'I2C Hub 4ch',
+    category: 'connector',
+    description: '3.3 V 4-port I2C bus distribution board routing ESP32 SDA/SCL cleanly to Dual MPU6050 IMUs (0x68/0x69), AS5600 (0x36), and OLED SSD1306 (0x3C).',
+    pins: [
+      { id: 'vcc', label: 'VCC (3.3V)', direction: 'power', position: { x: -0.45, y: 0.14, z: 0.46 } },
+      { id: 'gnd', label: 'GND', direction: 'ground', position: { x: -0.15, y: 0.14, z: 0.46 } },
+      { id: 'sda_in', label: 'SDA1 IN', direction: 'bidirectional', position: { x: 0.15, y: 0.14, z: 0.46 } },
+      { id: 'scl_in', label: 'SCL1 IN', direction: 'input', position: { x: 0.45, y: 0.14, z: 0.46 } },
+      { id: 'sda_out', label: 'SDA2 OUT', direction: 'bidirectional', position: { x: -0.18, y: 0.14, z: -0.46 } },
+      { id: 'scl_out', label: 'SCL2 OUT', direction: 'output', position: { x: 0.18, y: 0.14, z: -0.46 } },
+    ],
+    model: { type: 'procedural', generator: 'i2c-hub-4ch' },
+    boundingBox: { min: { x: -0.78, y: 0, z: -0.6 }, max: { x: 0.78, y: 0.3, z: 0.6 } },
+    tags: ['i2c', 'hub', 'bus', 'splitter', 'genu-flex'],
+    specs: [
+      { label: 'Channels', value: '4 parallel 3.3 V I2C ports (SDA/SCL pass-through)' },
+      { label: 'Addresses', value: 'Supports 0x68, 0x69, 0x36, 0x3C simultaneously' },
+    ],
+  },
 ]
 
 const registryMap = new Map<string, RichComponentDefinition>(

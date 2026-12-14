@@ -747,6 +747,100 @@ export const LAB_CATALOG: LabHardwareItem[] = [
       </svg>
     `),
   },
+  // ============================================================================
+  // GENU-Flex V1 IoT Lab Hardware Expansion (5 new Lab components -> 50 total)
+  // ============================================================================
+  {
+    key: 'lipo-battery-3v7',
+    definitionId: 'lipo-battery-3v7',
+    name: 'แบตเตอรี่ Li-Po 3.7V แบบซอง (Pouch Cell)',
+    model: 'LP-603450 1000mAh',
+    spec: '3.0–4.2V · ต่อผ่าน Divider/TP4056',
+    category: 'power',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="18" y="16" width="44" height="44" rx="5" fill="#cbd5e1" stroke="#192030" stroke-width="2.4"/>
+        <rect x="20" y="51" width="40" height="7" rx="2" fill="#d97706"/>
+        <path d="M34 60v11" stroke="#dc4a38" stroke-width="3" stroke-linecap="round"/>
+        <path d="M46 60v11" stroke="#1f2937" stroke-width="3" stroke-linecap="round"/>
+        <text x="40" y="38" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="11" fill="#1e293b">Li-Po</text>
+        <text x="40" y="48" text-anchor="middle" font-family="monospace" font-weight="700" font-size="9" fill="#475569">3.7V</text>
+      </svg>
+    `),
+  },
+  {
+    key: 'vbat-divider-module',
+    definitionId: 'vbat-divider-module',
+    name: 'โมดูลแบ่งแรงดันวัดแบต 100kΩ/100kΩ → ADC',
+    model: 'VBAT-DIV-100K',
+    spec: 'VBAT/2 (1.5–2.1V) · ต้องต่อ GND ร่วม',
+    category: 'power',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="14" y="18" width="52" height="38" rx="5" fill="#0f766e" stroke="#192030" stroke-width="2.4"/>
+        <rect x="22" y="28" width="14" height="10" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
+        <rect x="44" y="28" width="14" height="10" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
+        <circle cx="22" cy="48" r="3" fill="#4ade80"/>
+        <path d="M26 56v12M40 56v12M54 56v12" stroke="#d4a84f" stroke-width="2.8" stroke-linecap="round"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'emergency-release-switch',
+    definitionId: 'emergency-release-switch',
+    name: 'สวิตช์ปลดแรงต้านฉุกเฉิน (Limit/Micro Switch)',
+    model: 'KW12-E-STOP',
+    spec: 'Active-LOW · ปลดแรงต้านฉุกเฉิน',
+    category: 'sensor',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="16" y="28" width="48" height="28" rx="5" fill="#991b1b" stroke="#192030" stroke-width="2.4"/>
+        <rect x="24" y="24" width="32" height="18" rx="3" fill="#1f2937" stroke="#192030" stroke-width="2"/>
+        <line x1="20" y1="18" x2="58" y2="25" stroke="#e2e8f0" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="20" cy="18" r="4.5" fill="#f8fafc" stroke="#192030" stroke-width="2"/>
+        <path d="M30 56v12M50 56v12" stroke="#d4a84f" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'hall-detent-sensor',
+    definitionId: 'hall-detent-sensor',
+    name: 'เซ็นเซอร์ Hall ตรวจล็อกร่องแรงต้าน A3144',
+    model: 'A3144-DETENT',
+    spec: '3.3V Digital · ตรวจร่องล็อก 1–12',
+    category: 'sensor',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="16" y="20" width="48" height="36" rx="5" fill="#1e293b" stroke="#192030" stroke-width="2.4"/>
+        <rect x="33" y="14" width="14" height="15" rx="2" fill="#0f172a" stroke="#64748b" stroke-width="1.6"/>
+        <circle cx="54" cy="30" r="3.5" fill="#38bdf8"/>
+        <path d="M26 56v12M40 56v12M54 56v12" stroke="#d4a84f" stroke-width="2.8" stroke-linecap="round"/>
+      </svg>
+    `),
+  },
+  {
+    key: 'i2c-hub-4ch',
+    definitionId: 'i2c-hub-4ch',
+    name: 'บอร์ดแยกบัส I2C 4 ช่อง (3.3V Hub)',
+    model: 'I2C-HUB-4CH',
+    spec: '3.3V SDA/SCL · 0x68/69/36/3C',
+    category: 'sensor',
+    thumbSvg: svgToDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+        <rect width="80" height="80" rx="14" fill="#fbf6ec"/>
+        <rect x="12" y="18" width="56" height="40" rx="5" fill="#4338ca" stroke="#192030" stroke-width="2.4"/>
+        <rect x="18" y="29" width="9" height="14" rx="2" fill="#f1f5f9"/>
+        <rect x="30" y="29" width="9" height="14" rx="2" fill="#f1f5f9"/>
+        <rect x="42" y="29" width="9" height="14" rx="2" fill="#f1f5f9"/>
+        <rect x="54" y="29" width="9" height="14" rx="2" fill="#f1f5f9"/>
+        <path d="M22 58v10M34 58v10M46 58v10M58 58v10" stroke="#d4a84f" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
+    `),
+  },
 ]
 
 export const LAB_CATEGORY_TABS: Array<{ id: LabCategory; label: string }> = [

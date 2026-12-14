@@ -300,6 +300,21 @@ export function computeSimulationSnapshot(
       gpioStates['10'] = { pin: 'GPIO 10', mode: 'INPUT_PULLUP', high: true, voltage: 3.3, note: 'Calibration tactile button (active LOW)' }
       break
     }
+    case 'genu-flex-v1': {
+      const angle = Math.round(Number(base.angle ?? val * 1.35))
+      const level = Number(base.level ?? 4)
+      const holdTarget = Math.max(30, Math.min(110, params.targetHoldDeg ?? 60))
+      const inHoldBand = Math.abs(angle - holdTarget) <= 5
+      status = `V1 Wearable · Knee ${angle}° · Level ${level}${inHoldBand ? ` · Hold ${holdTarget}°` : ''} · Detent Locked`
+      gpioStates['4'] = { pin: 'GPIO 4', mode: 'I2C', high: true, voltage: 3.3, note: 'I2C Hub SDA (0x68/69/36/3C)' }
+      gpioStates['5'] = { pin: 'GPIO 5', mode: 'I2C', high: true, voltage: 3.3, note: 'I2C Hub SCL (100 kHz)' }
+      gpioStates['0'] = { pin: 'GPIO 0', mode: 'ADC', high: true, voltage: 1.95, analogRaw: 2420, note: 'VBAT Divider (100k/100k · 3.90V)' }
+      gpioStates['2'] = { pin: 'GPIO 2', mode: 'INPUT_PULLUP', high: true, voltage: 3.3, note: 'Emergency Release Switch (Normal HIGH)' }
+      gpioStates['3'] = { pin: 'GPIO 3', mode: 'INPUT_PULLUP', high: true, voltage: 3.3, note: 'Hall Detent A3144 (Locked OK)' }
+      gpioStates['10'] = { pin: 'GPIO 10', mode: 'INPUT_PULLUP', high: true, voltage: 3.3, note: 'Calibration Button (Idle HIGH)' }
+      gpioStates['6'] = { pin: 'GPIO 6', mode: 'OUTPUT', high: Boolean(running), voltage: running ? 3.3 : 0, note: 'Status LED (220 Ω)' }
+      break
+    }
   }
 
   return {
@@ -353,6 +368,8 @@ export function formatSerialLine(snapshot: SimulationSnapshot, isBootLine = fals
         return '[ESP32-C3] SmartGrip booted @ 115200 baud · FSR(GPIO0/1/3) RGB-CA(GPIO4/5/6) MOT(GPIO7) CAL(GPIO10)'
       case 'genu-flex':
         return '[ESP32-C3] GENU-Flex v3.0.0-edu @ 115200 baud | I2C(SDA=4,SCL=5): 0x68 0x69 0x36 0x3C'
+      case 'genu-flex-v1':
+        return '[ESP32-C3] GENU-Flex V1 Wearable @ 115200 baud | I2C Hub(4/5): 0x68 0x69 0x36 0x3C | E-Rel=GPIO2 Detent=GPIO3 Cal=GPIO10'
       default:
         return `[ESP32] Setup complete · ${snapshot.kind.toUpperCase()} active`
     }
@@ -407,6 +424,10 @@ export function formatSerialLine(snapshot: SimulationSnapshot, isBootLine = fals
     case 'genu-flex': {
       const ang = Math.round(snapshot.angle)
       return `ANG=${ang}.0deg REP=0/15 AS5600=1365(L${snapshot.level || 4}) BAT=85% WIFI`
+    }
+    case 'genu-flex-v1': {
+      const ang = Math.round(snapshot.angle)
+      return `{"schema_version":1,"knee_angle_deg":${ang}.0,"resistance_level":${snapshot.level || 4},"session_status":"training","battery_pct":85}`
     }
     default:
       return snapshot.status

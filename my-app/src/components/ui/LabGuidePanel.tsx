@@ -18,7 +18,7 @@ export function LabGuidePanel({
       <div className="lab-guide-hero">
         <strong>📖 คู่มือใช้งาน Free ESP32 IoT Lab</strong>
         <p>
-          ทดลองต่อวงจร ESP32 แบบ 3 มิติได้อิสระ 45 รุ่นอุปกรณ์ (รวม SmartGrip &amp; GENU-Flex) พร้อมตรวจความปลอดภัยวงจร (ERC) แบบเรียลไทม์
+          ทดลองต่อวงจร ESP32 แบบ 3 มิติได้อิสระ 50 รุ่นอุปกรณ์ (รวม SmartGrip &amp; GENU-Flex V1 IoT) พร้อมตรวจความปลอดภัยวงจร (ERC) แบบเรียลไทม์
         </p>
       </div>
 
@@ -36,6 +36,9 @@ export function LabGuidePanel({
           </li>
           <li>
             <b>แท็บ 3. ทดลอง:</b> กด <code>▶ จ่ายไฟและทดลองวงจร</code> เพื่อควบคุมแต่ละขา GPIO แบบ <code>HIGH / LOW / BLINK / PWM</code> และดูโค้ด Arduino C++ ที่สร้างอัตโนมัติ
+          </li>
+          <li>
+            <b>ชุด GENU-Flex V1 IoT:</b> โหลดเทมเพลต <code>genuflex-v1-iot</code> ที่ให้ครบทั้ง Li-Po (<code>lipo-battery-3v7</code>), โมดูล VBAT divider (<code>vbat-divider-module</code>), สวิตช์ปลดฉุกเฉิน (<code>emergency-release-switch</code>), เซ็นเซอร์ Hall detent (<code>hall-detent-sensor</code>) และฮับ I2C 4 ช่อง (<code>i2c-hub-4ch</code>) — ห้ามต่อ Li-Po 4.2V เข้า <code>3V3</code> / GPIO โดยตรง ให้ผ่าน VBAT divider หรือ TP4056 + buck-boost 3.3V เท่านั้น
           </li>
         </ol>
       </section>

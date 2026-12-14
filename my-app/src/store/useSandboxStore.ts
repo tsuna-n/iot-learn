@@ -28,6 +28,10 @@ import {
   type SandboxGpioMode,
   type SandboxTemplate,
 } from '../engine/sandboxRuntime.ts'
+import {
+  type ParsedSandboxSketch,
+  parseSandboxSketch,
+} from '../engine/sandboxSketchEngine.ts'
 
 const SAVED_CIRCUITS_KEY = 'esp32-sandbox-saved-v1'
 const BB_Y = BREADBOARD_LAYOUT.topY
@@ -57,6 +61,7 @@ export interface SavedSandboxCircuit {
   wires: SceneWireSpec[]
   gpioModes: Record<string, SandboxGpioMode>
   gpioPwm: Record<string, number>
+  customSketch?: string | null
 }
 
 interface HistorySnapshot {
@@ -160,6 +165,11 @@ const LARGE_OFF_BREADBOARD = new Set([
   'slide-switch',
   'mpu6050-module',
   'as5600-module',
+  'lipo-battery-3v7',
+  'vbat-divider-module',
+  'emergency-release-switch',
+  'hall-detent-sensor',
+  'i2c-hub-4ch',
 ])
 
 export type LabPanelTab = 'parts' | 'wire' | 'run' | 'list' | 'guide'
@@ -172,6 +182,7 @@ export type BeginnerGuideId =
   | 'mosfet-motor'
   | 'genuflex-dual-imu'
   | 'genuflex-as5600-oled'
+  | 'genuflex-vbat-safety'
 
 interface SandboxState {
   sandboxMode: boolean
@@ -193,6 +204,9 @@ interface SandboxState {
   selectedWireColor: string
   gpioModes: Record<string, SandboxGpioMode>
   gpioPwm: Record<string, number>
+  customSketch: string | null
+  useCustomSketch: boolean
+  parsedCustomSketch: ParsedSandboxSketch | null
   history: HistorySnapshot[]
   savedCircuits: SavedSandboxCircuit[]
 
@@ -234,6 +248,9 @@ interface SandboxState {
   cancelPendingPin: () => void
   setGpioMode: (pin: string, mode: SandboxGpioMode) => void
   setGpioPwm: (pin: string, duty: number) => void
+  setCustomSketch: (code: string) => void
+  setUseCustomSketch: (useCustom: boolean) => void
+  resetCustomSketch: () => void
 
   saveCurrentCircuit: (name: string) => void
   loadSavedCircuit: (id: string, variant?: Esp32Variant) => void
@@ -362,6 +379,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   selectedWireColor: '#ea7a28',
   gpioModes: {},
   gpioPwm: {},
+  customSketch: null,
+  useCustomSketch: false,
+  parsedCustomSketch: null,
   history: [],
   savedCircuits: readSavedCircuits(),
 
@@ -384,6 +404,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       pendingPin: null,
       gpioModes: {},
       gpioPwm: {},
+      customSketch: null,
+      useCustomSketch: false,
+      parsedCustomSketch: null,
       history: [],
     }))
   },
@@ -507,6 +530,33 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
           properties: {},
         },
       )
+    } else if (kitId === 'genuflex-vbat-safety') {
+      extra.push(
+        {
+          id: 'lipo-1',
+          definitionId: 'lipo-battery-3v7',
+          transform: { position: { x: -2.6, y: 0, z: 3.55 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: {},
+        },
+        {
+          id: 'vbat-div-1',
+          definitionId: 'vbat-divider-module',
+          transform: { position: { x: -0.6, y: 0, z: 3.55 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: {},
+        },
+        {
+          id: 'estop-1',
+          definitionId: 'emergency-release-switch',
+          transform: { position: { x: 1.3, y: 0, z: 3.55 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: {},
+        },
+        {
+          id: 'hall-1',
+          definitionId: 'hall-detent-sensor',
+          transform: { position: { x: 3.2, y: 0, z: 3.55 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+          properties: {},
+        },
+      )
     }
     const components = [...base, ...extra]
     const wires: SceneWireSpec[] = []
@@ -526,6 +576,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       pendingPin: null,
       gpioModes: {},
       gpioPwm: {},
+      customSketch: null,
+      useCustomSketch: false,
+      parsedCustomSketch: null,
       history: [],
     })
   },
@@ -652,6 +705,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       pendingPin: null,
       gpioModes: { ...tpl.defaultGpioModes },
       gpioPwm: { ...tpl.defaultGpioPwm },
+      customSketch: null,
+      useCustomSketch: false,
+      parsedCustomSketch: null,
       history: [],
     })
   },
@@ -691,6 +747,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       pendingPin: null,
       gpioModes: {},
       gpioPwm: {},
+      customSketch: null,
+      useCustomSketch: false,
+      parsedCustomSketch: null,
       history: [],
     })
   },
@@ -909,13 +968,38 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   setGpioMode: (pin, mode) =>
     set((s) => ({
       gpioModes: { ...s.gpioModes, [pin]: mode },
+      useCustomSketch: false,
     })),
 
   setGpioPwm: (pin, duty) =>
     set((s) => ({
       gpioModes: { ...s.gpioModes, [pin]: 'PWM' },
       gpioPwm: { ...s.gpioPwm, [pin]: Math.max(0, Math.min(100, duty)) },
+      useCustomSketch: false,
     })),
+
+  setCustomSketch: (code) =>
+    set({
+      customSketch: code,
+      useCustomSketch: true,
+      parsedCustomSketch: parseSandboxSketch(code),
+    }),
+
+  setUseCustomSketch: (useCustom) =>
+    set((s) => ({
+      useCustomSketch: useCustom && s.customSketch !== null,
+      parsedCustomSketch:
+        useCustom && s.customSketch !== null
+          ? (s.parsedCustomSketch ?? parseSandboxSketch(s.customSketch))
+          : s.parsedCustomSketch,
+    })),
+
+  resetCustomSketch: () =>
+    set({
+      customSketch: null,
+      useCustomSketch: false,
+      parsedCustomSketch: null,
+    }),
 
   saveCurrentCircuit: (rawName) => {
     const state = get()
@@ -928,6 +1012,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       wires: cloneWires(state.wires),
       gpioModes: { ...state.gpioModes },
       gpioPwm: { ...state.gpioPwm },
+      customSketch: state.useCustomSketch ? state.customSketch : null,
     }
     const next = [item, ...state.savedCircuits].slice(0, 12)
     writeSavedCircuits(next)
@@ -940,6 +1025,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     if (!target) return
     const components = cloneComponents(target.components)
     const wires = cloneWires(target.wires)
+    const restoredSketch = typeof target.customSketch === 'string' ? target.customSketch : null
     set({
       sandboxMode: true,
       labPanelOpen: true,
@@ -948,6 +1034,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       wires,
       gpioModes: { ...target.gpioModes },
       gpioPwm: { ...target.gpioPwm },
+      customSketch: restoredSketch,
+      useCustomSketch: restoredSketch !== null,
+      parsedCustomSketch: restoredSketch !== null ? parseSandboxSketch(restoredSketch) : null,
       partSeq: components.length + 1,
       wireSeq: wires.length + 1,
       pendingPin: null,

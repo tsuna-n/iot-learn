@@ -10,6 +10,7 @@ import {
 } from './data/referenceLessonsData.js'
 import { SMARTGRIP_META, SMARTGRIP_REF_LESSON } from './data/smartGripData.ts'
 import { GENUFLEX_META, GENUFLEX_REF_LESSON } from './data/genuFlexData.ts'
+import { GENUFLEX_V1_META, GENUFLEX_V1_REF_LESSON } from './data/genuFlexV1Data.ts'
 
 const LESSON_META_BY_REF_ID = {
   board: { id: 'meet-esp32', simulation: 'board', category: 'Getting started' },
@@ -50,13 +51,27 @@ const LESSON_META_BY_REF_ID = {
     initialInput: 35,
     inputLabel: 'Knee angle',
   },
+  'genu-flex-v1': {
+    id: 'genu-flex-v1',
+    simulation: 'genu-flex-v1',
+    category: GENUFLEX_V1_META.category.en,
+    difficulty: GENUFLEX_V1_META.difficulty.en,
+    description: GENUFLEX_V1_META.description.en,
+    initialInput: 25,
+    inputLabel: 'Knee angle',
+  },
 }
 
 function stripTags(html) {
   return String(html ?? '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').trim()
 }
 
-export const lessons = [...REFERENCE_LESSONS_RAW, SMARTGRIP_REF_LESSON, GENUFLEX_REF_LESSON].map((ref) => {
+export const lessons = [
+  ...REFERENCE_LESSONS_RAW,
+  SMARTGRIP_REF_LESSON,
+  GENUFLEX_REF_LESSON,
+  GENUFLEX_V1_REF_LESSON,
+].map((ref) => {
   const meta = LESSON_META_BY_REF_ID[ref.id] ?? {
     id: ref.id,
     simulation: ref.sim,
@@ -88,7 +103,21 @@ export const lessons = [...REFERENCE_LESSONS_RAW, SMARTGRIP_REF_LESSON, GENUFLEX
             '18650 Battery + Protected TP4056 USB-C + 2-Pin Switch + 3.3V Buck-Boost',
             '3D-Printed Enclosure (proposed 155×38×42 mm) + Knee Frame + 12-Level Knob + Straps',
           ]
-        : Array.from(
+        : ref.id === 'genu-flex-v1'
+          ? [
+              'ESP32-C3 Super Mini (16-pin)',
+              '4-Channel 3.3V I2C Distribution Hub (i2c-hub-4ch)',
+              '2× MPU6050 GY-521 IMU Modules (Thigh 0x68 + Shin 0x69)',
+              'AS5600 Magnetic Rotary Sensor (0x36) + Diametric Magnet + 12-Level Knob',
+              'A3144 Hall Detent Lock Sensor (hall-detent-sensor, GPIO3)',
+              'Emergency Release Micro Switch (emergency-release-switch, GPIO2)',
+              'OLED SSD1306 0.96" I2C Display (0x3C)',
+              'Calibration Push Button (GPIO10) + Status LED (GPIO6) + 220 Ω',
+              '3.7V Li-Po Pouch Battery (lipo-battery-3v7) + TP4056 + Slide Switch + 3.3V Buck-Boost',
+              'VBAT 100kΩ/100kΩ ADC Voltage Divider (vbat-divider-module, GPIO0)',
+              'Wearable Knee Brace Uprights + 4× Neoprene Velcro Straps (Left/Right fit)',
+            ]
+          : Array.from(
             new Set([
               'ESP32 DevKit V1',
               ...ref.callouts.map((c) => stripTags(c.title)).filter(Boolean),

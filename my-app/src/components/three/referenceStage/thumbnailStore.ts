@@ -7,6 +7,7 @@
 import * as THREE from 'three'
 import { create } from 'zustand'
 import { THUMB_WIDTHS } from '../../../data/referenceConstants.ts'
+import { isWebGL2Available } from '../webglSupport.ts'
 import {
   type BoardStage,
   type CustomThumbSpec,
@@ -899,6 +900,7 @@ let inflight: Promise<void> | null = null
 let labInflight: Promise<void> | null = null
 
 export function ensureLabThumbnails(stage?: BoardStage): Promise<void> {
+  if (!isWebGL2Available()) return Promise.resolve()
   const st = useThumbnailStore.getState()
   if (st.labReady && Object.keys(st.labUrls).length >= LAB_THUMB_SPECS.length) {
     return Promise.resolve()
@@ -954,6 +956,7 @@ export function ensureLabThumbnails(stage?: BoardStage): Promise<void> {
 }
 
 export function ensureStageThumbnails(stage: BoardStage): Promise<void> {
+  if (!isWebGL2Available()) return Promise.resolve()
   const st = useThumbnailStore.getState()
   if (st.ready && Object.keys(st.urls).length >= ALL_THUMB_KEYS.length) {
     return Promise.resolve()

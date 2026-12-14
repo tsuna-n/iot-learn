@@ -20,6 +20,8 @@ import {
 import { type StagePartItem, useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { FeatureIconSvg, type FeatureIconName } from '../ui/RefIcons.tsx'
 import { renderRichText } from '../ui/RichText.tsx'
+import { WebGLUnavailable } from './WebGLBoundary.tsx'
+import { isWebGL2Available } from './webglSupport.ts'
 import { setStageAudioMuted } from './referenceStage/audio.ts'
 import { BoardStage, type StagePartInfo } from './referenceStage/stageEngine.js'
 import { ensureStageThumbnails } from './referenceStage/thumbnailStore.ts'
@@ -758,13 +760,11 @@ export function ReferenceStageCanvas({
     stage.focusAnchor(c.anchor)
   }
 
-  if (webglError) {
+  if (webglError || !isWebGL2Available()) {
     return (
-      <div className="webgl-fallback" role="alert">
-        <strong>3D WebGL View Unavailable</strong>
-        <p>{webglError}</p>
-        <p>Inspect the Schematic, Pinout, and Try It Yourself panels to continue.</p>
-      </div>
+      <WebGLUnavailable message={webglError}>
+        Inspect the Schematic, Pinout, and Try It Yourself panels to continue.
+      </WebGLUnavailable>
     )
   }
 

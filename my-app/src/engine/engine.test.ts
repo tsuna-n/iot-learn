@@ -5,6 +5,7 @@ import { LAB_CATALOG } from '../components/ui/labCatalog.ts'
 import { componentRegistry } from './componentRegistry.ts'
 import { resolveSceneWires, validateCircuit } from './circuitGraph.ts'
 import { ESP32_PIN_LAYOUT, ESP32_VARIANTS, getEsp32PinLocalPosition, validateGpioUsage } from './esp32Pinout.ts'
+import type { PinCapability } from './esp32Pinout.ts'
 import { LESSON_SCENES, getLessonScene } from './lessonScenes.ts'
 import { computeSimulationSnapshot, formatSerialLine } from './simulationEngine.ts'
 
@@ -66,9 +67,9 @@ test('ESP32 variant validator distinguishes Classic ESP32 vs ESP32-C3 accurately
   assert.equal(adc2Wifi.severity, 'warning')
 })
 
-test('all 22 lessons have matching 3D scenes with 100% valid wire endpoints on their target ESP32 variant', () => {
-  assert.equal(LESSON_SCENES.length, 22)
-  assert.equal(lessons.length, 22)
+test('all 23 lessons have matching 3D scenes with 100% valid wire endpoints on their target ESP32 variant', () => {
+  assert.equal(LESSON_SCENES.length, 23)
+  assert.equal(lessons.length, 23)
 
   for (const lesson of lessons) {
     const scene = getLessonScene(lesson.id)
@@ -110,6 +111,103 @@ test('all 22 lessons have matching 3D scenes with 100% valid wire endpoints on t
       )
     }
   }
+})
+
+test('Lesson 23 (genu-flex-v1) mounts every wearable IoT part on valid ESP32-C3 Super Mini pins', () => {
+  const scene = getLessonScene('genu-flex-v1')
+  assert.equal(scene.number, 23)
+  assert.equal(scene.simulation, 'genu-flex-v1')
+  assert.equal(scene.targetBoard, 'esp32-c3')
+  assert.equal(scene.components.length, 17, 'Lesson 23 must mount all 17 wearable hardware parts')
+  assert.equal(scene.wires.length, 43, 'Lesson 23 wearable harness must expose 43 wires')
+  assert.equal(scene.pinout.length, 9, 'Lesson 23 pinout must document 9 row groups')
+
+  // All 17 part IDs must be unique, registered, and expose clickable pins
+  // (the diametric magnet is a purely mechanical 3D coupler for the AS5600, so it carries no electrical pins)
+  const decorative = new Set(['diametric-magnet'])
+  const componentIds = new Set<string>()
+  for (const component of scene.components) {
+    assert.ok(!componentIds.has(component.id), `Duplicate Lesson 23 component id: ${component.id}`)
+    componentIds.add(component.id)
+    const def = componentRegistry.get(component.definitionId)
+    assert.ok(def, `Lesson 23 component ${component.id} references unknown definition ${component.definitionId}`)
+    if (!decorative.has(component.id)) {
+      assert.ok(def.pins.length > 0, `Lesson 23 component ${component.id} needs 3D pins`)
+    }
+  }
+
+  const { resolved, missing } = resolveSceneWires(scene.components, scene.wires)
+  assert.deepEqual(missing, [], `Lesson 23 has unresolved wire terminals: ${missing.join('; ')}`)
+  assert.equal(resolved.length, scene.wires.length)
+
+  // Every wire endpoint touching the MCU must be a real esp32-c3-super-mini pin
+  const c3PinIds = new Set(componentRegistry.get('esp32-c3-super-mini')!.pins.map((p) => p.id))
+  const usedC3Pins = new Set<string>()
+  for (const wire of scene.wires) {
+    for (const [compId, pinId] of [
+      [wire.fromComponentId, wire.fromPinId],
+      [wire.toComponentId, wire.toPinId],
+    ] as const) {
+      if (compId === 'esp32-c3') {
+        usedC3Pins.add(pinId)
+        assert.ok(c3PinIds.has(pinId), `Wire ${wire.id} uses non-existent esp32-c3 pin "${pinId}"`)
+      }
+    }
+  }
+  assert.deepEqual(
+    [...usedC3Pins].sort(),
+    ['0', '10', '2', '3', '3V3', '4', '5', '6', 'GND'],
+    'Lesson 23 must use exactly GPIO0/2/3/4/5/6/10 plus 3V3 and GND on the ESP32-C3',
+  )
+
+  // GPIO capability contract: ADC1 VBAT sense, pull-up safety inputs, LED output, I2C trunk
+  const capabilityChecks: Array<[string, PinCapability]> = [
+    ['0', 'adc1'],
+    ['2', 'input-pullup'],
+    ['3', 'input-pullup'],
+    ['10', 'input-pullup'],
+    ['6', 'digital-out'],
+    ['4', 'i2c'],
+    ['5', 'i2c'],
+  ]
+  for (const [gpio, capability] of capabilityChecks) {
+    const usage = validateGpioUsage('esp32-c3', gpio, capability)
+    assert.equal(usage.valid, true, `GPIO${gpio} must support ${capability} on the ESP32-C3`)
+  }
+
+  // Targeted wiring contracts from the wearable harness
+  const wireByid = new Map(scene.wires.map((w) => [w.id, w]))
+  assert.deepEqual(
+    [wireByid.get('v1-emg-sig')?.fromComponentId, wireByid.get('v1-emg-sig')?.fromPinId, wireByid.get('v1-emg-sig')?.toPinId],
+    ['emergency-sw', 'sig', '2'],
+    'Emergency release switch must land on GPIO2',
+  )
+  assert.equal(wireByid.get('v1-hall-out')?.toPinId, '3', 'Hall detent sensor must land on GPIO3')
+  assert.equal(wireByid.get('v1-cal-sig')?.toPinId, '10', 'Calibration button must land on GPIO10')
+  assert.equal(wireByid.get('v1-vbat-adc')?.toPinId, '0', 'VBAT divider must land on GPIO0')
+  assert.equal(wireByid.get('v1-hub-sda')?.toPinId, '4', 'I2C hub SDA must land on GPIO4')
+  assert.equal(wireByid.get('v1-hub-scl')?.toPinId, '5', 'I2C hub SCL must land on GPIO5')
+  assert.equal(wireByid.get('v1-mpu1-ad0')?.toPinId, 'gnd', 'Thigh IMU must be addressed 0x68 (AD0 to GND)')
+  assert.equal(wireByid.get('v1-mpu2-ad0')?.toPinId, 'vcc', 'Shin IMU must be addressed 0x69 (AD0 to 3V3)')
+
+  // The I2C hub must feed all four satellite devices (thigh IMU, shin IMU, AS5600, OLED)
+  const hubDownstream = scene.wires
+    .filter((w) => w.toComponentId === 'i2c-hub' && w.toPinId === 'sda_out' && w.fromPinId === 'sda')
+    .map((w) => w.fromComponentId)
+    .sort()
+  assert.deepEqual(hubDownstream, ['as5600', 'mpu6050-shin', 'mpu6050-thigh', 'oled-ssd1306'])
+
+  // The pinout table must document the V1 safety and power rails
+  const documentedPins = scene.pinout.map((row) => row.pin)
+  for (const pin of ['GPIO 0', 'GPIO 2', 'GPIO 3', 'GPIO 4', 'GPIO 5', 'GPIO 6', 'GPIO 10', '3V3', 'GND']) {
+    assert.ok(documentedPins.includes(pin), `Lesson 23 pinout must document ${pin}`)
+  }
+
+  // Lesson 22 stays untouched by the new wearable lesson
+  const legacy = getLessonScene('genu-flex')
+  assert.equal(legacy.number, 22)
+  assert.equal(legacy.components.length, 19)
+  assert.equal(legacy.wires.length, 39)
 })
 
 test('simulation engine supports live sketch parameter overrides and serial telemetry', () => {

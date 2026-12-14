@@ -1466,6 +1466,155 @@ export const LESSON_SCENES: LessonSceneConfig[] = [
       { key: 'sampleHz', label: 'Sampling frequency', tokenPattern: '20', defaultValue: 20, min: 10, max: 100, step: 10, unit: 'Hz' },
     ],
   },
+  // 23. GENU-Flex V1 — 3D Wearable Fit & Full IoT
+  {
+    lessonId: 'genu-flex-v1',
+    number: 23,
+    shortTitle: 'GENU-Flex V1 3D',
+    referenceTitle: 'GENU-Flex V1 — 3D Wearable Fit & Full IoT',
+    simulation: 'genu-flex-v1',
+    targetBoard: 'esp32-c3',
+    requiresWifi: true,
+    overviewBullets: [
+      'Full 3D human lower-body wearable stage (Standing, Seated Rehab, X-Ray IoT) with Left/Right leg mirroring and 13 interactive hardware zones',
+      'ESP32-C3 Super Mini connects via I2C Hub 4CH (GPIO4 SDA, GPIO5 SCL) to Thigh MPU6050 (0x68), Shin MPU6050 (0x69), AS5600 (0x36), and OLED SSD1306 (0x3C)',
+      'Dedicated V1 safety interlocks: Emergency Release Switch (GPIO2), A3144 Hall Detent Lock Sensor (GPIO3), 0° Calibration Button (GPIO10), and Status LED (GPIO6)',
+      'Li-Po 3.7V Pouch → Protected TP4056 → Slide Switch → 3.3V Buck-Boost + 100kΩ/100kΩ VBAT Divider (GPIO0) streaming Notion V1 JSON (schema_version: 1)',
+    ],
+    exampleNotes: [
+      'Switch between Standing 3D, Seated Rehab, and X-Ray IoT modes to inspect how every sensor, strap, cable, and safety switch sits on a real human leg.',
+      'Test Left/Right leg mirroring, click the Emergency Release lever or 12-level resistance dial in 3D, and open the live Notion V1 Dashboard to verify all 12 training values and 20 alerts.',
+    ],
+    specifications: [
+      { label: 'MCU', value: 'ESP32-C3 Super Mini (16-pin RISC-V, 160 MHz, 3.3 V, Wi-Fi + BLE 5.0)' },
+      { label: 'I2C Distribution', value: 'I2C Hub 4CH (GPIO4 SDA / GPIO5 SCL) → 0x68, 0x69, 0x36, 0x3C' },
+      { label: 'Dual IMUs', value: '2× MPU6050 GY-521 (Thigh 0x68 AD0→GND · Shin 0x69 AD0→3.3V)' },
+      { label: 'Dial & Lock', value: 'AS5600 (0x36) + Diametric Magnet + A3144 Hall Detent (GPIO3)' },
+      { label: 'Safety & UI', value: 'Emergency Release (GPIO2) · Calib Button (GPIO10) · Status LED (GPIO6 + 220 Ω)' },
+      { label: 'Power & VBAT', value: 'Li-Po 3.7V Pouch → TP4056 → Switch → 3.3V Buck-Boost + VBAT Divider (GPIO0)' },
+      { label: 'Wearable Fit', value: 'Left/Right mirrorable uprights + 4× neoprene straps (2 thigh, 2 shin)' },
+    ],
+    components: [
+      inst('esp32-c3', 'esp32-c3-super-mini', 0, 0.25, 0, 0),
+      inst('i2c-hub', 'i2c-hub-4ch', 0, 0.14, -1.6, 0),
+      inst('mpu6050-thigh', 'mpu6050-module', -2.8, 0.12, -1.3, 0),
+      inst('mpu6050-shin', 'mpu6050-module', -2.8, 0.12, 1.3, 0),
+      inst('as5600', 'as5600-module', 2.4, 0.12, -1.3, 0),
+      inst('diametric-magnet', 'diametric-magnet', 2.4, 0.55, -1.3, 0),
+      inst('oled-ssd1306', 'oled', 2.4, 0.12, 1.3, 0),
+      inst('lipo-bat', 'lipo-battery-3v7', -2.6, 0.12, -3.0, 0),
+      inst('tp4056', 'tp4056-module', -0.4, 0.12, -3.0, 0),
+      inst('slide-switch', 'slide-switch', 1.1, 0.12, -3.0, 0),
+      inst('buck-boost-3v3', 'buck-boost-3v3', 2.6, 0.12, -3.0, 0),
+      inst('vbat-divider', 'vbat-divider-module', 1.6, 0.12, 0.2, 0),
+      inst('emergency-sw', 'emergency-release-switch', -1.8, 0.12, 2.2, 0),
+      inst('hall-detent', 'hall-detent-sensor', 0.2, 0.12, 2.2, 0),
+      inst('calib-button', 'tactile-button', 1.6, 0.12, 2.2, 0),
+      inst('status-led', 'led', -1.2, 0.12, 1.1, 0, { color: '#22c55e' }),
+      inst('res-led-220', 'resistor', -1.2, 0.14, 0.2, 0, { ohms: 220 }),
+    ],
+    wires: [
+      // Power Chain: Li-Po 3.7V -> TP4056 -> Slide Switch -> 3.3V Buck-Boost -> ESP32-C3
+      { id: 'v1-bat-pos', fromComponentId: 'lipo-bat', fromPinId: 'pos', toComponentId: 'tp4056', toPinId: 'b_pos', color: WIRE_COLORS.red, lift: 0.5 },
+      { id: 'v1-bat-neg', fromComponentId: 'lipo-bat', fromPinId: 'neg', toComponentId: 'tp4056', toPinId: 'b_neg', color: WIRE_COLORS.black, lift: 0.45 },
+      { id: 'v1-tp-sw', fromComponentId: 'tp4056', fromPinId: 'out_pos', toComponentId: 'slide-switch', toPinId: 'com', color: WIRE_COLORS.red, lift: 0.5 },
+      { id: 'v1-sw-reg', fromComponentId: 'slide-switch', fromPinId: 'on', toComponentId: 'buck-boost-3v3', toPinId: 'vin', color: WIRE_COLORS.orange, lift: 0.5 },
+      { id: 'v1-tp-gnd', fromComponentId: 'tp4056', fromPinId: 'out_neg', toComponentId: 'buck-boost-3v3', toPinId: 'gnd_in', color: WIRE_COLORS.black, lift: 0.4 },
+      { id: 'v1-reg-3v3', fromComponentId: 'buck-boost-3v3', fromPinId: 'vout', toComponentId: 'esp32-c3', toPinId: '3V3', color: WIRE_COLORS.red, lift: 0.7 },
+      { id: 'v1-reg-gnd', fromComponentId: 'buck-boost-3v3', fromPinId: 'gnd_out', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.6 },
+
+      // VBAT Divider 100k/100k -> GPIO 0
+      { id: 'v1-vbat-in', fromComponentId: 'vbat-divider', fromPinId: 'vbat_in', toComponentId: 'buck-boost-3v3', toPinId: 'vin', color: WIRE_COLORS.orange, lift: 0.65 },
+      { id: 'v1-vbat-adc', fromComponentId: 'vbat-divider', fromPinId: 'vout_adc', toComponentId: 'esp32-c3', toPinId: '0', color: WIRE_COLORS.green, lift: 0.5 },
+      { id: 'v1-vbat-gnd', fromComponentId: 'vbat-divider', fromPinId: 'gnd', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.45 },
+
+      // I2C Hub 4CH Trunk: ESP32-C3 GPIO4 (SDA) / GPIO5 (SCL) + 3V3 / GND
+      { id: 'v1-hub-vcc', fromComponentId: 'i2c-hub', fromPinId: 'vcc', toComponentId: 'esp32-c3', toPinId: '3V3', color: WIRE_COLORS.red, lift: 0.55 },
+      { id: 'v1-hub-gnd', fromComponentId: 'i2c-hub', fromPinId: 'gnd', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.5 },
+      { id: 'v1-hub-sda', fromComponentId: 'i2c-hub', fromPinId: 'sda_in', toComponentId: 'esp32-c3', toPinId: '4', color: WIRE_COLORS.orange, lift: 0.6 },
+      { id: 'v1-hub-scl', fromComponentId: 'i2c-hub', fromPinId: 'scl_in', toComponentId: 'esp32-c3', toPinId: '5', color: WIRE_COLORS.yellow, lift: 0.62 },
+
+      // MPU6050 Thigh (0x68, AD0 -> GND) via I2C Hub
+      { id: 'v1-mpu1-vcc', fromComponentId: 'mpu6050-thigh', fromPinId: 'vcc', toComponentId: 'esp32-c3', toPinId: '3V3', color: WIRE_COLORS.red, lift: 0.65 },
+      { id: 'v1-mpu1-gnd', fromComponentId: 'mpu6050-thigh', fromPinId: 'gnd', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.55 },
+      { id: 'v1-mpu1-sda', fromComponentId: 'mpu6050-thigh', fromPinId: 'sda', toComponentId: 'i2c-hub', toPinId: 'sda_out', color: WIRE_COLORS.orange, lift: 0.58 },
+      { id: 'v1-mpu1-scl', fromComponentId: 'mpu6050-thigh', fromPinId: 'scl', toComponentId: 'i2c-hub', toPinId: 'scl_out', color: WIRE_COLORS.yellow, lift: 0.6 },
+      { id: 'v1-mpu1-ad0', fromComponentId: 'mpu6050-thigh', fromPinId: 'ad0', toComponentId: 'mpu6050-thigh', toPinId: 'gnd', color: WIRE_COLORS.black, lift: 0.3 },
+
+      // MPU6050 Shin (0x69, AD0 -> VCC) via I2C Hub
+      { id: 'v1-mpu2-vcc', fromComponentId: 'mpu6050-shin', fromPinId: 'vcc', toComponentId: 'esp32-c3', toPinId: '3V3', color: WIRE_COLORS.red, lift: 0.65 },
+      { id: 'v1-mpu2-gnd', fromComponentId: 'mpu6050-shin', fromPinId: 'gnd', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.55 },
+      { id: 'v1-mpu2-sda', fromComponentId: 'mpu6050-shin', fromPinId: 'sda', toComponentId: 'i2c-hub', toPinId: 'sda_out', color: WIRE_COLORS.orange, lift: 0.58 },
+      { id: 'v1-mpu2-scl', fromComponentId: 'mpu6050-shin', fromPinId: 'scl', toComponentId: 'i2c-hub', toPinId: 'scl_out', color: WIRE_COLORS.yellow, lift: 0.6 },
+      { id: 'v1-mpu2-ad0', fromComponentId: 'mpu6050-shin', fromPinId: 'ad0', toComponentId: 'mpu6050-shin', toPinId: 'vcc', color: WIRE_COLORS.purple, lift: 0.32 },
+
+      // AS5600 Rotary Dial (0x36, DIR -> GND) via I2C Hub
+      { id: 'v1-as-vcc', fromComponentId: 'as5600', fromPinId: 'vcc', toComponentId: 'esp32-c3', toPinId: '3V3', color: WIRE_COLORS.red, lift: 0.65 },
+      { id: 'v1-as-gnd', fromComponentId: 'as5600', fromPinId: 'gnd', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.55 },
+      { id: 'v1-as-sda', fromComponentId: 'as5600', fromPinId: 'sda', toComponentId: 'i2c-hub', toPinId: 'sda_out', color: WIRE_COLORS.orange, lift: 0.58 },
+      { id: 'v1-as-scl', fromComponentId: 'as5600', fromPinId: 'scl', toComponentId: 'i2c-hub', toPinId: 'scl_out', color: WIRE_COLORS.yellow, lift: 0.6 },
+      { id: 'v1-as-dir', fromComponentId: 'as5600', fromPinId: 'dir', toComponentId: 'as5600', toPinId: 'gnd', color: WIRE_COLORS.green, lift: 0.28 },
+
+      // OLED SSD1306 (0x3C) via I2C Hub
+      { id: 'v1-oled-vcc', fromComponentId: 'oled-ssd1306', fromPinId: 'vcc', toComponentId: 'esp32-c3', toPinId: '3V3', color: WIRE_COLORS.red, lift: 0.65 },
+      { id: 'v1-oled-gnd', fromComponentId: 'oled-ssd1306', fromPinId: 'gnd', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.55 },
+      { id: 'v1-oled-sda', fromComponentId: 'oled-ssd1306', fromPinId: 'sda', toComponentId: 'i2c-hub', toPinId: 'sda_out', color: WIRE_COLORS.orange, lift: 0.58 },
+      { id: 'v1-oled-scl', fromComponentId: 'oled-ssd1306', fromPinId: 'scl', toComponentId: 'i2c-hub', toPinId: 'scl_out', color: WIRE_COLORS.yellow, lift: 0.6 },
+
+      // Emergency Release Switch (GPIO2), Hall Detent Sensor (GPIO3), Calib Button (GPIO10), Status LED (GPIO6 + 220 Ohm)
+      { id: 'v1-emg-sig', fromComponentId: 'emergency-sw', fromPinId: 'sig', toComponentId: 'esp32-c3', toPinId: '2', color: WIRE_COLORS.red, lift: 0.55 },
+      { id: 'v1-emg-gnd', fromComponentId: 'emergency-sw', fromPinId: 'gnd', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.48 },
+      { id: 'v1-hall-vcc', fromComponentId: 'hall-detent', fromPinId: 'vcc', toComponentId: 'esp32-c3', toPinId: '3V3', color: WIRE_COLORS.red, lift: 0.55 },
+      { id: 'v1-hall-gnd', fromComponentId: 'hall-detent', fromPinId: 'gnd', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.48 },
+      { id: 'v1-hall-out', fromComponentId: 'hall-detent', fromPinId: 'out', toComponentId: 'esp32-c3', toPinId: '3', color: WIRE_COLORS.purple, lift: 0.52 },
+      { id: 'v1-cal-sig', fromComponentId: 'calib-button', fromPinId: 'sig', toComponentId: 'esp32-c3', toPinId: '10', color: WIRE_COLORS.blue, lift: 0.52 },
+      { id: 'v1-cal-gnd', fromComponentId: 'calib-button', fromPinId: 'gnd', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.46 },
+      { id: 'v1-led-r1', fromComponentId: 'esp32-c3', fromPinId: '6', toComponentId: 'res-led-220', toPinId: 'a', color: WIRE_COLORS.green, lift: 0.5 },
+      { id: 'v1-led-r2', fromComponentId: 'res-led-220', fromPinId: 'b', toComponentId: 'status-led', toPinId: 'anode', color: WIRE_COLORS.green, lift: 0.35 },
+      { id: 'v1-led-gnd', fromComponentId: 'status-led', fromPinId: 'cathode', toComponentId: 'esp32-c3', toPinId: 'GND', color: WIRE_COLORS.black, lift: 0.45 },
+    ],
+    pinout: [
+      { pin: 'GPIO 4', dotColor: WIRE_COLORS.orange, connectsTo: 'I2C Hub 4CH SDA_IN (0x68/69/36/3C)', whatItDoes: 'Shared 100 kHz I2C data trunk through the 4-channel hub.', capability: 'i2c', componentId: 'i2c-hub' },
+      { pin: 'GPIO 5', dotColor: WIRE_COLORS.yellow, connectsTo: 'I2C Hub 4CH SCL_IN (0x68/69/36/3C)', whatItDoes: 'Shared 100 kHz I2C clock trunk through the 4-channel hub.', capability: 'i2c', componentId: 'i2c-hub' },
+      { pin: 'GPIO 0', dotColor: WIRE_COLORS.green, connectsTo: 'VBAT Divider VOUT_ADC (100k/100k)', whatItDoes: 'ADC1 Li-Po battery sense (1.50–2.10 V safe with Wi-Fi).', capability: 'adc1', componentId: 'vbat-divider' },
+      { pin: 'GPIO 2', dotColor: WIRE_COLORS.red, connectsTo: 'Emergency Release Switch → GND', whatItDoes: 'Active-LOW INPUT_PULLUP safety stop (EMERGENCY_RELEASE).', capability: 'input-pullup', componentId: 'emergency-sw' },
+      { pin: 'GPIO 3', dotColor: WIRE_COLORS.purple, connectsTo: 'A3144 Hall Detent Lock Sensor OUT', whatItDoes: 'Verifies 12-level resistance knob detent lock.', capability: 'input-pullup', componentId: 'hall-detent' },
+      { pin: 'GPIO 10', dotColor: WIRE_COLORS.blue, connectsTo: 'Calibration Push Button → GND', whatItDoes: 'INPUT_PULLUP 0° baseline calibration button (50 ms debounce).', capability: 'input-pullup', componentId: 'calib-button' },
+      { pin: 'GPIO 6', dotColor: WIRE_COLORS.green, connectsTo: '220 Ω → Status LED → GND', whatItDoes: 'Multi-state visual LED (Ready/Calib/Run/E-Stop).', capability: 'digital-out', componentId: 'status-led' },
+      { pin: '3V3', dotColor: WIRE_COLORS.red, connectsTo: '3.3V Buck-Boost VOUT', whatItDoes: 'Regulated 3.3 V rail from Li-Po → TP4056 → Switch → Buck-Boost.', capability: 'power', componentId: 'buck-boost-3v3' },
+      { pin: 'GND', dotColor: WIRE_COLORS.black, connectsTo: 'TP4056 OUT− & Common Star Ground', whatItDoes: 'Shared ground for MCU, I2C Hub, VBAT Divider, and safety switches.', capability: 'ground', componentId: 'tp4056' },
+    ],
+    callouts: [
+      { id: 'c-v1-c3', position: { x: 0, y: 0.9, z: 0 }, title: 'ESP32-C3 + I2C Hub', subtitle: 'Thigh pod MCU & 4CH I2C distribution', color: WIRE_COLORS.blue, componentId: 'esp32-c3' },
+      { id: 'c-v1-pwr', position: { x: -1.4, y: 0.7, z: -3.0 }, title: 'Li-Po 3.7V + VBAT Divider', subtitle: 'TP4056 → Switch → 3.3V · GPIO0 ADC', color: WIRE_COLORS.red, componentId: 'lipo-bat' },
+      { id: 'c-v1-emg', position: { x: -1.8, y: 0.7, z: 2.2 }, title: 'Emergency Release (GPIO2)', subtitle: 'Instant safety training halt', color: WIRE_COLORS.red, componentId: 'emergency-sw' },
+      { id: 'c-v1-hall', position: { x: 0.2, y: 0.7, z: 2.2 }, title: 'Hall Detent A3144 (GPIO3)', subtitle: 'Detects 12-level dial lock state', color: WIRE_COLORS.purple, componentId: 'hall-detent' },
+      { id: 'c-v1-imu', position: { x: -2.8, y: 0.7, z: 0.0 }, title: 'Dual MPU6050 (0x68/0x69)', subtitle: 'Thigh + Shin relative knee flexion', color: WIRE_COLORS.orange, componentId: 'mpu6050-thigh' },
+    ],
+    schematic: {
+      boardLabel: 'ESP32-C3 Super Mini',
+      branches: [
+        { pin: 'GPIO 4/5', color: WIRE_COLORS.orange, elements: [{ kind: 'ic', label: 'I2C Hub 4CH' }, { kind: 'sensor', label: 'MPU 0x68/69' }, { kind: 'sensor', label: 'AS5600 0x36' }, { kind: 'ic', label: 'OLED 0x3C' }] },
+        { pin: 'GPIO 0', color: WIRE_COLORS.green, elements: [{ kind: 'resistor', label: 'VBAT 100k/100k' }, { kind: 'gnd', label: 'GND' }] },
+        { pin: 'GPIO 2', color: WIRE_COLORS.red, elements: [{ kind: 'switch', label: 'E-Release Sw' }, { kind: 'gnd', label: 'GND' }] },
+        { pin: 'GPIO 3', color: WIRE_COLORS.purple, elements: [{ kind: 'sensor', label: 'Hall Detent A3144' }, { kind: 'gnd', label: 'GND' }] },
+        { pin: 'GPIO 10', color: WIRE_COLORS.blue, elements: [{ kind: 'switch', label: 'Calib Btn' }, { kind: 'gnd', label: 'GND' }] },
+        { pin: 'GPIO 6', color: WIRE_COLORS.green, elements: [{ kind: 'resistor', label: '220 Ω' }, { kind: 'led', label: 'Status LED', color: '#22c55e' }, { kind: 'gnd', label: 'GND' }] },
+        { pin: '3V3 / GND', color: WIRE_COLORS.red, elements: [{ kind: 'ic', label: 'Li-Po→TP4056→Sw→3.3V' }] },
+      ],
+      notes: [
+        'Route ESP32-C3 GPIO4/5 into the 4-Channel I2C Hub to feed Thigh MPU6050 (0x68), Shin MPU6050 (0x69), AS5600 (0x36), and OLED (0x3C) cleanly.',
+        'Keep VBAT Divider GND connected at all times so 4.2 V Li-Po never bypasses directly into GPIO0.',
+        'Emergency Release (GPIO2) halts training immediately; Hall Detent (GPIO3) sets resistance_level to null if the dial sits between notches.',
+      ],
+    },
+    editableParams: [
+      { key: 'targetHoldDeg', label: 'Target hold angle', tokenPattern: '60', defaultValue: 60, min: 30, max: 110, step: 5, unit: '°' },
+      { key: 'repHighDeg', label: 'Rep flexion target', tokenPattern: '72', defaultValue: 72, min: 50, max: 110, step: 2, unit: '°' },
+      { key: 'repLowDeg', label: 'Rep extension threshold', tokenPattern: '22', defaultValue: 22, min: 10, max: 40, step: 2, unit: '°' },
+      { key: 'sampleHz', label: 'Sampling frequency', tokenPattern: '20', defaultValue: 20, min: 10, max: 100, step: 10, unit: 'Hz' },
+    ],
+  },
 ]
 
 export const LESSON_SCENE_MAP = new Map<string, LessonSceneConfig>(

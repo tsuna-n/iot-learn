@@ -8,6 +8,7 @@ const labels = {
   keypad: 'Keypad waiting', solar: 'Light tracker ready', radar: 'Sweep sensor active', robot: 'Servo sequence ready',
   smartgrip: 'SmartGrip ready · Blue zone (0%)',
   'genu-flex': 'GENU-Flex ready · Knee 35° · Level 4',
+  'genu-flex-v1': 'GENU-Flex V1 Wearable ready · Knee 34° · Level 4',
 }
 
 export function getSimulation(lesson, running, elapsed = 0, input = 0, interaction = {}) {
@@ -104,6 +105,16 @@ export function getSimulation(lesson, running, elapsed = 0, input = 0, interacti
       state.color = angle >= 72 ? '#22c55e' : '#2b7de9'
       state.leds = [Boolean(running), Boolean(running && angle >= 72)]
       state.status = `Knee ${angle}° · I2C 0x68/0x69/0x36/0x3C · Level ${state.level}`
+      break
+    }
+    case 'genu-flex-v1': {
+      const angle = Math.round(value * 1.35)
+      state.angle = angle
+      state.level = Math.max(1, Math.min(12, Math.round(value / 9) + 1))
+      state.active = angle >= 72
+      state.color = angle >= 72 ? '#22c55e' : '#26a586'
+      state.leds = [Boolean(running), Boolean(running && angle >= 72)]
+      state.status = `V1 Wearable · Knee ${angle}° · Level ${state.level} · Detent Locked · E-Release OK`
       break
     }
     default:

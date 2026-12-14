@@ -10,6 +10,7 @@ import {
 } from './componentRegistry.ts'
 import {
   SANDBOX_TEMPLATES,
+  evaluateGenuFlexLabReadiness,
   evaluateSandboxCircuit,
   generateSandboxSketch,
 } from './sandboxRuntime.ts'
@@ -158,4 +159,191 @@ test('breadboard exposes all 310 exact Lessons holes and supports full hole-to-h
   assert.equal(ev.breadboardNetStates[getBreadboardHoleNetKey('bb-1', 'f13')], 'gpio-high')
   assert.equal(ev.breadboardNetStates[getBreadboardHoleNetKey('bb-1', 'j14')], 'gnd')
   assert.equal(ev.breadboardNetStates[getBreadboardHoleNetKey('bb-1', 'bot_neg2')], 'gnd')
+})
+
+test('genuflex-v1-iot template passes ERC on both ESP32 boards and energizes every GENU-Flex V1 subsystem', () => {
+  const tpl = SANDBOX_TEMPLATES.find((t) => t.id === 'genuflex-v1-iot')
+  assert.ok(tpl, 'genuflex-v1-iot template must exist')
+
+  for (const variant of ['esp32-wroom-32', 'esp32-c3'] as const) {
+    const erc = checkElectricalRules(tpl.components, tpl.wires, variant)
+    assert.equal(erc.safeToPower, true, `${variant} ERC must stay safe: ${JSON.stringify(erc.faults)}`)
+    assert.equal(erc.errorCount, 0, `${variant} ERC must have 0 errors: ${JSON.stringify(erc.faults)}`)
+    const errorSeverity = erc.faults.filter((f) => f.severity === 'error')
+    assert.equal(errorSeverity.length, 0)
+  }
+
+  // The classic WROOM-32 shares GPIO3 with UART0 RX: only a non-blocking warning is acceptable
+  const wroom = checkElectricalRules(tpl.components, tpl.wires, 'esp32-wroom-32')
+  assert.ok(
+    wroom.faults.every((f) => f.severity === 'warning'),
+    `WROOM-32 must only surface warnings, got: ${JSON.stringify(wroom.faults)}`,
+  )
+  const c3 = checkElectricalRules(tpl.components, tpl.wires, 'esp32-c3')
+  assert.equal(c3.faults.length, 0, `ESP32-C3 must be fault-free: ${JSON.stringify(c3.faults)}`)
+
+  // Every powered module, sensor and the external Li-Po must be energized on the shared rails
+  const ev = evaluateSandboxCircuit(
+    tpl.components,
+    tpl.wires,
+    tpl.defaultGpioModes,
+    tpl.defaultGpioPwm,
+    100,
+    wroom.safeToPower,
+    true,
+  )
+  for (const id of [
+    'i2c-hub-1',
+    'mpu-thigh',
+    'mpu-shin',
+    'as5600-1',
+    'oled-1',
+    'lipo-1',
+    'vbat-div-1',
+    'estop-1',
+    'hall-1',
+    'led-status',
+    'cap-100uf',
+    'cap-100nf',
+  ]) {
+    assert.equal(ev.componentStates[id]?.energized, true, `${id} must be energized in genuflex-v1-iot`)
+  }
+  assert.equal(ev.anyActive, true)
+})
+
+test('evaluateGenuFlexLabReadiness flips subsystems from unavailable/error to ok and routes the I2C hub pass-through', () => {
+  const tpl = SANDBOX_TEMPLATES.find((t) => t.id === 'genuflex-v1-iot')!
+
+  // Full template: every subsystem ok and all 12 Notion metrics measurable
+  const ready = evaluateGenuFlexLabReadiness(tpl.components, tpl.wires, tpl.defaultGpioModes, true, true)
+  assert.equal(ready.hasGenuFlexHardware, true)
+  assert.equal(ready.powered, true)
+  assert.equal(ready.i2cHubActive, true)
+  assert.deepEqual(ready.subsystems, {
+    thighImu: 'ok',
+    shinImu: 'ok',
+    as5600: 'ok',
+    oled: 'ok',
+    batteryAdc: 'ok',
+    emergencySwitch: 'ok',
+    detentLock: 'ok',
+    calibButton: 'ok',
+    statusLed: 'ok',
+  })
+  assert.deepEqual(ready.sensorStatus, {
+    thigh_imu: 'ok',
+    shank_imu: 'ok',
+    dial: 'ok',
+    battery_adc: 'ok',
+  })
+  assert.deepEqual(ready.detectedPins, {
+    sdaPin: '4',
+    sclPin: '5',
+    vbatAdcPin: '0',
+    emergencyPin: '2',
+    detentPin: '3',
+    calibPin: '19',
+    statusLedPin: '18',
+  })
+  assert.deepEqual(ready.errorCodes, [])
+  assert.deepEqual(ready.unavailableMetrics, [])
+  for (const metric of [
+    'knee_angle_deg',
+    'rep_count',
+    'last_rep_rom_deg',
+    'last_rep_duration_s',
+    'angular_velocity_deg_s',
+    'current_hold_s',
+    'movement_phase',
+    'recent_cadence_rpm',
+    'last_rep_peak_speed_deg_s',
+    'resistance_level',
+    'session_active_s',
+    'battery_pct',
+  ]) {
+    assert.ok(ready.measurableMetrics.includes(metric), `${metric} must be measurable when fully wired`)
+  }
+
+  // Unpowered I2C hub: sda_in/scl_in never bridge to sda_out/scl_out, so every bus device fails
+  const noHubPower = {
+    ...tpl,
+    wires: tpl.wires.filter((w) => !(w.fromComponentId === 'i2c-hub-1' && (w.fromPinId === 'vcc' || w.fromPinId === 'gnd'))),
+  }
+  const hubOff = evaluateGenuFlexLabReadiness(noHubPower.components, noHubPower.wires, tpl.defaultGpioModes, true, true)
+  assert.equal(hubOff.i2cHubActive, false)
+  assert.equal(hubOff.subsystems.thighImu, 'error')
+  assert.equal(hubOff.subsystems.shinImu, 'error')
+  assert.equal(hubOff.subsystems.as5600, 'error')
+  assert.equal(hubOff.subsystems.oled, 'error')
+  assert.ok(hubOff.errorCodes.includes('THIGH_IMU_ERROR'))
+  assert.ok(hubOff.errorCodes.includes('SHANK_IMU_ERROR'))
+  assert.ok(hubOff.errorCodes.includes('DIAL_SENSOR_ERROR'))
+  assert.ok(hubOff.unavailableMetrics.includes('knee_angle_deg'))
+  assert.equal(hubOff.unavailableMetrics.includes('battery_pct'), false)
+
+  // Missing VBAT divider GND: battery subsystem errors and battery_pct becomes unmeasurable
+  const noDividerGnd = {
+    ...tpl,
+    wires: tpl.wires.filter((w) => !(w.fromComponentId === 'vbat-div-1' && w.fromPinId === 'gnd')),
+  }
+  const noBattery = evaluateGenuFlexLabReadiness(noDividerGnd.components, noDividerGnd.wires, tpl.defaultGpioModes, true, true)
+  assert.equal(noBattery.subsystems.batteryAdc, 'error')
+  assert.equal(noBattery.sensorStatus.battery_adc, 'error')
+  // The ADC wire is still detected, but the unreferenced divider is not trusted
+  assert.equal(noBattery.detectedPins.vbatAdcPin, '0')
+  assert.ok(noBattery.errorCodes.includes('BATTERY_ADC_UNAVAILABLE'))
+  assert.ok(noBattery.unavailableMetrics.includes('battery_pct'))
+
+  // Active-LOW emergency switch halts readiness; Hall detent LOW unlocks the dial
+  const eStop = evaluateGenuFlexLabReadiness(tpl.components, tpl.wires, { ...tpl.defaultGpioModes, '2': 'LOW' }, true, true)
+  assert.ok(eStop.errorCodes.includes('EMERGENCY_RELEASE'))
+  const unlocked = evaluateGenuFlexLabReadiness(tpl.components, tpl.wires, { ...tpl.defaultGpioModes, '3': 'LOW' }, true, true)
+  assert.ok(unlocked.errorCodes.includes('RESISTANCE_NOT_LOCKED'))
+  assert.ok(unlocked.unavailableMetrics.includes('resistance_level'))
+
+  // Unsafe circuit (ERC blocked) keeps every subsystem unavailable and never claims power
+  const unsafe = evaluateGenuFlexLabReadiness(tpl.components, tpl.wires, tpl.defaultGpioModes, false, true)
+  assert.equal(unsafe.powered, false)
+  assert.equal(unsafe.subsystems.thighImu, 'error')
+
+  // Empty bench: no GENU-Flex hardware, no error codes, no measurable GENU-Flex metric
+  const empty = evaluateGenuFlexLabReadiness([], [], {}, true, true)
+  assert.equal(empty.hasGenuFlexHardware, false)
+  assert.deepEqual(empty.errorCodes, [])
+  assert.equal(empty.measurableMetrics.includes('knee_angle_deg'), false)
+  assert.ok(empty.unavailableMetrics.includes('knee_angle_deg'))
+  assert.ok(empty.unavailableMetrics.includes('battery_pct'))
+})
+
+test('generateSandboxSketch emits GENU-Flex V1 firmware only when sensors are wired and keeps its 1-argument signature', () => {
+  const tpl = SANDBOX_TEMPLATES.find((t) => t.id === 'genuflex-v1-iot')!
+  const ev = evaluateSandboxCircuit(
+    tpl.components,
+    tpl.wires,
+    tpl.defaultGpioModes,
+    tpl.defaultGpioPwm,
+    100,
+    true,
+    true,
+  )
+  const sketch = generateSandboxSketch(ev.connectedGpios, tpl.components, tpl.wires)
+  assert.match(sketch, /GENU-Flex V1 IoT/)
+  assert.match(sketch, /constexpr int PIN_I2C_SDA = 4;/)
+  assert.match(sketch, /constexpr int PIN_I2C_SCL = 5;/)
+  assert.match(sketch, /constexpr int PIN_VBAT_ADC = 0;/)
+  assert.match(sketch, /constexpr int PIN_EMERGENCY_SW = 2;/)
+  assert.match(sketch, /constexpr int PIN_HALL_DETENT = 3;/)
+  assert.match(sketch, /Wire\.begin\(PIN_I2C_SDA, PIN_I2C_SCL, 100000\);/)
+  assert.match(sketch, /analogReadResolution\(12\);/)
+  assert.ok(sketch.includes('schema_version'), 'Sketch must emit the Notion V1 JSON envelope')
+  assert.ok(sketch.includes('message_type'))
+  assert.match(sketch, /delay\(50\); \/\/ 20 Hz GENU-Flex sampling/)
+
+  // Backwards-compatible 1-argument call never generates GENU-Flex firmware for a plain LED circuit
+  const traffic = SANDBOX_TEMPLATES.find((t) => t.id === 'traffic-light')!
+  const ledEval = evaluateSandboxCircuit(traffic.components, traffic.wires, { '18': 'HIGH' }, {}, 100, true, true)
+  const plainSketch = generateSandboxSketch(ledEval.connectedGpios)
+  assert.equal(plainSketch.includes('GENU-Flex'), false)
+  assert.match(plainSketch, /const int PIN_IO18 = 18;/)
+  assert.match(generateSandboxSketch([]), /Free IoT Lab/)
 })

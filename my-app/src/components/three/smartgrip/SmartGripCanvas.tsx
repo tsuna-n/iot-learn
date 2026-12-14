@@ -9,7 +9,7 @@
  * - Synchronized with Components Drawer (stageParts + focusPart)
  */
 
-import { Component, type ComponentRef, type MutableRefObject, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentRef, type MutableRefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import * as THREE from 'three'
@@ -17,6 +17,8 @@ import { useSimulatorStore } from '../../../store/useSimulatorStore.ts'
 import type { SmartGripViewMode } from '../../../engine/smartGripSim.ts'
 import { DraftingFloor, StudioEnvironment } from '../DraftingFloor.tsx'
 import { InkOutlinePostProcess } from '../InkOutlinePostProcess.tsx'
+import { WebGLBoundary } from '../WebGLBoundary.tsx'
+import { isWebGL2Available } from '../webglSupport.ts'
 import { SmartGripHardwareAssembly } from './SmartGripModels.tsx'
 import { SmartGripWires } from './SmartGripWires.tsx'
 import { createSmartGripTextures } from './smartGripTextures.ts'
@@ -47,32 +49,6 @@ function offsetFromAngles(azDeg: number, elDeg: number, dist: number): THREE.Vec
     Math.sin(el) * dist,
     Math.cos(az) * Math.cos(el) * dist,
   )
-}
-
-interface BoundaryState {
-  hasError: boolean
-  message: string
-}
-
-class SmartGripWebGLBoundary extends Component<{ children: ReactNode }, BoundaryState> {
-  state: BoundaryState = { hasError: false, message: '' }
-
-  static getDerivedStateFromError(error: Error): BoundaryState {
-    return { hasError: true, message: error?.message || 'WebGL initialization error' }
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="webgl-fallback" role="alert">
-          <strong>3D WebGL View Unavailable</strong>
-          <p>{this.state.message}</p>
-          <p>Use the Schematic, Pinout, Curriculum, and Code panels to explore SmartGrip.</p>
-        </div>
-      )
-    }
-    return this.props.children
-  }
 }
 
 const CALLOUT_PART_IDS: SmartGripPartId[] = [
@@ -500,7 +476,9 @@ export function SmartGripCanvas({
   const setStageParts = useSimulatorStore((s) => s.setStageParts)
   const stepSmartGrip = useSimulatorStore((s) => s.stepSmartGrip)
   const [contextLost, setContextLost] = useState(false)
+  const [webglFailed, setWebglFailed] = useState(false)
   const tagRefs = useRef<Map<SmartGripPartId, HTMLButtonElement>>(new Map())
+  const canRender3D = isWebGL2Available() && !contextLost && !webglFailed
 
   // Populate Components Drawer ("In view") with all SmartGrip hardware parts
   useEffect(() => {
@@ -536,7 +514,10 @@ export function SmartGripCanvas({
       role="region"
       aria-label="Interactive 3D SmartGrip workbench"
     >
-      <SmartGripWebGLBoundary>
+      <WebGLBoundary
+        guidance="Use the Schematic, Pinout, Curriculum, and Code panels to explore SmartGrip."
+        onUnavailable={() => setWebglFailed(true)}
+      >
         {contextLost ? (
           <div className="webgl-fallback" role="alert">
             <strong>WebGL Context Restoring…</strong>
@@ -574,30 +555,32 @@ export function SmartGripCanvas({
             />
           </Canvas>
         )}
-      </SmartGripWebGLBoundary>
+      </WebGLBoundary>
 
       {/* 4 Selectable SmartGrip 3D Scene Views */}
-      <div className="smartgrip-view-switcher" role="tablist" aria-label="SmartGrip 3D scene views">
-        {VIEW_TABS.map((tab) => {
-          const active = viewMode === tab.id
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              data-view={tab.id}
-              className={`sg-view-btn${active ? ' is-active' : ''}`}
-              onClick={() => setViewMode(tab.id)}
-            >
-              {language === 'th' ? tab.th : tab.en}
-            </button>
-          )
-        })}
-      </div>
+      {canRender3D && (
+        <div className="smartgrip-view-switcher" role="tablist" aria-label="SmartGrip 3D scene views">
+          {VIEW_TABS.map((tab) => {
+            const active = viewMode === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-view={tab.id}
+                className={`sg-view-btn${active ? ' is-active' : ''}`}
+                onClick={() => setViewMode(tab.id)}
+              >
+                {language === 'th' ? tab.th : tab.en}
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {/* Interactive 3D Direct-Press Hint in Interactive / Assembled View */}
-      {(viewMode === 'interactive' || viewMode === 'assembled') && (
+      {canRender3D && (viewMode === 'interactive' || viewMode === 'assembled') && (
         <div className="smartgrip-3d-hint" aria-live="polite">
           {language === 'th'
             ? 'คลิกค้างบนแผ่นรองนิ้ว EVA เพื่อบีบ · คลิกปุ่มส้มเพื่อสอบเทียบ · คลิกสวิตช์ด้านข้างเพื่อเปิด/ปิด'
@@ -606,7 +589,7 @@ export function SmartGripCanvas({
       )}
 
       {/* Projected 3D Engineering Callout Labels (honors global showLabels toggle) */}
-      {showLabels && (
+      {canRender3D && showLabels && (
         <div className="callout-overlay-layer smartgrip-callouts" aria-label="SmartGrip 3D component labels">
           {CALLOUT_PART_IDS.map((partId) => {
             const meta = SMARTGRIP_PART_MAP.get(partId)

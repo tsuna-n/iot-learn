@@ -7,6 +7,7 @@ import { useMemo } from 'react'
 import { getRefLesson } from '../../data/referenceLessons.ts'
 import { SMARTGRIP_TH_PINOUT } from '../../data/smartGripData.ts'
 import { GENUFLEX_TH_PINOUT } from '../../data/genuFlexData.ts'
+import { GENUFLEX_V1_TH_PINOUT } from '../../data/genuFlexV1Data.ts'
 import { validateCircuit } from '../../engine/circuitGraph.ts'
 import { ESP32_VARIANTS } from '../../engine/esp32Pinout.ts'
 import type { LessonSceneConfig } from '../../engine/lessonScenes.ts'
@@ -24,6 +25,7 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
   const effectiveVariant = scene.targetBoard ?? boardVariant
   const isSmartGrip = scene.lessonId === 'smartgrip'
   const isGenuFlex = scene.lessonId === 'genu-flex'
+  const isGenuFlexV1 = scene.lessonId === 'genu-flex-v1'
 
   const report = useMemo(
     () => validateCircuit(scene.components, scene.wires, scene.pinout, effectiveVariant, Boolean(scene.requiresWifi)),
@@ -47,7 +49,9 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
       ? SMARTGRIP_TH_PINOUT
       : isGenuFlex && language === 'th'
         ? GENUFLEX_TH_PINOUT
-        : refLesson.pinout
+        : isGenuFlexV1 && language === 'th'
+          ? GENUFLEX_V1_TH_PINOUT
+          : refLesson.pinout
 
   return (
     <div className="pinout-panel">
@@ -61,7 +65,11 @@ export function PinoutTable({ scene }: { scene: LessonSceneConfig }) {
             ? language === 'th'
               ? 'ผังขาต่อสาย GENU-Flex บน ESP32-C3 Super Mini (I2C: GPIO4/5 · ปุ่ม: GPIO3 · LED: GPIO6 · แบต: GPIO0)'
               : 'GENU-Flex ESP32-C3 Super Mini wiring map (I2C GPIO4/5 · 0x68/0x69/0x36/0x3C · GPIO3/6/0).'
-            : refLesson.refId === 'board'
+            : isGenuFlexV1
+              ? language === 'th'
+                ? 'ผังขา GENU-Flex V1 สวมใส่จริงบน ESP32-C3 (I2C Hub GPIO4/5 · VBAT GPIO0 · E-Release GPIO2 · Hall GPIO3 · Calib GPIO10 · LED GPIO6)'
+                : 'GENU-Flex V1 Wearable ESP32-C3 map (I2C Hub GPIO4/5 · VBAT GPIO0 · E-Release GPIO2 · Hall GPIO3 · Calib GPIO10 · LED GPIO6).'
+              : refLesson.refId === 'board'
               ? 'How the ESP32’s headers are grouped.'
               : t(language, 'How this circuit is wired.')}
       </p>

@@ -5,38 +5,13 @@
  * - Clamped DPR [1, 2] and graceful WebGL ErrorBoundary
  */
 
-import { Component, type MutableRefObject, type ReactNode, useState } from 'react'
+import { type MutableRefObject, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { CameraRig } from './CameraRig.tsx'
 import { Scene3D, type CalloutOverlayHandles } from './Scene3D.tsx'
-
-interface BoundaryState {
-  hasError: boolean
-  message: string
-}
-
-class WebGLBoundary extends Component<{ children: ReactNode }, BoundaryState> {
-  state: BoundaryState = { hasError: false, message: '' }
-
-  static getDerivedStateFromError(error: Error): BoundaryState {
-    return { hasError: true, message: error?.message || 'WebGL initialization error' }
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="webgl-fallback" role="alert">
-          <strong>3D WebGL View Unavailable</strong>
-          <p>{this.state.message}</p>
-          <p>Switch to a WebGL-capable browser or inspect the Schematic and Pinout tabs.</p>
-        </div>
-      )
-    }
-    return this.props.children
-  }
-}
+import { WebGLBoundary } from './WebGLBoundary.tsx'
 
 export function SceneCanvas({
   calloutHandlesRef,
@@ -58,7 +33,7 @@ export function SceneCanvas({
       aria-label="Interactive 3D view. Drag or use WASD to pan, Q and E to rotate, scroll to zoom."
       style={isDarkRoom ? { background: 'rgba(22, 30, 44, 0.14)', borderRadius: '20px' } : undefined}
     >
-      <WebGLBoundary>
+      <WebGLBoundary guidance="Use the Lab parts catalog and Schematic to continue.">
         {contextLost ? (
           <div className="webgl-fallback" role="alert">
             <strong>WebGL Context Restoring…</strong>

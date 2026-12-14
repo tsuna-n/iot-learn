@@ -121,6 +121,8 @@ const ACTIVE_POWERED_MODULES = new Set([
   'ir-sensor',
   'mpu6050-module',
   'as5600-module',
+  'hall-detent-sensor',
+  'i2c-hub-4ch',
 ])
 
 const I2C_BUS_MODULES = new Set([
@@ -128,6 +130,7 @@ const I2C_BUS_MODULES = new Set([
   'lcd',
   'mpu6050-module',
   'as5600-module',
+  'i2c-hub-4ch',
 ])
 
 const OUTPUT_ACTUATORS = new Set([
@@ -342,6 +345,14 @@ export function checkElectricalRules(
     )
   }
 
+  // 1c. Bridge I2C pass-through pins on 4-channel I2C hubs (sda_in <-> sda_out, scl_in <-> scl_out)
+  for (const comp of components) {
+    if (comp.definitionId === 'i2c-hub-4ch') {
+      uf.union(`${comp.id}:sda_in`, `${comp.id}:sda_out`)
+      uf.union(`${comp.id}:scl_in`, `${comp.id}:scl_out`)
+    }
+  }
+
   // 2. Group all component pins into electrical nets
   const netMembers = new Map<string, Array<{ comp: ComponentInstance; pinId: string; nodeKey: string }>>()
   const registerNode = (comp: ComponentInstance, pinId: string) => {
@@ -521,6 +532,46 @@ export function checkElectricalRules(
           title: 'อันตราย! ต่อแบต 18650 (4.2V) เข้าขา 3V3/GPIO โดยตรง',
           message: 'แรงดันแบตเตอรี่ 18650 เต็มก้อนสูงถึง 4.2V เกินพิกัด 3.3V ของ ESP32 — ต้องต่อผ่าน TP4056 (OUT+/−) → สวิตช์ → เรกูเลเตอร์ 3.3V Buck-Boost ก่อนเสมอ',
           wireIds: wiresInNet(posRoot),
+          componentIds: [comp.id],
+        })
+      }
+    }
+
+    // 5a-genuflex-v1-1. Raw 3.7V Li-Po cell (up to 4.2V) MUST NOT connect directly to ESP32 3V3 or GPIO/ADC!
+    if (comp.definitionId === 'lipo-battery-3v7') {
+      const posRoot = compPins.get('pos')
+      if (posRoot && (v33Roots.has(posRoot) || gpioRoots.has(posRoot))) {
+        faults.push({
+          id: `raw-lipo-overvolt-${comp.id}`,
+          code: 'overvoltage',
+          severity: 'error',
+          title: 'อันตราย! ต่อแบตเตอรี่ Li-Po (4.2V) เข้าขา 3V3/GPIO โดยตรง',
+          message: 'แรงดัน Li-Po เต็มก้อนสูงถึง 4.2V เกินพิกัด 3.3V ของ ESP32 — หากวัดแบตให้ต่อผ่าน VBAT Divider (100kΩ/100kΩ) หรือจ่ายไฟผ่าน TP4056 + 3.3V Buck-Boost',
+          wireIds: wiresInNet(posRoot),
+          componentIds: [comp.id],
+        })
+      }
+    }
+
+    // 5a-genuflex-v1-2. VBAT 100kΩ/100kΩ divider MUST have GND reference; otherwise VOUT floats to full VBAT!
+    if (comp.definitionId === 'vbat-divider-module') {
+      const vbatRoot = compPins.get('vbat_in')
+      const voutRoot = compPins.get('vout_adc')
+      const gndRoot = compPins.get('gnd')
+      const hasDividerSignal = Boolean(vbatRoot || voutRoot)
+      const hasGnd = Boolean(gndRoot && gndRoots.has(gndRoot))
+      if (hasDividerSignal && !hasGnd) {
+        const relatedWires = [
+          ...(vbatRoot ? wiresInNet(vbatRoot) : []),
+          ...(voutRoot ? wiresInNet(voutRoot) : []),
+        ]
+        faults.push({
+          id: `vbat-divider-no-gnd-${comp.id}`,
+          code: 'missing-ground',
+          severity: 'warning',
+          title: `โมดูลแบ่งแรงดัน VBAT ยังไม่ได้ต่อ GND (${comp.id})`,
+          message: 'หากไม่ต่อขา GND ร่วมกับ ESP32 วงจรแบ่งแรงดัน 100kΩ/100kΩ จะไม่ทำงานและส่งแรงดันแบตเตอรี่เต็ม 4.2V เข้าขา ADC โดยตรง!',
+          wireIds: Array.from(new Set(relatedWires)),
           componentIds: [comp.id],
         })
       }

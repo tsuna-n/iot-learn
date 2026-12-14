@@ -23,8 +23,14 @@ import type { ComponentInstance } from '../../engine/types.ts'
 import { ESP32_VARIANTS, type Esp32Variant, normalizePinId } from '../../engine/esp32Pinout.ts'
 import {
   type SandboxGpioMode,
+  evaluateGenuFlexLabReadiness,
   evaluateSandboxCircuit,
 } from '../../engine/sandboxRuntime.ts'
+import { evaluateParsedSketch } from '../../engine/sandboxSketchEngine.ts'
+import {
+  batteryVoltsToPercent,
+  buildGenuFlexV1Snapshot,
+} from '../../engine/genuFlexSim.ts'
 import type { SceneWireSpec } from '../../engine/circuitGraph.ts'
 import {
   type BeginnerGuideId,
@@ -384,6 +390,43 @@ const BEGINNER_GUIDES: BeginnerGuideSpec[] = [
       },
     ],
   },
+  {
+    id: 'genuflex-vbat-safety',
+    shortName: '🔋 แบต + Safety',
+    badge: 'GENU-Flex V1',
+    title: 'ไกด์ต่อชุดวัดแบตเตอรี่ Li-Po + ระบบความปลอดภัย GENU-Flex V1',
+    steps: [
+      {
+        id: 'lipo-to-divider',
+        text: 'ต่อ Li-Po (+) → vbat-div-1 (vbat_in) และ Li-Po (−) → GND (ห้ามต่อ Li-Po เข้า 3V3/GPIO โดยตรง!)',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'lipo-1', (p) => p === 'pos', 'vbat-div-1', (p) => p === 'vbat_in') &&
+          hasWireBetween(ws, cs, 'lipo-1', (p) => p === 'neg', 'esp32', isGndPin),
+      },
+      {
+        id: 'divider-gnd-adc',
+        text: 'ต่อ vbat-div-1 (gnd) → GND และ vout_adc → ESP32 ขา ADC (เช่น GPIO 0 หรือ 34)',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'vbat-div-1', (p) => p === 'gnd', 'esp32', isGndPin) &&
+          hasWireBetween(ws, cs, 'vbat-div-1', (p) => p === 'vout_adc', 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN'),
+      },
+      {
+        id: 'estop-wire',
+        text: 'ต่อสวิตช์ปลดฉุกเฉิน estop-1 (sig) → ESP32 GPIO (เช่น 2) และ gnd → GND',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'estop-1', (p) => p === 'sig', 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN') &&
+          hasWireBetween(ws, cs, 'estop-1', (p) => p === 'gnd', 'esp32', isGndPin),
+      },
+      {
+        id: 'hall-detent-wire',
+        text: 'ต่อ Hall Detent hall-1: vcc → 3V3, gnd → GND, และ out → ESP32 GPIO (เช่น 3)',
+        done: (ws, cs) =>
+          hasWireBetween(ws, cs, 'hall-1', (p) => p === 'vcc', 'esp32', (p) => normalizePinId(p) === '3V3') &&
+          hasWireBetween(ws, cs, 'hall-1', (p) => p === 'gnd', 'esp32', isGndPin) &&
+          hasWireBetween(ws, cs, 'hall-1', (p) => p === 'out', 'esp32', (p) => !isGndPin(p) && normalizePinId(p) !== '3V3' && normalizePinId(p) !== 'VIN'),
+      },
+    ],
+  },
 ]
 
 interface SelectablePinOption {
@@ -481,6 +524,7 @@ export function SandboxPanel() {
   const setLabToolMode = useSandboxStore((s) => s.setLabToolMode)
   const activeGuideId = useSandboxStore((s) => s.activeGuideId)
   const summonBeginnerKit = useSandboxStore((s) => s.summonBeginnerKit)
+  const loadTemplate = useSandboxStore((s) => s.loadTemplate)
   const dismissGuide = useSandboxStore((s) => s.dismissGuide)
   const components = useSandboxStore((s) => s.components)
   const wires = useSandboxStore((s) => s.wires)
@@ -490,6 +534,11 @@ export function SandboxPanel() {
   const selectedWireColor = useSandboxStore((s) => s.selectedWireColor)
   const gpioModes = useSandboxStore((s) => s.gpioModes)
   const gpioPwm = useSandboxStore((s) => s.gpioPwm)
+  const customSketch = useSandboxStore((s) => s.customSketch)
+  const useCustomSketch = useSandboxStore((s) => s.useCustomSketch)
+  const parsedCustomSketch = useSandboxStore((s) => s.parsedCustomSketch)
+  const setUseCustomSketch = useSandboxStore((s) => s.setUseCustomSketch)
+  const resetCustomSketch = useSandboxStore((s) => s.resetCustomSketch)
   const history = useSandboxStore((s) => s.history)
   const savedCircuits = useSandboxStore((s) => s.savedCircuits)
 
@@ -524,6 +573,8 @@ export function SandboxPanel() {
   const dispatchCamera = useSimulatorStore((s) => s.dispatchCamera)
   const setActiveDrawer = useSimulatorStore((s) => s.setActiveDrawer)
   const activeDrawer = useSimulatorStore((s) => s.activeDrawer)
+  const codeExpanded = useSimulatorStore((s) => s.codeExpanded)
+  const setCodeExpanded = useSimulatorStore((s) => s.setCodeExpanded)
   const agentBridgeStatus = useAgentBridgeStore((s) => s.status)
   const agentLogCount = useAgentBridgeStore((s) => s.recentLogs.length)
 
@@ -536,6 +587,10 @@ export function SandboxPanel() {
   const [query, setQuery] = useState('')
   const [kitsOpen, setKitsOpen] = useState(true)
   const [lastAdded, setLastAdded] = useState<{ key: string; name: string; id: string } | null>(null)
+  const [labKneeAngle, setLabKneeAngle] = useState(45)
+  const [labPrevKneeAngle, setLabPrevKneeAngle] = useState(45)
+  const [labResistanceLevel, setLabResistanceLevel] = useState(4)
+  const [labBatteryVolts, setLabBatteryVolts] = useState(3.98)
   const catPillsRef = useRef<HTMLDivElement | null>(null)
   const [catFadeLeft, setCatFadeLeft] = useState(false)
   const [catFadeRight, setCatFadeRight] = useState(false)
@@ -591,21 +646,104 @@ export function SandboxPanel() {
     }
   }, [boardVariant, sandboxMode, components, recheck])
 
-  const liveEval = useMemo(
+  const liveEval = useMemo(() => {
+    if (!sandboxMode) return null
+    const customPinDrives =
+      useCustomSketch && parsedCustomSketch?.ok
+        ? evaluateParsedSketch(parsedCustomSketch, elapsed).pins
+        : null
+    return evaluateSandboxCircuit(
+      components,
+      wires,
+      gpioModes,
+      gpioPwm,
+      elapsed,
+      electricalCheck.safeToPower,
+      running,
+      customPinDrives,
+    )
+  }, [
+    sandboxMode,
+    components,
+    wires,
+    gpioModes,
+    gpioPwm,
+    elapsed,
+    electricalCheck.safeToPower,
+    running,
+    useCustomSketch,
+    parsedCustomSketch,
+  ])
+
+  const genuflexReadiness = useMemo(
     () =>
       sandboxMode
-        ? evaluateSandboxCircuit(
+        ? evaluateGenuFlexLabReadiness(
             components,
             wires,
             gpioModes,
-            gpioPwm,
-            elapsed,
             electricalCheck.safeToPower,
             running,
           )
         : null,
-    [sandboxMode, components, wires, gpioModes, gpioPwm, elapsed, electricalCheck.safeToPower, running],
+    [sandboxMode, components, wires, gpioModes, electricalCheck.safeToPower, running],
   )
+
+  const genuflexLabMetrics = useMemo(() => {
+    if (!genuflexReadiness?.hasGenuFlexHardware) return null
+    const imusOk =
+      genuflexReadiness.subsystems.thighImu === 'ok' &&
+      genuflexReadiness.subsystems.shinImu === 'ok' &&
+      genuflexReadiness.powered
+    const asOk =
+      genuflexReadiness.subsystems.as5600 === 'ok' &&
+      genuflexReadiness.powered &&
+      !genuflexReadiness.errorCodes.includes('RESISTANCE_NOT_LOCKED')
+    const batOk = genuflexReadiness.subsystems.batteryAdc === 'ok' && genuflexReadiness.powered
+    const deltaAngle = labKneeAngle - labPrevKneeAngle
+    const velDegS = imusOk ? Math.round(deltaAngle * 10) / 10 : null
+    const phase = !imusOk
+      ? 'unknown'
+      : deltaAngle > 0.5
+        ? 'flexion'
+        : deltaAngle < -0.5
+          ? 'extension'
+          : 'still'
+    const batPct = batOk ? batteryVoltsToPercent(labBatteryVolts) : null
+    const snapshot = buildGenuFlexV1Snapshot(
+      {
+        bootId: 'boot-lab-01',
+        sessionId: genuflexReadiness.powered ? 'sess-lab-01' : null,
+        telemetrySequence: Math.floor(elapsed / 1000),
+        simTimeMs: elapsed,
+        legSide: 'left',
+        kneeAngleDeg: imusOk ? labKneeAngle : null,
+        repCount: 0,
+        lastRepRomDeg: null,
+        lastRepDurationS: null,
+        resistanceLevel: asOk ? labResistanceLevel : null,
+        angularVelocityDegS: velDegS,
+        currentHoldS: imusOk ? 0 : null,
+        movementPhase: phase,
+        recentCadenceRpm: null,
+        lastRepPeakSpeedDegS: null,
+        sessionActiveS: genuflexReadiness.powered ? Math.round(elapsed / 100) / 10 : 0,
+        batteryVoltageV: batOk ? Math.round(labBatteryVolts * 100) / 100 : null,
+        batteryPct: batPct,
+        sessionStatus: !genuflexReadiness.powered
+          ? 'idle'
+          : genuflexReadiness.errorCodes.some((c) => c !== 'CALIBRATION_REQUIRED')
+            ? 'error'
+            : 'ready',
+        calibrationStatus: genuflexReadiness.subsystems.calibButton === 'ok' ? 'calibrated' : 'not_calibrated',
+        sensorStatus: genuflexReadiness.sensorStatus,
+        errorCodes: genuflexReadiness.errorCodes,
+        batterySampleTimestampMs: batOk ? Math.round(elapsed) : null,
+      },
+      'live',
+    )
+    return { imusOk, asOk, batOk, phase, batPct, snapshot }
+  }, [genuflexReadiness, labKneeAngle, labPrevKneeAngle, labResistanceLevel, labBatteryVolts, elapsed])
 
   const labUrls = useThumbnailStore((s) => s.labUrls)
 
@@ -1014,6 +1152,19 @@ export function SandboxPanel() {
                         <small>{kit.badge}</small>
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      className="beginner-kit-chip"
+                      onClick={() => {
+                        loadTemplate('genuflex-v1-iot', boardVariant)
+                        setLastAdded(null)
+                        dispatchCamera('reset')
+                      }}
+                      title="โหลดวงจร GENU-Flex V1 IoT ครบชุด (ต่อสายพร้อมทดลอง)"
+                    >
+                      <span>⚡ GENU-Flex V1</span>
+                      <small>Template ครบชุด</small>
+                    </button>
                   </div>
                 )}
               </div>
@@ -1366,6 +1517,46 @@ export function SandboxPanel() {
                   : '▶ จ่ายไฟและทดลองวงจร (Run Live)'}
             </button>
 
+            <div className={`sandbox-code-mode-card${useCustomSketch && customSketch !== null ? ' is-custom' : ''}`}>
+              <div className="sandbox-code-mode-head">
+                <strong>
+                  {useCustomSketch && customSketch !== null
+                    ? '✎ กำลังรันจากโค้ดที่แก้ไขเอง'
+                    : '💻 แก้ไขโค้ด Arduino C++ ได้เอง'}
+                </strong>
+              </div>
+              <small>
+                {useCustomSketch && customSketch !== null
+                  ? 'ขา GPIO ถูกสั่งงานตามโค้ดทางขวาล่าง (คลิกปุ่ม LOW/HIGH ด้านล่างเพื่อสลับกลับไปควบคุมด้วยปุ่ม)'
+                  : 'คลิกพิมพ์แก้โค้ดในกล่องทางขวาล่างได้เลย เช่น digitalWrite, analogWrite, delay, tone, Serial.println'}
+              </small>
+              <div className="sandbox-code-mode-actions">
+                <button
+                  type="button"
+                  className="is-primary"
+                  onClick={() => setCodeExpanded(!codeExpanded)}
+                >
+                  {codeExpanded ? 'ย่อหน้าต่างโค้ด' : '✎ ขยายกล่องแก้โค้ด'}
+                </button>
+                {useCustomSketch && customSketch !== null ? (
+                  <>
+                    <button type="button" onClick={() => setUseCustomSketch(false)}>
+                      ใช้ปุ่มควบคุมแทน
+                    </button>
+                    <button type="button" onClick={resetCustomSketch}>
+                      ซิงค์โค้ดตามวงจร
+                    </button>
+                  </>
+                ) : (
+                  customSketch !== null && (
+                    <button type="button" onClick={() => setUseCustomSketch(true)}>
+                      ใช้โค้ดที่แก้ไว้
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+
             {liveEval && liveEval.connectedGpios.length === 0 ? (
               <p className="sandbox-empty-note">
                 ยังไม่มีขา GPIO ที่ต่อสายไว้ — ไปที่แท็บ <b>1. อุปกรณ์</b> เพื่อเรียกชุดไฟ LED แล้วต่อสายจากขา GPIO (เช่น 18, 19, 21) ในแท็บ <b>2. ต่อสาย</b> ได้เลย
@@ -1411,6 +1602,127 @@ export function SandboxPanel() {
                     )}
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* GENU-Flex V1 Live Readiness & Notion Metrics Panel */}
+            {genuflexReadiness?.hasGenuFlexHardware && genuflexLabMetrics && (
+              <div className="gf-lab-card" aria-label="GENU-Flex V1 Live Readiness and Notion Metrics">
+                <div className="gf-lab-head">
+                  <strong>🦵 GENU-Flex V1 Live Readiness & Notion Metrics</strong>
+                  <span className={`gf-tag ${genuflexReadiness.powered ? 'is-status' : 'is-warn'}`}>
+                    {genuflexReadiness.powered ? 'POWER ON' : 'STANDBY (กด Run Live)'}
+                  </span>
+                </div>
+
+                <div className="gf-lab-subsystems">
+                  {(
+                    [
+                      { key: 'Thigh 0x68', status: genuflexReadiness.subsystems.thighImu },
+                      { key: 'Shin 0x69', status: genuflexReadiness.subsystems.shinImu },
+                      { key: 'AS5600 0x36', status: genuflexReadiness.subsystems.as5600 },
+                      { key: 'OLED 0x3C', status: genuflexReadiness.subsystems.oled },
+                      { key: 'VBAT ADC', status: genuflexReadiness.subsystems.batteryAdc },
+                      { key: 'E-Release', status: genuflexReadiness.subsystems.emergencySwitch },
+                      { key: 'Hall Detent', status: genuflexReadiness.subsystems.detentLock },
+                      { key: 'Calib Btn', status: genuflexReadiness.subsystems.calibButton },
+                      { key: 'Status LED', status: genuflexReadiness.subsystems.statusLed },
+                    ] as const
+                  ).map((item) => (
+                    <div key={item.key} className={`gf-lab-sub is-${item.status}`}>
+                      <span>{item.key}</span>
+                      <b>{item.status.toUpperCase()}</b>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="gf-lab-sliders">
+                  <label>
+                    <span>Knee Angle</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={135}
+                      value={labKneeAngle}
+                      onChange={(e) => {
+                        setLabPrevKneeAngle(labKneeAngle)
+                        setLabKneeAngle(Number(e.target.value))
+                      }}
+                    />
+                    <b>{labKneeAngle}°</b>
+                  </label>
+                  <label>
+                    <span>Resistance</span>
+                    <input
+                      type="range"
+                      min={1}
+                      max={12}
+                      value={labResistanceLevel}
+                      onChange={(e) => setLabResistanceLevel(Number(e.target.value))}
+                    />
+                    <b>L{labResistanceLevel}</b>
+                  </label>
+                  <label>
+                    <span>Li-Po VBAT</span>
+                    <input
+                      type="range"
+                      min={3.0}
+                      max={4.2}
+                      step={0.05}
+                      value={labBatteryVolts}
+                      onChange={(e) => setLabBatteryVolts(Number(e.target.value))}
+                    />
+                    <b>{labBatteryVolts.toFixed(2)}V</b>
+                  </label>
+                </div>
+
+                <div className="gf-lab-metrics-mini">
+                  <div className="gf-lab-metric-item">
+                    <span>knee_angle_deg</span>
+                    <strong>
+                      {genuflexLabMetrics.snapshot.knee_angle_deg !== null
+                        ? `${genuflexLabMetrics.snapshot.knee_angle_deg}°`
+                        : 'null'}
+                    </strong>
+                  </div>
+                  <div className="gf-lab-metric-item">
+                    <span>resistance_level</span>
+                    <strong>
+                      {genuflexLabMetrics.snapshot.resistance_level !== null
+                        ? `L${genuflexLabMetrics.snapshot.resistance_level}`
+                        : 'null'}
+                    </strong>
+                  </div>
+                  <div className="gf-lab-metric-item">
+                    <span>movement_phase</span>
+                    <strong>{genuflexLabMetrics.snapshot.movement_phase}</strong>
+                  </div>
+                  <div className="gf-lab-metric-item">
+                    <span>battery_pct</span>
+                    <strong>
+                      {genuflexLabMetrics.snapshot.battery_pct !== null
+                        ? `${genuflexLabMetrics.snapshot.battery_pct}%`
+                        : 'null'}
+                    </strong>
+                  </div>
+                </div>
+
+                <pre className="gf-json-preview gf-lab-json">
+                  {JSON.stringify(
+                    {
+                      schema_version: genuflexLabMetrics.snapshot.schema_version,
+                      knee_angle_deg: genuflexLabMetrics.snapshot.knee_angle_deg,
+                      resistance_level: genuflexLabMetrics.snapshot.resistance_level,
+                      movement_phase: genuflexLabMetrics.snapshot.movement_phase,
+                      battery_voltage_v: genuflexLabMetrics.snapshot.battery_voltage_v,
+                      battery_pct: genuflexLabMetrics.snapshot.battery_pct,
+                      sensor_status: genuflexLabMetrics.snapshot.sensor_status,
+                      error_codes: genuflexLabMetrics.snapshot.error_codes,
+                    },
+                    null,
+                    2,
+                  )}
+                </pre>
               </div>
             )}
           </div>

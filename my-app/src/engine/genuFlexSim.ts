@@ -43,6 +43,249 @@ export type GenuFlexRepPhase = 'idle' | 'ready_low' | 'flexed_high'
 
 export type GenuFlexMagnetStatus = 'ok' | 'missing' | 'weak' | 'strong'
 
+export type GenuFlexLegSide = 'left' | 'right' | 'unknown'
+
+export type GenuFlexMovementPhase = 'flexion' | 'extension' | 'still' | 'unknown'
+
+export type GenuFlexSessionStatus =
+  | 'idle'
+  | 'calibrating'
+  | 'ready'
+  | 'training'
+  | 'paused'
+  | 'completed'
+  | 'error'
+
+export type GenuFlexCalibrationStatus = 'not_calibrated' | 'calibrating' | 'calibrated' | 'failed'
+
+export type GenuFlexSensorHealth = 'ok' | 'error' | 'stale' | 'unavailable'
+
+export interface GenuFlexSensorStatusMap {
+  thigh_imu: GenuFlexSensorHealth
+  shank_imu: GenuFlexSensorHealth
+  dial: GenuFlexSensorHealth
+  battery_adc: GenuFlexSensorHealth
+}
+
+export type GenuFlexMessageType =
+  | 'live'
+  | 'rep_completed'
+  | 'snapshot'
+  | 'battery'
+  | 'status_changed'
+  | 'session_config'
+  | 'session_summary'
+
+export type GenuFlexAlertCode =
+  | 'READY'
+  | 'TRAINING'
+  | 'PAUSED'
+  | 'COMPLETED'
+  | 'HOLD'
+  | 'REP_COMPLETED'
+  | 'CALIBRATING'
+  | 'CALIBRATION_REQUIRED'
+  | 'CALIBRATION_FAILED'
+  | 'RESISTANCE_NOT_LOCKED'
+  | 'EMERGENCY_RELEASE'
+  | 'THIGH_IMU_ERROR'
+  | 'SHANK_IMU_ERROR'
+  | 'DIAL_SENSOR_ERROR'
+  | 'BATTERY_ADC_UNAVAILABLE'
+  | 'LOW_BATTERY'
+  | 'CRITICAL_BATTERY'
+  | 'CHARGING'
+  | 'OFFLINE'
+  | 'STALE_DATA'
+
+export interface GenuFlexAlertDefinition {
+  code: GenuFlexAlertCode
+  titleEn: string
+  titleTh: string
+  meaningTh: string
+  severity: 'info' | 'warning' | 'error'
+}
+
+export const GENUFLEX_ALERT_CATALOG: readonly GenuFlexAlertDefinition[] = [
+  {
+    code: 'READY',
+    titleEn: 'Ready to Train',
+    titleTh: 'พร้อมเริ่มฝึก',
+    meaningTh: 'เซนเซอร์และระบบตั้งศูนย์พร้อมใช้งาน รอคำสั่งเริ่มฝึก',
+    severity: 'info',
+  },
+  {
+    code: 'TRAINING',
+    titleEn: 'Training Active',
+    titleTh: 'กำลังฝึก',
+    meaningTh: 'กำลังบันทึกมุมเข่า ความเร็ว เวลาฝึก และนับรอบต่อเนื่อง',
+    severity: 'info',
+  },
+  {
+    code: 'PAUSED',
+    titleEn: 'Session Paused',
+    titleTh: 'หยุดพักชั่วคราว',
+    meaningTh: 'หยุดเวลาฝึกสะสมชั่วคราว รอบที่ค้างอยู่และ streak จังหวะถูกรีเซ็ต',
+    severity: 'info',
+  },
+  {
+    code: 'COMPLETED',
+    titleEn: 'Session Completed',
+    titleTh: 'จบการฝึกแล้ว',
+    meaningTh: 'ปิดรอบการฝึกเรียบร้อย สามารถดูค่าสรุปผล 3 ค่าได้ทันที',
+    severity: 'info',
+  },
+  {
+    code: 'HOLD',
+    titleEn: 'Target Angle Hold',
+    titleTh: 'ค้างที่มุมเป้าหมาย',
+    meaningTh: 'มุมเข่าคงที่อยู่ในช่วงเป้าหมายและความเร็วต่ำเกินเวลาที่กำหนด',
+    severity: 'info',
+  },
+  {
+    code: 'REP_COMPLETED',
+    titleEn: 'Rep Completed',
+    titleTh: 'นับครบรอบสำเร็จ',
+    meaningTh: 'ผ่านเกณฑ์งอ–เหยียดครบช่วง ROM และเวลาขั้นต่ำ เพิ่มจำนวนครั้งแล้ว',
+    severity: 'info',
+  },
+  {
+    code: 'CALIBRATING',
+    titleEn: 'Calibrating Baseline',
+    titleTh: 'กำลังตั้งศูนย์',
+    meaningTh: 'กำลังเก็บค่าอ้างอิง 0° ของเซนเซอร์ IMU ทั้งสองข้าง',
+    severity: 'info',
+  },
+  {
+    code: 'CALIBRATION_REQUIRED',
+    titleEn: 'Calibration Required',
+    titleTh: 'กรุณาตั้งศูนย์ก่อนฝึก',
+    meaningTh: 'ยังไม่ได้ตั้งศูนย์หลังเปิดเครื่องหรือหลังสลับข้างขาที่สวม',
+    severity: 'warning',
+  },
+  {
+    code: 'CALIBRATION_FAILED',
+    titleEn: 'Calibration Failed',
+    titleTh: 'ตั้งศูนย์ไม่สำเร็จ',
+    meaningTh: 'สัญญาณเซนเซอร์ไม่นิ่งหรือขาดหายระหว่างตั้งศูนย์ กรุณาลองใหม่',
+    severity: 'error',
+  },
+  {
+    code: 'RESISTANCE_NOT_LOCKED',
+    titleEn: 'Resistance Not Locked',
+    titleTh: 'แรงต้านยังไม่ลงล็อก',
+    meaningTh: 'ปุ่มหมุนอยู่กึ่งกลางระหว่างร่องระดับ 1–12 ค่า resistance_level เป็น null',
+    severity: 'warning',
+  },
+  {
+    code: 'EMERGENCY_RELEASE',
+    titleEn: 'Emergency Release',
+    titleTh: 'ปลดแรงต้านฉุกเฉิน',
+    meaningTh: 'ตรวจพบสัญญาณสวิตช์ปลดฉุกเฉิน ระบบหยุดการฝึกทันทีเพื่อความปลอดภัย',
+    severity: 'error',
+  },
+  {
+    code: 'THIGH_IMU_ERROR',
+    titleEn: 'Thigh IMU Error (0x68)',
+    titleTh: 'เซนเซอร์ต้นขาขัดข้อง',
+    meaningTh: 'MPU6050 ต้นขาไม่ตอบสนองหรือแอดเดรส I2C ชนกัน มุมเข่าจะเป็น null',
+    severity: 'error',
+  },
+  {
+    code: 'SHANK_IMU_ERROR',
+    titleEn: 'Shank IMU Error (0x69)',
+    titleTh: 'เซนเซอร์หน้าแข้งขัดข้อง',
+    meaningTh: 'MPU6050 หน้าแข้งไม่ตอบสนองหรือแอดเดรส AD0 ชนกัน มุมเข่าจะเป็น null',
+    severity: 'error',
+  },
+  {
+    code: 'DIAL_SENSOR_ERROR',
+    titleEn: 'Dial Sensor Error (0x36)',
+    titleTh: 'เซนเซอร์ปุ่มแรงต้านขัดข้อง',
+    meaningTh: 'AS5600 ขาดการเชื่อมต่อหรือแม่เหล็กไม่อยู่ในระยะที่อ่านได้',
+    severity: 'error',
+  },
+  {
+    code: 'BATTERY_ADC_UNAVAILABLE',
+    titleEn: 'Battery ADC Unavailable',
+    titleTh: 'อ่านค่าแบตเตอรี่ไม่ได้',
+    meaningTh: 'ไม่พบสัญญาณวงจรแบ่งแรงดัน ADC แสดงค่าแรงดันและ % เป็น null',
+    severity: 'warning',
+  },
+  {
+    code: 'LOW_BATTERY',
+    titleEn: 'Low Battery (≤20%)',
+    titleTh: 'แบตเตอรี่ต่ำ',
+    meaningTh: 'พลังงานคงเหลือต่ำกว่าหรือเท่ากับ 20% ควรเตรียมชาร์จหลังจบเซสชัน',
+    severity: 'warning',
+  },
+  {
+    code: 'CRITICAL_BATTERY',
+    titleEn: 'Critical Battery (≤10%)',
+    titleTh: 'แบตเตอรี่วิกฤต',
+    meaningTh: 'พลังงานต่ำมาก (≤10%) กรุณาหยุดฝึกและปิดเครื่องก่อนเสียบชาร์จ',
+    severity: 'error',
+  },
+  {
+    code: 'CHARGING',
+    titleEn: 'USB-C Charging',
+    titleTh: 'กำลังชาร์จแบตเตอรี่',
+    meaningTh: 'ตรวจพบการชาร์จผ่านพอร์ต USB-C TP4056 (ควรปิดสวิตช์ขณะชาร์จ)',
+    severity: 'info',
+  },
+  {
+    code: 'OFFLINE',
+    titleEn: 'Offline Mode',
+    titleTh: 'ทำงานแบบออฟไลน์',
+    meaningTh: 'ไม่ได้เชื่อมต่อเครือข่าย ข้อมูลถูกเก็บในบัฟเฟอร์ภายในเครื่อง',
+    severity: 'info',
+  },
+  {
+    code: 'STALE_DATA',
+    titleEn: 'Stale Data (≥3s)',
+    titleTh: 'ข้อมูลไม่อัปเดต',
+    meaningTh: 'ขาดการอัปเดตข้อมูลต่อเนื่องเกิน 3 วินาที ห้ามนำค่าค้างไปแสดงเป็นค่าสด',
+    severity: 'warning',
+  },
+] as const
+
+export interface GenuFlexDashboardSummary {
+  avg_rep_rom_deg: number | null
+  max_rep_rom_deg: number | null
+  avg_rep_duration_s: number | null
+  valid_rep_count: number
+  data_incomplete: boolean
+}
+
+export interface GenuFlexV1Snapshot {
+  schema_version: 1
+  message_type: GenuFlexMessageType
+  device_id: string
+  boot_id: string
+  session_id: string | null
+  seq: number
+  timestamp_ms: number
+  leg_side: GenuFlexLegSide
+  knee_angle_deg: number | null
+  rep_count: number
+  last_rep_rom_deg: number | null
+  last_rep_duration_s: number | null
+  resistance_level: number | null
+  angular_velocity_deg_s: number | null
+  current_hold_s: number | null
+  movement_phase: GenuFlexMovementPhase
+  recent_cadence_rpm: number | null
+  last_rep_peak_speed_deg_s: number | null
+  session_active_s: number
+  battery_voltage_v: number | null
+  battery_pct: number | null
+  session_status: GenuFlexSessionStatus
+  calibration_status: GenuFlexCalibrationStatus
+  sensor_status: GenuFlexSensorStatusMap
+  error_codes: GenuFlexAlertCode[]
+  battery_sample_timestamp_ms: number | null
+}
+
 export interface GenuFlexFaultConfig {
   /** Simulates both MPU6050 modules having AD0 tied to GND (0x68 bus collision) */
   ad0AddressConflict: boolean
@@ -58,6 +301,14 @@ export interface GenuFlexFaultConfig {
   oledDisconnected: boolean
   /** Simulates external 4.7k pull-ups added on top of 4 module 10k pull-ups */
   redundantExternalPullups: boolean
+  /** Simulates mechanical resistance dial resting between detents (resistance_level = null) */
+  resistanceNotLocked: boolean
+  /** Simulates emergency release micro-switch triggered (immediately stops training) */
+  emergencyRelease: boolean
+  /** Simulates battery ADC channel unavailable (battery_voltage_v & battery_pct = null) */
+  batteryAdcFault: boolean
+  /** Simulates calibration failure (calibration_status = 'failed') */
+  calibrationFailed: boolean
 }
 
 export interface GenuFlexConfig {
@@ -95,6 +346,14 @@ export interface GenuFlexConfig {
   as5600ZeroRaw: number
   /** Ambient thigh posture pitch (deg, e.g. seated = 0, slight hip tilt = 12) */
   thighPostureDeg: number
+  /** Notion session_config: target knee angle for isometric hold (deg, or null when disabled) */
+  targetAngleDeg: number | null
+  /** Notion session_config: hold angle window tolerance (deg, default 5) */
+  toleranceDeg: number
+  /** Notion session_config: max angular speed to count as still during hold (deg/s, default 6) */
+  holdSpeedLimitDegS: number
+  /** Notion session_config: minimum continuous hold duration to trigger HOLD alert (s, default 0.5) */
+  holdConfirmS: number
 }
 
 export interface ImuReading {
@@ -156,6 +415,7 @@ export interface GenuFlexRepRecord {
   maxAngleDeg: number
   romDeg: number
   resistanceLevel: number
+  peakSpeedDegS: number
 }
 
 export interface GenuFlexTimePoint {
@@ -280,6 +540,28 @@ export interface GenuFlexSimState {
   rawAccelRelativeAngleDeg: number
   estimatedVelocityDegS: number
   estimatedAccelDegS2: number
+  /** Notion V1 Training Values (12 metrics, nullable on sensor loss/before first rep) */
+  kneeAngleDeg: number | null
+  angularVelocityDegS: number | null
+  lastRepRomDeg: number | null
+  lastRepDurationS: number | null
+  resistanceLevel: number | null
+  currentHoldS: number | null
+  isHoldingTarget: boolean
+  movementPhase: GenuFlexMovementPhase
+  recentCadenceRpm: number | null
+  lastRepPeakSpeedDegS: number | null
+  sessionActiveS: number
+  batteryVoltageV: number | null
+  batteryPct: number | null
+  batterySampleTimestampMs: number | null
+  sampledBatteryVolts: number | null
+  currentHoldMs: number
+  repCurrentPeakSpeedDegS: number
+  cadenceStreakDurationsS: number[]
+  lastTargetResistanceLevel: number
+  lastRepCompletedMs: number | null
+
   minAngleDeg: number
   maxAngleDeg: number
   romDeg: number
@@ -291,9 +573,21 @@ export interface GenuFlexSimState {
   repHistory: GenuFlexRepRecord[]
   movementDirection: 'extension' | 'flexion' | 'stationary'
 
+  // Notion V1 System Info, Lifecycle & Alerts
+  legSide: GenuFlexLegSide
+  sessionStatus: GenuFlexSessionStatus
+  calibrationStatus: GenuFlexCalibrationStatus
+  sensorStatus: GenuFlexSensorStatusMap
+  activeAlerts: GenuFlexAlertCode[]
+  errorCodes: GenuFlexAlertCode[]
+  dataStale: boolean
+  disconnectedElapsedMs: number
+  v1Snapshot: GenuFlexV1Snapshot
+
   // Session & timing
   simTimeMs: number
-  sessionId: string
+  sessionId: string | null
+  sessionCounter: number
   sessionDurationMs: number
   sampleAccumulatorMs: number
   lastSampledGtThighPitchDeg: number
@@ -301,6 +595,7 @@ export interface GenuFlexSimState {
   telemetryAccumulatorMs: number
   telemetrySequence: number
   bootId: string
+  bootCount: number
   prngState: number
 
   // Unified Device State Machine, LED & OLED
@@ -340,6 +635,10 @@ export const GENUFLEX_DEFAULT_CONFIG: GenuFlexConfig = {
   shinAxisSign: 1,
   as5600ZeroRaw: 0,
   thighPostureDeg: 0,
+  targetAngleDeg: 90,
+  toleranceDeg: 5,
+  holdSpeedLimitDegS: 6,
+  holdConfirmS: 0.5,
 }
 
 export const GENUFLEX_DEFAULT_FAULTS: GenuFlexFaultConfig = {
@@ -350,6 +649,10 @@ export const GENUFLEX_DEFAULT_FAULTS: GenuFlexFaultConfig = {
   magnetFault: 'ok',
   oledDisconnected: false,
   redundantExternalPullups: false,
+  resistanceNotLocked: false,
+  emergencyRelease: false,
+  batteryAdcFault: false,
+  calibrationFailed: false,
 }
 
 export const GENUFLEX_DEVICE_ID = '11111111-1111-4111-8111-111111111111'
@@ -514,9 +817,262 @@ export function computeI2cPullupOhms(faults: GenuFlexFaultConfig): { ohms: numbe
   return { ohms, warning: ohms < 1800 }
 }
 
-/** Computes 18650 battery percentage from cell voltage (3.0V..4.2V) */
+const BATTERY_CURVE_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [3.0, 0],
+  [3.3, 8],
+  [3.5, 18],
+  [3.65, 32],
+  [3.75, 50],
+  [3.85, 68],
+  [3.95, 82],
+  [4.05, 92],
+  [4.2, 100],
+]
+
+/** Computes 18650 / Li-Po battery percentage from cell voltage (3.0V..4.2V) via monotonic discharge curve */
 export function batteryVoltsToPercent(volts: number): number {
-  return Math.round(clamp(((volts - 3.0) / 1.2) * 100, 0, 100))
+  if (!Number.isFinite(volts) || volts <= 3.0) return 0
+  if (volts >= 4.2) return 100
+  for (let i = 1; i < BATTERY_CURVE_POINTS.length; i++) {
+    const [v0, p0] = BATTERY_CURVE_POINTS[i - 1]
+    const [v1, p1] = BATTERY_CURVE_POINTS[i]
+    if (volts <= v1) {
+      const t = (volts - v0) / (v1 - v0)
+      return Math.round(clamp(p0 + t * (p1 - p0), 0, 100))
+    }
+  }
+  return 100
+}
+
+const ALERT_SEVERITY_MAP = new Map<GenuFlexAlertCode, GenuFlexAlertDefinition['severity']>(
+  GENUFLEX_ALERT_CATALOG.map((entry) => [entry.code, entry.severity]),
+)
+
+export function computeGenuFlexDashboardSummary(
+  repHistory: GenuFlexRepRecord[],
+  overflowDroppedCount = 0,
+  dataIncompleteFlag = false,
+): GenuFlexDashboardSummary {
+  const validReps = repHistory.filter(
+    (r) => Number.isFinite(r.romDeg) && r.romDeg > 0 && Number.isFinite(r.durationMs) && r.durationMs > 0,
+  )
+  const dataIncomplete = overflowDroppedCount > 0 || dataIncompleteFlag
+  if (validReps.length === 0) {
+    return {
+      avg_rep_rom_deg: null,
+      max_rep_rom_deg: null,
+      avg_rep_duration_s: null,
+      valid_rep_count: 0,
+      data_incomplete: dataIncomplete,
+    }
+  }
+  const sumRom = validReps.reduce((acc, r) => acc + r.romDeg, 0)
+  const maxRom = validReps.reduce((acc, r) => Math.max(acc, r.romDeg), 0)
+  const sumDurS = validReps.reduce((acc, r) => acc + r.durationMs / 1000, 0)
+  return {
+    avg_rep_rom_deg: round1(sumRom / validReps.length),
+    max_rep_rom_deg: round1(maxRom),
+    avg_rep_duration_s: round2(sumDurS / validReps.length),
+    valid_rep_count: validReps.length,
+    data_incomplete: dataIncomplete,
+  }
+}
+
+export function buildGenuFlexV1Snapshot(
+  state: Pick<
+    GenuFlexSimState,
+    | 'bootId'
+    | 'sessionId'
+    | 'telemetrySequence'
+    | 'simTimeMs'
+    | 'legSide'
+    | 'kneeAngleDeg'
+    | 'repCount'
+    | 'lastRepRomDeg'
+    | 'lastRepDurationS'
+    | 'resistanceLevel'
+    | 'angularVelocityDegS'
+    | 'currentHoldS'
+    | 'movementPhase'
+    | 'recentCadenceRpm'
+    | 'lastRepPeakSpeedDegS'
+    | 'sessionActiveS'
+    | 'batteryVoltageV'
+    | 'batteryPct'
+    | 'sessionStatus'
+    | 'calibrationStatus'
+    | 'sensorStatus'
+    | 'errorCodes'
+    | 'batterySampleTimestampMs'
+  >,
+  messageType: GenuFlexMessageType = 'snapshot',
+): GenuFlexV1Snapshot {
+  return {
+    schema_version: 1,
+    message_type: messageType,
+    device_id: GENUFLEX_DEVICE_ID,
+    boot_id: state.bootId,
+    session_id: state.sessionId,
+    seq: state.telemetrySequence,
+    timestamp_ms: Math.round(state.simTimeMs),
+    leg_side: state.legSide,
+    knee_angle_deg: state.kneeAngleDeg,
+    rep_count: state.repCount,
+    last_rep_rom_deg: state.lastRepRomDeg,
+    last_rep_duration_s: state.lastRepDurationS,
+    resistance_level: state.resistanceLevel,
+    angular_velocity_deg_s: state.angularVelocityDegS,
+    current_hold_s: state.currentHoldS,
+    movement_phase: state.movementPhase,
+    recent_cadence_rpm: state.recentCadenceRpm,
+    last_rep_peak_speed_deg_s: state.lastRepPeakSpeedDegS,
+    session_active_s: state.sessionActiveS,
+    battery_voltage_v: state.batteryVoltageV,
+    battery_pct: state.batteryPct,
+    session_status: state.sessionStatus,
+    calibration_status: state.calibrationStatus,
+    sensor_status: { ...state.sensorStatus },
+    error_codes: [...state.errorCodes],
+    battery_sample_timestamp_ms: state.batterySampleTimestampMs,
+  }
+}
+
+function computeSensorStatusMap(params: {
+  powerOn: boolean
+  faults: GenuFlexFaultConfig
+  dataStale: boolean
+}): GenuFlexSensorStatusMap {
+  const { powerOn, faults, dataStale } = params
+  if (!powerOn) {
+    return {
+      thigh_imu: 'unavailable',
+      shank_imu: 'unavailable',
+      dial: 'unavailable',
+      battery_adc: 'unavailable',
+    }
+  }
+  const thighConflict = faults.ad0AddressConflict && !faults.thighImuDisconnected && !faults.shinImuDisconnected
+  const shinConflict = faults.ad0AddressConflict && !faults.shinImuDisconnected
+
+  let thigh: GenuFlexSensorHealth =
+    faults.thighImuDisconnected || thighConflict ? 'error' : 'ok'
+  let shank: GenuFlexSensorHealth =
+    faults.shinImuDisconnected || shinConflict ? 'error' : 'ok'
+  let dial: GenuFlexSensorHealth =
+    faults.as5600Disconnected || faults.magnetFault !== 'ok' ? 'error' : 'ok'
+  let batteryAdc: GenuFlexSensorHealth = faults.batteryAdcFault ? 'unavailable' : 'ok'
+
+  if (dataStale) {
+    if (thigh === 'ok') thigh = 'stale'
+    if (shank === 'ok') shank = 'stale'
+    if (dial === 'ok') dial = 'stale'
+    if (batteryAdc === 'ok') batteryAdc = 'stale'
+  }
+
+  return {
+    thigh_imu: thigh,
+    shank_imu: shank,
+    dial,
+    battery_adc: batteryAdc,
+  }
+}
+
+function computeNotionAlerts(params: {
+  powerOn: boolean
+  usbCharging: boolean
+  faults: GenuFlexFaultConfig
+  sessionStatus: GenuFlexSessionStatus
+  calibrationStatus: GenuFlexCalibrationStatus
+  isHoldingTarget: boolean
+  lastRepCompletedMs: number | null
+  simTimeMs: number
+  batteryPct: number | null
+  iot: GenuFlexIoTState
+  dataStale: boolean
+}): { activeAlerts: GenuFlexAlertCode[]; errorCodes: GenuFlexAlertCode[] } {
+  const alerts: GenuFlexAlertCode[] = []
+  const {
+    powerOn,
+    usbCharging,
+    faults,
+    sessionStatus,
+    calibrationStatus,
+    isHoldingTarget,
+    lastRepCompletedMs,
+    simTimeMs,
+    batteryPct,
+    iot,
+    dataStale,
+  } = params
+
+  if (powerOn) {
+    if (sessionStatus === 'ready') alerts.push('READY')
+    if (sessionStatus === 'training') alerts.push('TRAINING')
+    if (sessionStatus === 'paused') alerts.push('PAUSED')
+    if (sessionStatus === 'completed') alerts.push('COMPLETED')
+    if (sessionStatus === 'training' && isHoldingTarget) alerts.push('HOLD')
+    if (
+      sessionStatus === 'training' &&
+      lastRepCompletedMs !== null &&
+      simTimeMs - lastRepCompletedMs <= 2500
+    ) {
+      alerts.push('REP_COMPLETED')
+    }
+    if (calibrationStatus === 'calibrating') alerts.push('CALIBRATING')
+    if (calibrationStatus === 'not_calibrated') alerts.push('CALIBRATION_REQUIRED')
+    if (calibrationStatus === 'failed') alerts.push('CALIBRATION_FAILED')
+    if (faults.resistanceNotLocked) alerts.push('RESISTANCE_NOT_LOCKED')
+    if (faults.emergencyRelease) alerts.push('EMERGENCY_RELEASE')
+    if (faults.thighImuDisconnected || (faults.ad0AddressConflict && !faults.shinImuDisconnected)) {
+      alerts.push('THIGH_IMU_ERROR')
+    }
+    if (faults.shinImuDisconnected || faults.ad0AddressConflict) {
+      alerts.push('SHANK_IMU_ERROR')
+    }
+    if (faults.as5600Disconnected || faults.magnetFault !== 'ok') {
+      alerts.push('DIAL_SENSOR_ERROR')
+    }
+    if (faults.batteryAdcFault) alerts.push('BATTERY_ADC_UNAVAILABLE')
+    if (batteryPct !== null) {
+      if (batteryPct <= 10) alerts.push('CRITICAL_BATTERY')
+      else if (batteryPct <= 20) alerts.push('LOW_BATTERY')
+    }
+    if (iot.scenario === 'offline' || iot.connectionDropped) alerts.push('OFFLINE')
+  }
+
+  if (usbCharging) alerts.push('CHARGING')
+  if (dataStale) alerts.push('STALE_DATA')
+
+  const errorCodes = alerts.filter((code) => {
+    const sev = ALERT_SEVERITY_MAP.get(code)
+    return sev === 'warning' || sev === 'error'
+  })
+
+  return { activeAlerts: alerts, errorCodes }
+}
+
+function resolveSessionStatus(params: {
+  powerOn: boolean
+  faults: GenuFlexFaultConfig
+  calibratingRemainingMs: number
+  coreSensorsHealthy: boolean
+  exerciseRunning: boolean
+  exercisePaused: boolean
+  prevSessionStatus: GenuFlexSessionStatus
+  calibrated: boolean
+}): GenuFlexSessionStatus {
+  if (!params.powerOn) return 'idle'
+  if (params.faults.emergencyRelease || params.faults.calibrationFailed || !params.coreSensorsHealthy) {
+    return 'error'
+  }
+  if (params.calibratingRemainingMs > 0) return 'calibrating'
+  if (params.exerciseRunning) {
+    return params.exercisePaused ? 'paused' : 'training'
+  }
+  if (params.prevSessionStatus === 'completed') return 'completed'
+  if (params.prevSessionStatus === 'calibrating' && params.calibrated) return 'ready'
+  if (params.prevSessionStatus === 'ready' && params.calibrated) return 'ready'
+  return 'idle'
 }
 
 /**
@@ -719,6 +1275,7 @@ function resolveDeviceState(params: {
   powerOn: boolean
   calibratingRemainingMs: number
   i2cErrorMessage: string | null
+  emergencyRelease: boolean
   oledDisconnected: boolean
   exerciseRunning: boolean
   exercisePaused: boolean
@@ -726,7 +1283,7 @@ function resolveDeviceState(params: {
 }): GenuFlexDeviceState {
   if (!params.powerOn) return 'off'
   if (params.calibratingRemainingMs > 0) return 'calibrating'
-  if (params.i2cErrorMessage) return 'sensor_error'
+  if (params.i2cErrorMessage || params.emergencyRelease) return 'sensor_error'
   if (params.exerciseRunning && !params.exercisePaused) return 'running'
   const connected =
     params.iot.scenario !== 'offline' && !params.iot.connectionDropped && (params.iot.wifiConnected || params.iot.blePaired)
@@ -745,13 +1302,26 @@ export function createInitialGenuFlexState(
   const batPct = batteryVoltsToPercent(initialVolts)
   const divider = computeBatteryDividerAdc(initialVolts, true)
   const pullup = computeI2cPullupOhms(faults)
-  const shaftDeg = resistanceLevelToShaftDeg(initialLevel, config.as5600ZeroRaw)
+  const effectiveShaftDeg = resistanceLevelToShaftDeg(initialLevel, config.as5600ZeroRaw)
+  const shaftDeg = faults.resistanceNotLocked ? (effectiveShaftDeg + 15) % 360 : effectiveShaftDeg
   const asRaw = Math.round((shaftDeg / 360) * 4096) % 4096
 
   const thighPitch = config.thighPostureDeg
   const shinPitch = thighPitch + initialAngle
   const thighRad = (thighPitch * Math.PI) / 180
   const shinRad = (shinPitch * Math.PI) / 180
+
+  const thighConflict = faults.ad0AddressConflict && !faults.thighImuDisconnected && !faults.shinImuDisconnected
+  const shinConflict = faults.ad0AddressConflict && !faults.shinImuDisconnected
+  const imusValid = !faults.thighImuDisconnected && !thighConflict && !faults.shinImuDisconnected && !shinConflict
+  const asValid = !faults.as5600Disconnected && faults.magnetFault === 'ok'
+  const initialResistanceLevel = asValid && !faults.resistanceNotLocked ? initialLevel : null
+  const kneeAngleDeg = imusValid ? initialAngle : null
+  const angularVelocityDegS = imusValid ? 0 : null
+  const movementPhase: GenuFlexMovementPhase = imusValid ? 'still' : 'unknown'
+  const batteryVoltageV = faults.batteryAdcFault ? null : initialVolts
+  const batteryPct = faults.batteryAdcFault ? null : batPct
+  const batterySampleTimestampMs = faults.batteryAdcFault ? null : 0
 
   const iot: GenuFlexIoTState = {
     scenario: 'home_wifi',
@@ -772,9 +1342,9 @@ export function createInitialGenuFlexState(
       encodeGenuBleV1Frame({
         sequence: 0,
         uptimeMs: 0,
-        angleDeg: initialAngle,
+        angleDeg: kneeAngleDeg,
         reps: 0,
-        resistanceLevel: initialLevel,
+        resistanceLevel: initialResistanceLevel,
         direction: 'stationary',
         batteryPercent: batPct,
         simulated: true,
@@ -784,10 +1354,39 @@ export function createInitialGenuFlexState(
   }
 
   const scanInfo = buildI2cScan(faults, true)
+  const coreSensorsHealthy = imusValid && asValid
+  const calibrated = !faults.calibrationFailed
+  const calibrationStatus: GenuFlexCalibrationStatus = faults.calibrationFailed ? 'failed' : 'calibrated'
+  const sessionStatus = resolveSessionStatus({
+    powerOn: true,
+    faults,
+    calibratingRemainingMs: 0,
+    coreSensorsHealthy,
+    exerciseRunning: false,
+    exercisePaused: false,
+    prevSessionStatus: 'idle',
+    calibrated,
+  })
+  const sensorStatus = computeSensorStatusMap({ powerOn: true, faults, dataStale: false })
+  const { activeAlerts, errorCodes } = computeNotionAlerts({
+    powerOn: true,
+    usbCharging: false,
+    faults,
+    sessionStatus,
+    calibrationStatus,
+    isHoldingTarget: false,
+    lastRepCompletedMs: null,
+    simTimeMs: 0,
+    batteryPct,
+    iot,
+    dataStale: false,
+  })
+
   const deviceState = resolveDeviceState({
     powerOn: true,
     calibratingRemainingMs: 0,
     i2cErrorMessage: scanInfo.errorMessage,
+    emergencyRelease: faults.emergencyRelease,
     oledDisconnected: faults.oledDisconnected,
     exerciseRunning: false,
     exercisePaused: false,
@@ -798,16 +1397,18 @@ export function createInitialGenuFlexState(
     powerOn: true,
     oledDisconnected: faults.oledDisconnected,
     deviceState,
-    i2cErrorMessage: scanInfo.errorMessage,
+    i2cErrorMessage: scanInfo.errorMessage ?? (faults.emergencyRelease ? 'EMERGENCY RELEASE' : null),
     estimatedAngleDeg: initialAngle,
     repCount: 0,
     targetReps: config.targetReps,
-    resistanceLevel: initialLevel,
+    resistanceLevel: initialResistanceLevel,
     batteryPercent: batPct,
     iot,
   })
 
-  return {
+  const currentHoldS = config.targetAngleDeg !== null && imusValid ? 0 : null
+
+  const baseState: GenuFlexSimState = {
     config,
     faults,
     powerOn: true,
@@ -829,7 +1430,7 @@ export function createInitialGenuFlexState(
     calibButtonPressed: false,
     calibHoldMs: 0,
 
-    calibrated: true,
+    calibrated,
     calibrationCount: 0,
     calibratingRemainingMs: 0,
     zeroAngleOffsetDeg: 0,
@@ -851,7 +1452,7 @@ export function createInitialGenuFlexState(
       address: GENUFLEX_I2C_ADDR.MPU_THIGH,
       ad0High: false,
       present: !faults.thighImuDisconnected,
-      conflict: false,
+      conflict: thighConflict,
       accelG: [round2(Math.sin(thighRad)), 0, round2(Math.cos(thighRad))],
       gyroDegS: [0, 0, 0],
       accelPitchDeg: thighPitch,
@@ -859,10 +1460,10 @@ export function createInitialGenuFlexState(
     },
     mpuShin: {
       id: 'shin',
-      address: GENUFLEX_I2C_ADDR.MPU_SHIN,
+      address: faults.ad0AddressConflict ? GENUFLEX_I2C_ADDR.MPU_THIGH : GENUFLEX_I2C_ADDR.MPU_SHIN,
       ad0High: !faults.ad0AddressConflict,
       present: !faults.shinImuDisconnected,
-      conflict: false,
+      conflict: shinConflict,
       accelG: [round2(Math.sin(shinRad)), 0, round2(Math.cos(shinRad))],
       gyroDegS: [0, 0, 0],
       accelPitchDeg: shinPitch,
@@ -871,12 +1472,12 @@ export function createInitialGenuFlexState(
     as5600: {
       address: GENUFLEX_I2C_ADDR.AS5600,
       present: !faults.as5600Disconnected,
-      statusByte: 0x20,
+      statusByte: asValid ? 0x20 : 0x00,
       magnetStatus: faults.magnetFault,
-      valid: !faults.as5600Disconnected && faults.magnetFault === 'ok',
+      valid: asValid,
       raw12Bit: asRaw,
       rotaryAngleDeg: round1(shaftDeg),
-      resistanceLevel: initialLevel,
+      resistanceLevel: initialResistanceLevel,
     },
     i2cScan: scanInfo.scan,
     i2cHealthy: scanInfo.healthy,
@@ -886,6 +1487,27 @@ export function createInitialGenuFlexState(
     rawAccelRelativeAngleDeg: initialAngle,
     estimatedVelocityDegS: 0,
     estimatedAccelDegS2: 0,
+    kneeAngleDeg,
+    angularVelocityDegS,
+    lastRepRomDeg: null,
+    lastRepDurationS: null,
+    resistanceLevel: initialResistanceLevel,
+    currentHoldS,
+    isHoldingTarget: false,
+    movementPhase,
+    recentCadenceRpm: null,
+    lastRepPeakSpeedDegS: null,
+    sessionActiveS: 0,
+    batteryVoltageV,
+    batteryPct,
+    batterySampleTimestampMs,
+    sampledBatteryVolts: faults.batteryAdcFault ? null : initialVolts,
+    currentHoldMs: 0,
+    repCurrentPeakSpeedDegS: 0,
+    cadenceStreakDurationsS: [],
+    lastTargetResistanceLevel: initialLevel,
+    lastRepCompletedMs: null,
+
     minAngleDeg: initialAngle,
     maxAngleDeg: initialAngle,
     romDeg: 0,
@@ -897,15 +1519,27 @@ export function createInitialGenuFlexState(
     repHistory: [],
     movementDirection: 'stationary',
 
+    legSide: 'left',
+    sessionStatus,
+    calibrationStatus,
+    sensorStatus,
+    activeAlerts,
+    errorCodes,
+    dataStale: false,
+    disconnectedElapsedMs: 0,
+    v1Snapshot: null as unknown as GenuFlexV1Snapshot,
+
     simTimeMs: 0,
-    sessionId: 'gf-sim-001',
+    sessionId: null,
+    sessionCounter: 0,
     sessionDurationMs: 0,
     sampleAccumulatorMs: 0,
     lastSampledGtThighPitchDeg: thighPitch,
     lastSampledGtShinPitchDeg: shinPitch,
     telemetryAccumulatorMs: 0,
     telemetrySequence: 0,
-    bootId: 'boot-2222-4222-8222-genuflex',
+    bootId: 'boot-00001',
+    bootCount: 1,
     prngState: 0x51a7c3d1,
 
     deviceState,
@@ -925,6 +1559,8 @@ export function createInitialGenuFlexState(
       },
     ],
   }
+  baseState.v1Snapshot = buildGenuFlexV1Snapshot(baseState, 'snapshot')
+  return baseState
 }
 
 /**
@@ -947,38 +1583,71 @@ export function calibrateGenuFlexBaseline(
 
   const nextState: GenuFlexSimState = {
     ...state,
-    calibrated: true,
+    calibrated: !state.faults.calibrationFailed,
+    calibrationStatus: state.faults.calibrationFailed ? 'failed' : 'calibrating',
+    sessionStatus: state.faults.calibrationFailed ? 'error' : 'calibrating',
     calibrationCount: nextCount,
-    calibratingRemainingMs: 900,
+    calibratingRemainingMs: state.faults.calibrationFailed ? 0 : 900,
     zeroAngleOffsetDeg,
     baselineThighPitchDeg: state.config.thighMountOffsetDeg,
     baselineShinPitchDeg: state.config.shinMountOffsetDeg,
     estimatedAngleDeg: calibratedAngle,
+    kneeAngleDeg:
+      state.mpuThigh.present && !state.mpuThigh.conflict && state.mpuShin.present && !state.mpuShin.conflict
+        ? calibratedAngle
+        : null,
     minAngleDeg: calibratedAngle,
     maxAngleDeg: calibratedAngle,
     romDeg: 0,
     repPhase: 'idle',
     repCurrentMinDeg: calibratedAngle,
     repCurrentMaxDeg: calibratedAngle,
-    deviceState: 'calibrating',
+    repCurrentPeakSpeedDegS: 0,
+    currentHoldMs: 0,
+    currentHoldS: state.config.targetAngleDeg !== null ? 0 : null,
+    isHoldingTarget: false,
+    deviceState: state.faults.calibrationFailed ? 'sensor_error' : 'calibrating',
   }
-  const led = resolveStatusLed('calibrating', nextState.simTimeMs)
-  nextState.statusLedOn = led.on
-  nextState.statusLedColor = led.color
-  nextState.statusLedPattern = led.pattern
-  nextState.oled = buildOledFrame({
-    powerOn: nextState.powerOn,
-    oledDisconnected: nextState.faults.oledDisconnected,
-    deviceState: 'calibrating',
-    i2cErrorMessage: nextState.i2cErrorMessage,
-    estimatedAngleDeg: calibratedAngle,
-    repCount: nextState.repCount,
-    targetReps: nextState.config.targetReps,
-    resistanceLevel: nextState.as5600.resistanceLevel,
-    batteryPercent: nextState.batteryPercent,
-    iot: nextState.iot,
-  })
-  return nextState
+  return stepGenuFlexSimulation(nextState, 0)
+}
+
+/** Changes worn leg side (left/right), ending any active session and requiring re-calibration */
+export function setGenuFlexLegSide(
+  state: GenuFlexSimState,
+  legSide: GenuFlexLegSide,
+): GenuFlexSimState {
+  if (state.legSide === legSide) return state
+  const resetState: GenuFlexSimState = {
+    ...state,
+    legSide,
+    exerciseRunning: false,
+    exercisePaused: false,
+    autoDemoActive: false,
+    calibrated: false,
+    calibrationStatus: 'not_calibrated',
+    calibratingRemainingMs: 0,
+    sessionStatus: 'idle',
+    sessionId: null,
+    sessionDurationMs: 0,
+    sessionActiveS: 0,
+    repCount: 0,
+    repPhase: 'idle',
+    repHistory: [],
+    lastRepRomDeg: null,
+    lastRepDurationS: null,
+    lastRepPeakSpeedDegS: null,
+    repCurrentPeakSpeedDegS: 0,
+    cadenceStreakDurationsS: [],
+    recentCadenceRpm: null,
+    currentHoldMs: 0,
+    currentHoldS: state.config.targetAngleDeg !== null ? 0 : null,
+    isHoldingTarget: false,
+    lastRepCompletedMs: null,
+    minAngleDeg: state.estimatedAngleDeg,
+    maxAngleDeg: state.estimatedAngleDeg,
+    romDeg: 0,
+  }
+  return stepGenuFlexSimulation(resetState, 0)
 }
 
 /** Switches IoT operating scenario (Home Wi-Fi, Client Wi-Fi, or Offline) */
@@ -1061,6 +1730,11 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
   const faults = state.faults
   let prng = state.prngState
 
+  // Detect power-on transition (off -> on) to regenerate boot_id and clean session flags
+  const rebootingFromOff = state.deviceState === 'off' && state.powerOn
+  const bootCount = rebootingFromOff ? state.bootCount + 1 : state.bootCount
+  const bootId = rebootingFromOff ? `boot-${String(bootCount).padStart(5, '0')}` : state.bootId
+
   // 1. Power & Battery physics
   const chargePowerConflict = state.powerOn && state.usbCharging
   let batteryVolts = state.groundTruth.batteryVolts
@@ -1105,7 +1779,8 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
   const gtThighPitch = cfg.thighPostureDeg
   const gtShinPitch = gtThighPitch + nextGtAngle
   const gtResLevel = clamp(Math.round(state.targetResistanceLevel), 1, 12)
-  const gtShaftDeg = resistanceLevelToShaftDeg(gtResLevel, cfg.as5600ZeroRaw)
+  const baseShaftDeg = resistanceLevelToShaftDeg(gtResLevel, cfg.as5600ZeroRaw)
+  const gtShaftDeg = faults.resistanceNotLocked ? (baseShaftDeg + 15) % 360 : baseShaftDeg
 
   const groundTruth: GenuFlexGroundTruth = {
     kneeAngleDeg: round2(nextGtAngle),
@@ -1121,8 +1796,10 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
   // 3. I2C Bus Scan & Fault Evaluation
   const scanInfo = buildI2cScan(faults, state.powerOn)
 
-  // Handle Power OFF cleanly — all rails 0V, OLED dark, sensors inactive
+  // Handle Power OFF cleanly — all rails 0V, OLED dark, sensors inactive, nullable metrics = null
   if (!state.powerOn) {
+    const disconnectedElapsedMs = state.disconnectedElapsedMs + dtMs
+    const dataStale = disconnectedElapsedMs >= 3000
     const offIot: GenuFlexIoTState = {
       ...state.iot,
       wifiConnected: false,
@@ -1141,15 +1818,56 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
       batteryPercent,
       iot: offIot,
     })
-    return {
+    const offSensorStatus = computeSensorStatusMap({ powerOn: false, faults, dataStale })
+    const { activeAlerts, errorCodes } = computeNotionAlerts({
+      powerOn: false,
+      usbCharging: state.usbCharging,
+      faults,
+      sessionStatus: 'idle',
+      calibrationStatus: state.calibrationStatus,
+      isHoldingTarget: false,
+      lastRepCompletedMs: null,
+      simTimeMs,
+      batteryPct: null,
+      iot: offIot,
+      dataStale,
+    })
+    const offState: GenuFlexSimState = {
       ...state,
       simTimeMs,
+      bootId,
+      bootCount,
       chargePowerConflict,
       regulator3v3Volts: 0,
       estimatedCurrentMa: 0,
       vbatAdcRaw: 0,
       vbatDividerVolts: 0,
       batteryPercent,
+      batteryVoltageV: null,
+      batteryPct: null,
+      batterySampleTimestampMs: null,
+      sampledBatteryVolts: null,
+      kneeAngleDeg: null,
+      angularVelocityDegS: null,
+      resistanceLevel: null,
+      currentHoldS: null,
+      currentHoldMs: 0,
+      isHoldingTarget: false,
+      movementPhase: 'unknown',
+      recentCadenceRpm: null,
+      cadenceStreakDurationsS: [],
+      repPhase: 'idle',
+      repCurrentPeakSpeedDegS: 0,
+      exerciseRunning: false,
+      exercisePaused: false,
+      autoDemoActive: false,
+      sessionStatus: 'idle',
+      sessionId: null,
+      sensorStatus: offSensorStatus,
+      activeAlerts,
+      errorCodes,
+      dataStale,
+      disconnectedElapsedMs,
       effectiveI2cPullupOhms: pullup.ohms,
       i2cPullupWarning: pullup.warning,
       groundTruth,
@@ -1167,14 +1885,81 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
       iot: offIot,
       prngState: prng,
     }
+    offState.v1Snapshot = buildGenuFlexV1Snapshot(offState, 'status_changed')
+    return offState
   }
 
   // 4. Calibration countdown & button hold debounce
-  const calibratingRemainingMs = Math.max(0, state.calibratingRemainingMs - dtMs)
+  const calibratingRemainingMs = faults.calibrationFailed
+    ? 0
+    : Math.max(0, state.calibratingRemainingMs - dtMs)
   const calibHoldMs = state.calibButtonPressed ? state.calibHoldMs + dtMs : 0
   let triggeredCalib = false
   if (state.calibButtonPressed && calibHoldMs >= 50 && state.calibHoldMs < 50) {
     triggeredCalib = true
+  }
+
+  // Calibration status
+  let calibrated = state.calibrated
+  let calibrationStatus: GenuFlexCalibrationStatus
+  if (faults.calibrationFailed) {
+    calibrated = false
+    calibrationStatus = 'failed'
+  } else if (calibratingRemainingMs > 0) {
+    calibrationStatus = 'calibrating'
+  } else if (state.calibratingRemainingMs > 0 && calibratingRemainingMs === 0) {
+    calibrated = true
+    calibrationStatus = 'calibrated'
+  } else {
+    calibrationStatus = calibrated ? 'calibrated' : 'not_calibrated'
+  }
+
+  // Emergency release & session lifecycle management
+  let exerciseRunning = rebootingFromOff ? false : state.exerciseRunning
+  let exercisePaused = rebootingFromOff ? false : state.exercisePaused
+  let autoDemoActive = rebootingFromOff ? false : state.autoDemoActive
+  let sessionId = rebootingFromOff ? null : state.sessionId
+  let sessionCounter = state.sessionCounter
+  let repCount = rebootingFromOff ? 0 : state.repCount
+  let repHistory = rebootingFromOff ? [] : state.repHistory
+  let lastRepRomDeg = rebootingFromOff ? null : state.lastRepRomDeg
+  let lastRepDurationS = rebootingFromOff ? null : state.lastRepDurationS
+  let lastRepPeakSpeedDegS = rebootingFromOff ? null : state.lastRepPeakSpeedDegS
+  let sessionDurationMs = rebootingFromOff ? 0 : state.sessionDurationMs
+  let cadenceStreakDurationsS = rebootingFromOff ? [] : state.cadenceStreakDurationsS
+  let recentCadenceRpm = rebootingFromOff ? null : state.recentCadenceRpm
+  let currentHoldMs = rebootingFromOff ? 0 : state.currentHoldMs
+  let repPhase = rebootingFromOff ? 'idle' : state.repPhase
+  let repCurrentPeakSpeedDegS = rebootingFromOff ? 0 : state.repCurrentPeakSpeedDegS
+  let lastRepCompletedMs = rebootingFromOff ? null : state.lastRepCompletedMs
+
+  if (faults.emergencyRelease) {
+    exerciseRunning = false
+    exercisePaused = false
+    autoDemoActive = false
+    repPhase = 'idle'
+    repCurrentPeakSpeedDegS = 0
+    cadenceStreakDurationsS = []
+    recentCadenceRpm = null
+    currentHoldMs = 0
+  }
+
+  // Allocate new session ID when starting training from idle/completed
+  if (exerciseRunning && !exercisePaused && (sessionId === null || state.sessionStatus === 'completed')) {
+    sessionCounter += 1
+    sessionId = `sess-${String(sessionCounter).padStart(5, '0')}`
+    if (state.sessionStatus === 'completed') {
+      repCount = 0
+      repHistory = []
+      lastRepRomDeg = null
+      lastRepDurationS = null
+      lastRepPeakSpeedDegS = null
+      sessionDurationMs = 0
+      cadenceStreakDurationsS = []
+      recentCadenceRpm = null
+      currentHoldMs = 0
+      lastRepCompletedMs = null
+    }
   }
 
   // 5. Sensor Sampling (respects configurable sampling frequency, e.g. 20 Hz = 50 ms)
@@ -1195,17 +1980,25 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
   let rawAccelRelativeAngleDeg = state.rawAccelRelativeAngleDeg
   let estimatedVelocityDegS = state.estimatedVelocityDegS
   let estimatedAccelDegS2 = state.estimatedAccelDegS2
-  let minAngleDeg = state.minAngleDeg
-  let maxAngleDeg = state.maxAngleDeg
-  let romDeg = state.romDeg
-  let repCount = state.repCount
-  let repPhase = state.repPhase
+  let minAngleDeg = rebootingFromOff ? estimatedAngleDeg : state.minAngleDeg
+  let maxAngleDeg = rebootingFromOff ? estimatedAngleDeg : state.maxAngleDeg
+  let romDeg = rebootingFromOff ? 0 : state.romDeg
   let repCycleStartMs = state.repCycleStartMs
   let repCurrentMinDeg = state.repCurrentMinDeg
   let repCurrentMaxDeg = state.repCurrentMaxDeg
-  let repHistory = state.repHistory
   let movementDirection = state.movementDirection
   let history = state.history
+
+  // Invalidate in-progress rep & cadence streak on pause or resistance change mid-session/mid-rep
+  const resistanceChanged =
+    gtResLevel !== state.lastTargetResistanceLevel ||
+    (faults.resistanceNotLocked && !state.faults.resistanceNotLocked)
+  if (exercisePaused || (exerciseRunning && resistanceChanged) || (repPhase !== 'idle' && resistanceChanged)) {
+    repPhase = 'idle'
+    repCurrentPeakSpeedDegS = 0
+    cadenceStreakDurationsS = []
+    recentCadenceRpm = null
+  }
 
   const noiseScale = clamp(cfg.noisePercent, 0, 100) / 100
 
@@ -1337,61 +2130,81 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
       else movementDirection = 'stationary'
 
       // Track ROM min/max
-      if (state.exerciseRunning && !state.exercisePaused) {
-        minAngleDeg = round1(Math.min(minAngleDeg, estimatedAngleDeg))
-        maxAngleDeg = round1(Math.max(maxAngleDeg, estimatedAngleDeg))
-        romDeg = round1(Math.max(0, maxAngleDeg - minAngleDeg))
-      } else {
-        // Still reflect live session extremes cleanly if user manually bends leg
-        minAngleDeg = round1(Math.min(minAngleDeg, estimatedAngleDeg))
-        maxAngleDeg = round1(Math.max(maxAngleDeg, estimatedAngleDeg))
-        romDeg = round1(Math.max(0, maxAngleDeg - minAngleDeg))
-      }
+      minAngleDeg = round1(Math.min(minAngleDeg, estimatedAngleDeg))
+      maxAngleDeg = round1(Math.max(maxAngleDeg, estimatedAngleDeg))
+      romDeg = round1(Math.max(0, maxAngleDeg - minAngleDeg))
 
-      // 5c. Repetition Detection State Machine with Hysteresis & Duration/ROM Validation
-      const low = cfg.repLowDeg
-      const high = cfg.repHighDeg
-      const hyst = clamp(cfg.repHysteresisDeg, 0, 15)
-      repCurrentMinDeg = Math.min(repCurrentMinDeg, estimatedAngleDeg)
-      repCurrentMaxDeg = Math.max(repCurrentMaxDeg, estimatedAngleDeg)
+      // 5c. Repetition Detection State Machine with Hysteresis & Duration/ROM/PeakSpeed Validation
+      if (exerciseRunning && !exercisePaused && !faults.emergencyRelease) {
+        const low = cfg.repLowDeg
+        const high = cfg.repHighDeg
+        const hyst = clamp(cfg.repHysteresisDeg, 0, 15)
+        repCurrentMinDeg = Math.min(repCurrentMinDeg, estimatedAngleDeg)
+        repCurrentMaxDeg = Math.max(repCurrentMaxDeg, estimatedAngleDeg)
+        const absSpeed = Math.abs(estimatedVelocityDegS)
 
-      if (repPhase === 'idle') {
-        if (estimatedAngleDeg <= low) {
-          repPhase = 'ready_low'
-          repCycleStartMs = simTimeMs
-          repCurrentMinDeg = estimatedAngleDeg
-          repCurrentMaxDeg = estimatedAngleDeg
-        }
-      } else if (repPhase === 'ready_low') {
-        if (estimatedAngleDeg >= high + hyst * 0.5) {
-          repPhase = 'flexed_high'
-        }
-      } else if (repPhase === 'flexed_high') {
-        if (estimatedAngleDeg <= low - hyst * 0.5) {
-          const cycleDurationMs = simTimeMs - repCycleStartMs
-          const cycleRom = round1(repCurrentMaxDeg - repCurrentMinDeg)
-          if (cycleDurationMs >= cfg.minRepDurationMs && cycleRom >= cfg.minValidRomDeg) {
-            repCount += 1
-            const rec: GenuFlexRepRecord = {
-              repNumber: repCount,
-              timestampMs: Math.round(simTimeMs),
-              durationMs: Math.round(cycleDurationMs),
-              minAngleDeg: round1(repCurrentMinDeg),
-              maxAngleDeg: round1(repCurrentMaxDeg),
-              romDeg: cycleRom,
-              resistanceLevel: as5600.resistanceLevel ?? gtResLevel,
-            }
-            repHistory = [...repHistory.slice(-(MAX_REP_HISTORY - 1)), rec]
+        if (repPhase === 'idle') {
+          if (estimatedAngleDeg <= low) {
+            repPhase = 'ready_low'
+            repCycleStartMs = simTimeMs
+            repCurrentMinDeg = estimatedAngleDeg
+            repCurrentMaxDeg = estimatedAngleDeg
+            repCurrentPeakSpeedDegS = absSpeed
           }
-          repPhase = 'ready_low'
-          repCycleStartMs = simTimeMs
-          repCurrentMinDeg = estimatedAngleDeg
-          repCurrentMaxDeg = estimatedAngleDeg
+        } else if (repPhase === 'ready_low') {
+          repCurrentPeakSpeedDegS = Math.max(repCurrentPeakSpeedDegS, absSpeed)
+          if (estimatedAngleDeg >= high + hyst * 0.5) {
+            repPhase = 'flexed_high'
+          }
+        } else if (repPhase === 'flexed_high') {
+          repCurrentPeakSpeedDegS = Math.max(repCurrentPeakSpeedDegS, absSpeed)
+          if (estimatedAngleDeg <= low - hyst * 0.5) {
+            const cycleDurationMs = simTimeMs - repCycleStartMs
+            const cycleRom = round1(repCurrentMaxDeg - repCurrentMinDeg)
+            const peakSpeedDegS = round1(repCurrentPeakSpeedDegS)
+            if (cycleDurationMs >= cfg.minRepDurationMs && cycleRom >= cfg.minValidRomDeg) {
+              repCount += 1
+              const rec: GenuFlexRepRecord = {
+                repNumber: repCount,
+                timestampMs: Math.round(simTimeMs),
+                durationMs: Math.round(cycleDurationMs),
+                minAngleDeg: round1(repCurrentMinDeg),
+                maxAngleDeg: round1(repCurrentMaxDeg),
+                romDeg: cycleRom,
+                resistanceLevel: faults.resistanceNotLocked ? gtResLevel : (as5600.resistanceLevel ?? gtResLevel),
+                peakSpeedDegS,
+              }
+              repHistory = [...repHistory.slice(-(MAX_REP_HISTORY - 1)), rec]
+              lastRepRomDeg = cycleRom
+              lastRepDurationS = round2(cycleDurationMs / 1000)
+              lastRepPeakSpeedDegS = peakSpeedDegS
+              cadenceStreakDurationsS = [...cadenceStreakDurationsS, cycleDurationMs / 1000].slice(-5)
+              recentCadenceRpm =
+                cadenceStreakDurationsS.length >= 2
+                  ? round1(
+                      (60 * cadenceStreakDurationsS.length) /
+                        cadenceStreakDurationsS.reduce((acc, v) => acc + v, 0),
+                    )
+                  : null
+              lastRepCompletedMs = Math.round(simTimeMs)
+            }
+            repPhase = 'ready_low'
+            repCycleStartMs = simTimeMs
+            repCurrentMinDeg = estimatedAngleDeg
+            repCurrentMaxDeg = estimatedAngleDeg
+            repCurrentPeakSpeedDegS = absSpeed
+          }
         }
+      } else {
+        repPhase = 'idle'
+        repCurrentPeakSpeedDegS = 0
       }
     } else if (!imusValid) {
-      // Missing/conflicting IMU invalidates in-progress rep (matching GenuRepCounter::invalidate())
+      // Missing/conflicting IMU invalidates in-progress rep & cadence streak (never substitute 0°)
       repPhase = 'idle'
+      repCurrentPeakSpeedDegS = 0
+      cadenceStreakDurationsS = []
+      recentCadenceRpm = null
       estimatedVelocityDegS = 0
       estimatedAccelDegS2 = 0
       movementDirection = 'stationary'
@@ -1417,7 +2230,7 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
     const raw12Bit = asValid
       ? ((Math.round((gtShaftDeg / 360) * 4096) + rawNoiseCounts) % 4096 + 4096) % 4096
       : 0
-    const mapped = asValid ? raw12BitToResistanceLevel(raw12Bit, cfg.as5600ZeroRaw) : null
+    const mapped = asValid && !faults.resistanceNotLocked ? raw12BitToResistanceLevel(raw12Bit, cfg.as5600ZeroRaw) : null
 
     as5600 = {
       address: GENUFLEX_I2C_ADDR.AS5600,
@@ -1426,7 +2239,7 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
       magnetStatus: faults.magnetFault,
       valid: asValid,
       raw12Bit,
-      rotaryAngleDeg: mapped ? mapped.calibratedAngleDeg : 0,
+      rotaryAngleDeg: asValid ? round1((raw12Bit / 4096) * 360) : 0,
       resistanceLevel: mapped ? mapped.level : null,
     }
 
@@ -1445,14 +2258,83 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
     }
   }
 
+  // Re-evaluate Notion nullable fields & hold timer after sensor update
+  const imusValidNow = mpuThigh.present && !mpuThigh.conflict && mpuShin.present && !mpuShin.conflict
+  const asValidNow = as5600.valid
+  const coreSensorsHealthy = imusValidNow && asValidNow
+  const kneeAngleDeg = imusValidNow ? estimatedAngleDeg : null
+  const angularVelocityDegS = imusValidNow ? estimatedVelocityDegS : null
+  const resistanceLevel = asValidNow && !faults.resistanceNotLocked ? as5600.resistanceLevel : null
+  const movementPhase: GenuFlexMovementPhase = !imusValidNow
+    ? 'unknown'
+    : estimatedVelocityDegS > 3.5
+      ? 'flexion'
+      : estimatedVelocityDegS < -3.5
+        ? 'extension'
+        : 'still'
+
+  const sessionStatus = resolveSessionStatus({
+    powerOn: state.powerOn,
+    faults,
+    calibratingRemainingMs,
+    coreSensorsHealthy,
+    exerciseRunning,
+    exercisePaused,
+    prevSessionStatus: state.sessionStatus,
+    calibrated,
+  })
+
+  // Hold timer (only accumulates during active 'training' inside target window + low angular speed)
+  let currentHoldS: number | null
+  let isHoldingTarget = false
+  if (cfg.targetAngleDeg === null || !imusValidNow) {
+    currentHoldMs = 0
+    currentHoldS = null
+  } else {
+    const inTargetWindow =
+      sessionStatus === 'training' &&
+      Math.abs(estimatedAngleDeg - cfg.targetAngleDeg) <= cfg.toleranceDeg &&
+      Math.abs(estimatedVelocityDegS) <= cfg.holdSpeedLimitDegS
+    currentHoldMs = inTargetWindow ? currentHoldMs + dtMs : 0
+    currentHoldS = round1(currentHoldMs / 1000)
+    isHoldingTarget = currentHoldS >= cfg.holdConfirmS
+  }
+
+  // Battery ADC sampling cadence (5 s interval or > 0.05 V jump)
+  let sampledBatteryVolts = state.sampledBatteryVolts
+  let batterySampleTimestampMs = state.batterySampleTimestampMs
+  let batteryVoltageV: number | null = null
+  let batteryPct: number | null = null
+  if (!faults.batteryAdcFault) {
+    const shouldSampleBattery =
+      rebootingFromOff ||
+      batterySampleTimestampMs === null ||
+      sampledBatteryVolts === null ||
+      simTimeMs - batterySampleTimestampMs >= 5000 ||
+      Math.abs(batteryVolts - sampledBatteryVolts) > 0.05
+    const resolvedSampledVolts =
+      shouldSampleBattery || sampledBatteryVolts === null ? round2(batteryVolts) : sampledBatteryVolts
+    if (shouldSampleBattery) {
+      batterySampleTimestampMs = Math.round(simTimeMs)
+    }
+    sampledBatteryVolts = resolvedSampledVolts
+    batteryVoltageV = resolvedSampledVolts
+    batteryPct = batteryVoltsToPercent(resolvedSampledVolts)
+  } else {
+    sampledBatteryVolts = null
+    batterySampleTimestampMs = null
+  }
+
   // 6. Session Duration & IoT Telemetry Simulation (1 Hz recording / 2 s idle simulated)
-  const sessionDurationMs =
-    state.exerciseRunning && !state.exercisePaused ? state.sessionDurationMs + dtMs : state.sessionDurationMs
+  if (exerciseRunning && !exercisePaused && !faults.emergencyRelease && !faults.calibrationFailed) {
+    sessionDurationMs += dtMs
+  }
+  const sessionActiveS = round1(sessionDurationMs / 1000)
 
   let telemetryAcc = state.telemetryAccumulatorMs + dtMs
   let telemetrySeq = state.telemetrySequence
   const iot = { ...state.iot }
-  const telemetryIntervalMs = state.exerciseRunning && !state.exercisePaused ? 1000 : 2000
+  const telemetryIntervalMs = exerciseRunning && !exercisePaused ? 1000 : 2000
 
   // Keep Wi-Fi / BLE online flags coherent with scenario & connectionDropped
   iot.wifiConnected = iot.scenario !== 'offline' && !iot.connectionDropped
@@ -1469,12 +2351,17 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
         : 'Client Wi-Fi connected (GENU-SETUP provisioned)'
   }
 
+  // Track link stale state (>= 3000 ms offline or disconnected)
+  const linkBroken = iot.scenario === 'offline' || iot.connectionDropped
+  const disconnectedElapsedMs = linkBroken ? state.disconnectedElapsedMs + dtMs : 0
+  const dataStale = disconnectedElapsedMs >= 3000
+
   const bleBytes = encodeGenuBleV1Frame({
     sequence: telemetrySeq,
     uptimeMs: simTimeMs,
-    angleDeg: scanInfo.errorMessage ? null : estimatedAngleDeg,
+    angleDeg: scanInfo.errorMessage ? null : kneeAngleDeg,
     reps: repCount,
-    resistanceLevel: as5600.resistanceLevel,
+    resistanceLevel,
     direction: movementDirection,
     batteryPercent,
     simulated: true,
@@ -1489,16 +2376,16 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
     const packet: GenuFlexTelemetrySample = {
       deviceId: GENUFLEX_DEVICE_ID,
       firmwareVersion: GENUFLEX_FIRMWARE_VERSION,
-      bootId: state.bootId,
+      bootId,
       sequence: telemetrySeq,
       measuredAt: new Date(Date.UTC(2026, 11, 2, 7, 0, 0) + Math.round(simTimeMs)).toISOString(),
-      sessionId: state.sessionId,
-      kneeAngleDeg: mpuThigh.present && mpuShin.present && !mpuThigh.conflict && !mpuShin.conflict ? estimatedAngleDeg : null,
-      angularVelocityDegS: mpuThigh.present && mpuShin.present && !mpuThigh.conflict ? estimatedVelocityDegS : null,
-      angularAccelDegS2: mpuThigh.present && mpuShin.present && !mpuThigh.conflict ? estimatedAccelDegS2 : null,
+      sessionId: sessionId ?? 'idle',
+      kneeAngleDeg,
+      angularVelocityDegS,
+      angularAccelDegS2: imusValidNow ? estimatedAccelDegS2 : null,
       repCount,
-      resistanceLevel: as5600.resistanceLevel,
-      as5600Raw: as5600.valid ? as5600.raw12Bit : null,
+      resistanceLevel,
+      as5600Raw: asValidNow ? as5600.raw12Bit : null,
       batteryPercent,
       torqueNm: null, // Explicitly null — dual-IMU + AS5600 cannot measure torque
       simulated: true,
@@ -1530,13 +2417,33 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
   }
 
   // 7. Unified Device State Machine, Status LED (GPIO6) & 3D OLED Display
+  const sensorStatus = computeSensorStatusMap({
+    powerOn: state.powerOn,
+    faults,
+    dataStale,
+  })
+  const { activeAlerts, errorCodes } = computeNotionAlerts({
+    powerOn: state.powerOn,
+    usbCharging: state.usbCharging,
+    faults,
+    sessionStatus,
+    calibrationStatus,
+    isHoldingTarget,
+    lastRepCompletedMs,
+    simTimeMs,
+    batteryPct,
+    iot,
+    dataStale,
+  })
+
   const deviceState = resolveDeviceState({
     powerOn: state.powerOn,
     calibratingRemainingMs,
     i2cErrorMessage: scanInfo.errorMessage,
+    emergencyRelease: faults.emergencyRelease,
     oledDisconnected: faults.oledDisconnected,
-    exerciseRunning: state.exerciseRunning,
-    exercisePaused: state.exercisePaused,
+    exerciseRunning,
+    exercisePaused,
     iot,
   })
   const led = resolveStatusLed(deviceState, simTimeMs)
@@ -1544,25 +2451,45 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
     powerOn: state.powerOn,
     oledDisconnected: faults.oledDisconnected,
     deviceState,
-    i2cErrorMessage: scanInfo.errorMessage,
+    i2cErrorMessage: scanInfo.errorMessage ?? (faults.emergencyRelease ? 'EMERGENCY RELEASE' : null),
     estimatedAngleDeg,
     repCount,
     targetReps: cfg.targetReps,
-    resistanceLevel: as5600.resistanceLevel,
+    resistanceLevel,
     batteryPercent,
     iot,
   })
 
+  const snapshotMsgType: GenuFlexMessageType =
+    sessionStatus === 'completed'
+      ? 'session_summary'
+      : lastRepCompletedMs !== null && lastRepCompletedMs === Math.round(simTimeMs)
+        ? 'rep_completed'
+        : sessionStatus !== state.sessionStatus
+          ? 'status_changed'
+          : 'live'
+
   let result: GenuFlexSimState = {
     ...state,
+    bootId,
+    bootCount,
     chargePowerConflict,
     regulator3v3Volts,
     estimatedCurrentMa,
     vbatAdcRaw: divider.adcRaw,
     vbatDividerVolts: divider.dividerVolts,
     batteryPercent,
+    batteryVoltageV,
+    batteryPct,
+    batterySampleTimestampMs,
+    sampledBatteryVolts,
     effectiveI2cPullupOhms: pullup.ohms,
     i2cPullupWarning: pullup.warning,
+    exerciseRunning,
+    exercisePaused,
+    autoDemoActive,
+    calibrated,
+    calibrationStatus,
     calibHoldMs,
     calibratingRemainingMs,
     groundTruth,
@@ -1576,6 +2503,22 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
     rawAccelRelativeAngleDeg,
     estimatedVelocityDegS,
     estimatedAccelDegS2,
+    kneeAngleDeg,
+    angularVelocityDegS,
+    lastRepRomDeg,
+    lastRepDurationS,
+    resistanceLevel,
+    currentHoldS,
+    currentHoldMs,
+    isHoldingTarget,
+    movementPhase,
+    recentCadenceRpm,
+    lastRepPeakSpeedDegS,
+    repCurrentPeakSpeedDegS,
+    cadenceStreakDurationsS,
+    lastTargetResistanceLevel: gtResLevel,
+    lastRepCompletedMs,
+    sessionActiveS,
     minAngleDeg,
     maxAngleDeg,
     romDeg,
@@ -1586,7 +2529,15 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
     repCurrentMaxDeg,
     repHistory,
     movementDirection,
+    sessionStatus,
+    sensorStatus,
+    activeAlerts,
+    errorCodes,
+    dataStale,
+    disconnectedElapsedMs,
     simTimeMs,
+    sessionId,
+    sessionCounter,
     sessionDurationMs,
     sampleAccumulatorMs: sampleAcc,
     lastSampledGtThighPitchDeg,
@@ -1602,6 +2553,7 @@ export function stepGenuFlexSimulation(state: GenuFlexSimState, rawDtMs: number)
     iot,
     history,
   }
+  result.v1Snapshot = buildGenuFlexV1Snapshot(result, snapshotMsgType)
 
   if (triggeredCalib) {
     result = calibrateGenuFlexBaseline(result, 0)

@@ -11,10 +11,8 @@
  */
 
 import {
-  Component,
   type ComponentRef,
   type MutableRefObject,
-  type ReactNode,
   useEffect,
   useMemo,
   useRef,
@@ -27,6 +25,8 @@ import { useSimulatorStore } from '../../../store/useSimulatorStore.ts'
 import type { GenuFlexViewMode } from '../../../engine/genuFlexSim.ts'
 import { DraftingFloor, StudioEnvironment } from '../DraftingFloor.tsx'
 import { InkOutlinePostProcess } from '../InkOutlinePostProcess.tsx'
+import { WebGLBoundary } from '../WebGLBoundary.tsx'
+import { isWebGL2Available } from '../webglSupport.ts'
 import { GenuFlexHardwareAssembly } from './GenuFlexModels.tsx'
 import { GenuFlexWires } from './GenuFlexWires.tsx'
 import { createGenuFlexTextures } from './genuFlexTextures.ts'
@@ -60,32 +60,6 @@ function offsetFromAngles(azDeg: number, elDeg: number, dist: number): THREE.Vec
     Math.sin(el) * dist,
     Math.cos(az) * Math.cos(el) * dist,
   )
-}
-
-interface BoundaryState {
-  hasError: boolean
-  message: string
-}
-
-class GenuFlexWebGLBoundary extends Component<{ children: ReactNode }, BoundaryState> {
-  state: BoundaryState = { hasError: false, message: '' }
-
-  static getDerivedStateFromError(error: Error): BoundaryState {
-    return { hasError: true, message: error?.message || 'WebGL initialization error' }
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="webgl-fallback" role="alert">
-          <strong>3D WebGL View Unavailable</strong>
-          <p>{this.state.message}</p>
-          <p>Use the Schematic, Pinout, 15-Stage Curriculum, Dashboard, and Code panels to explore GENU-Flex.</p>
-        </div>
-      )
-    }
-    return this.props.children
-  }
 }
 
 const CALLOUT_PART_IDS: GenuFlexPartId[] = [
@@ -575,7 +549,9 @@ export function GenuFlexCanvas({
   const setStageParts = useSimulatorStore((s) => s.setStageParts)
   const stepGenuFlex = useSimulatorStore((s) => s.stepGenuFlex)
   const [contextLost, setContextLost] = useState(false)
+  const [webglFailed, setWebglFailed] = useState(false)
   const tagRefs = useRef<Map<GenuFlexPartId, HTMLButtonElement>>(new Map())
+  const canRender3D = isWebGL2Available() && !contextLost && !webglFailed
 
   // Populate Components Drawer ("In view") with all 22 GENU-Flex parts
   useEffect(() => {
@@ -611,7 +587,10 @@ export function GenuFlexCanvas({
       role="region"
       aria-label="Interactive 3D GENU-Flex rehabilitation workbench"
     >
-      <GenuFlexWebGLBoundary>
+      <WebGLBoundary
+        guidance="Use the Schematic, Pinout, 15-Stage Curriculum, Dashboard, and Code panels to explore GENU-Flex."
+        onUnavailable={() => setWebglFailed(true)}
+      >
         {contextLost ? (
           <div className="webgl-fallback" role="alert">
             <strong>WebGL Context Restoring…</strong>
@@ -649,34 +628,36 @@ export function GenuFlexCanvas({
             />
           </Canvas>
         )}
-      </GenuFlexWebGLBoundary>
+      </WebGLBoundary>
 
       {/* 6 Selectable GENU-Flex 3D Scene Views */}
-      <div
-        className="smartgrip-view-switcher genuflex-view-switcher"
-        role="tablist"
-        aria-label="GENU-Flex 3D scene views"
-      >
-        {VIEW_TABS.map((tab) => {
-          const active = viewMode === tab.id
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              data-view={tab.id}
-              className={`sg-view-btn${active ? ' is-active' : ''}`}
-              onClick={() => setViewMode(tab.id)}
-            >
-              {language === 'th' ? tab.th : tab.en}
-            </button>
-          )
-        })}
-      </div>
+      {canRender3D && (
+        <div
+          className="smartgrip-view-switcher genuflex-view-switcher"
+          role="tablist"
+          aria-label="GENU-Flex 3D scene views"
+        >
+          {VIEW_TABS.map((tab) => {
+            const active = viewMode === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-view={tab.id}
+                className={`sg-view-btn${active ? ' is-active' : ''}`}
+                onClick={() => setViewMode(tab.id)}
+              >
+                {language === 'th' ? tab.th : tab.en}
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {/* Direct 3D Interaction Hint */}
-      {viewMode !== 'wiring' && (
+      {canRender3D && viewMode !== 'wiring' && (
         <div className="smartgrip-3d-hint" aria-live="polite">
           {language === 'th'
             ? 'ลากขาส่วนล่างเพื่อพับ/เหยียดเข่า · คลิกปุ่มปรับแรงต้าน (1–12) · คลิกปุ่มส้มเพื่อสอบเทียบ · คลิกสวิตช์เปิด/ปิด'
@@ -685,7 +666,7 @@ export function GenuFlexCanvas({
       )}
 
       {/* Projected 3D Engineering Callout Labels */}
-      {showLabels && (
+      {canRender3D && showLabels && (
         <div className="callout-overlay-layer smartgrip-callouts" aria-label="GENU-Flex 3D component labels">
           {CALLOUT_PART_IDS.map((partId) => {
             const meta = GENUFLEX_PART_MAP.get(partId)

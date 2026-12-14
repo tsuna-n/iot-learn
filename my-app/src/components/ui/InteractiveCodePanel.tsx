@@ -8,7 +8,15 @@
  * - Slide-up resizable Serial Monitor console with top drag grip
  */
 
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   type RawRefParam,
   getDefaultLessonValues,
@@ -19,6 +27,7 @@ import {
 import { SMARTGRIP_META, SMARTGRIP_SECTIONS, pickLang } from '../../data/smartGripData.ts'
 import { GENUFLEX_META, GENUFLEX_STAGES, pickGenuLang } from '../../data/genuFlexData.ts'
 import type { LessonSceneConfig } from '../../engine/lessonScenes.ts'
+import { evaluateParsedSketch } from '../../engine/sandboxSketchEngine.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
 import { CheckSvg, ExpandIcon } from './RefIcons.tsx'
@@ -153,9 +162,18 @@ function highlightTemplateLine(
 
 export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelProps) {
   const sandboxMode = useSandboxStore((s) => s.sandboxMode)
+  const customSketch = useSandboxStore((s) => s.customSketch)
+  const useCustomSketch = useSandboxStore((s) => s.useCustomSketch)
+  const parsedCustomSketch = useSandboxStore((s) => s.parsedCustomSketch)
+  const setCustomSketch = useSandboxStore((s) => s.setCustomSketch)
+  const setUseCustomSketch = useSandboxStore((s) => s.setUseCustomSketch)
+  const resetCustomSketch = useSandboxStore((s) => s.resetCustomSketch)
+
   const running = useSimulatorStore((s) => s.running)
+  const elapsed = useSimulatorStore((s) => s.elapsed)
   const toggleRunning = useSimulatorStore((s) => s.toggleRunning)
   const setRunning = useSimulatorStore((s) => s.setRunning)
+  const restartSimulation = useSimulatorStore((s) => s.restartSimulation)
   const lessonValuesMap = useSimulatorStore((s) => s.lessonValues)
   const setLessonValue = useSimulatorStore((s) => s.setLessonValue)
   const tracedLine = useSimulatorStore((s) => s.tracedLine)
@@ -174,6 +192,7 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
 
   const isSmartGrip = !sandboxMode && lessonId === 'smartgrip'
   const isGenuFlex = !sandboxMode && lessonId === 'genu-flex'
+  const isLabCustomActive = sandboxMode && useCustomSketch && customSketch !== null
   const activeSmartGripSection = SMARTGRIP_SECTIONS[smartGripSectionIdx] ?? SMARTGRIP_SECTIONS[0]
   const activeGenuFlexStage = GENUFLEX_STAGES[genuFlexStageIdx] ?? GENUFLEX_STAGES[0]
   const refLesson = useMemo(() => getRefLesson(lessonId), [lessonId])
@@ -186,7 +205,9 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
   )
 
   const templateSource = useMemo(() => {
-    if (sandboxMode) return sketch
+    if (sandboxMode) {
+      return isLabCustomActive ? customSketch : sketch
+    }
     if (isSmartGrip && smartGripCodeMode === 'section') {
       return activeSmartGripSection.arduinoCode
     }
@@ -196,6 +217,8 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
     return renderLessonCodeTemplate(refLesson, currentValues)
   }, [
     sandboxMode,
+    isLabCustomActive,
+    customSketch,
     sketch,
     isSmartGrip,
     smartGripCodeMode,
@@ -211,7 +234,12 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
 
   // Determine which line index is actively traced during live sketch execution
   const activeLineIndex = useMemo(() => {
-    if (!tracedLine || sandboxMode) return -1
+    if (sandboxMode) {
+      if (!running || !isLabCustomActive || !parsedCustomSketch?.ok) return -1
+      const frame = evaluateParsedSketch(parsedCustomSketch, elapsed)
+      return frame.activeLine > 0 ? frame.activeLine - 1 : -1
+    }
+    if (!tracedLine) return -1
     const matches: number[] = []
     lines.forEach((line, idx) => {
       const resolved = line.replace(/\{\{(\w+)\}\}/g, (_, k) => String(currentValues[k] ?? ''))
@@ -219,13 +247,14 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
     })
     if (!matches.length) return -1
     return matches[Math.min(tracedLine.nth ?? 0, matches.length - 1)]
-  }, [tracedLine, sandboxMode, lines, currentValues])
+  }, [tracedLine, sandboxMode, running, isLabCustomActive, parsedCustomSketch, elapsed, lines, currentValues])
 
   const [copied, setCopied] = useState(false)
   const [editingParamState, setEditingParamState] = useState<{ lessonId: string; param: RawRefParam } | null>(null)
   const [consoleHeight, setConsoleHeight] = useState(96)
   const [sizingConsole, setSizingConsole] = useState(false)
   const serialEndRef = useRef<HTMLDivElement | null>(null)
+  const editorRef = useRef<HTMLTextAreaElement | null>(null)
 
   const editingParam = editingParamState?.lessonId === lessonId ? editingParamState.param : null
   const setEditingParam = (param: RawRefParam | null) =>
@@ -242,7 +271,7 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
 
   async function handleCopy() {
     const effectiveSketch = sandboxMode
-      ? sketch
+      ? templateSource
       : isSmartGrip && smartGripCodeMode === 'section'
         ? activeSmartGripSection.arduinoCode
         : isGenuFlex && genuFlexCodeMode === 'stage'
@@ -256,6 +285,90 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
       setCopied(false)
     }
   }
+
+  function handleLabEditorKeyDown(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    const el = e.currentTarget
+    const val = el.value
+    const start = el.selectionStart
+    const end = el.selectionEnd
+
+    if (e.key === 'Escape') {
+      e.stopPropagation()
+      el.blur()
+      return
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault()
+      if (running) restartSimulation()
+      else setRunning(true)
+      return
+    }
+
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      if (e.shiftKey) {
+        const lineStart = val.lastIndexOf('\n', start - 1) + 1
+        const block = val.slice(lineStart, end)
+        const unindented = block.replace(/^ {1,2}/gm, '')
+        const removed = block.length - unindented.length
+        const nextVal = val.slice(0, lineStart) + unindented + val.slice(end)
+        setCustomSketch(nextVal)
+        window.requestAnimationFrame(() => {
+          if (!editorRef.current) return
+          const firstRemoved = /^ {1,2}/.exec(block)?.[0].length ?? 0
+          editorRef.current.selectionStart = Math.max(lineStart, start - firstRemoved)
+          editorRef.current.selectionEnd = Math.max(lineStart, end - removed)
+        })
+      } else if (start === end) {
+        const nextVal = val.slice(0, start) + '  ' + val.slice(end)
+        setCustomSketch(nextVal)
+        window.requestAnimationFrame(() => {
+          if (!editorRef.current) return
+          editorRef.current.selectionStart = start + 2
+          editorRef.current.selectionEnd = start + 2
+        })
+      } else {
+        const lineStart = val.lastIndexOf('\n', start - 1) + 1
+        const block = val.slice(lineStart, end)
+        const indented = block.replace(/^/gm, '  ')
+        const added = indented.length - block.length
+        const nextVal = val.slice(0, lineStart) + indented + val.slice(end)
+        setCustomSketch(nextVal)
+        window.requestAnimationFrame(() => {
+          if (!editorRef.current) return
+          editorRef.current.selectionStart = start + 2
+          editorRef.current.selectionEnd = end + added
+        })
+      }
+      return
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      const lineStart = val.lastIndexOf('\n', start - 1) + 1
+      const currentLine = val.slice(lineStart, start)
+      const indentMatch = /^(\s*)/.exec(currentLine)
+      const baseIndent = indentMatch ? indentMatch[1] : ''
+      const extraIndent = currentLine.trimEnd().endsWith('{') ? '  ' : ''
+      const insertion = `\n${baseIndent}${extraIndent}`
+      const nextVal = val.slice(0, start) + insertion + val.slice(end)
+      setCustomSketch(nextVal)
+      window.requestAnimationFrame(() => {
+        if (!editorRef.current) return
+        const nextPos = start + insertion.length
+        editorRef.current.selectionStart = nextPos
+        editorRef.current.selectionEnd = nextPos
+      })
+    }
+  }
+
+  const labFirstError = isLabCustomActive
+    ? parsedCustomSketch?.diagnostics.find((d) => d.severity === 'error') ?? null
+    : null
+  const labFirstWarning = isLabCustomActive && !labFirstError
+    ? parsedCustomSketch?.diagnostics.find((d) => d.severity === 'warning') ?? null
+    : null
 
   function startConsoleResize(e: ReactPointerEvent) {
     e.preventDefault()
@@ -337,6 +450,67 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
       </header>
 
       <div className="code-wrap">
+        {sandboxMode && (
+          <div
+            className={`lab-code-bar${labFirstError ? ' is-error' : isLabCustomActive ? ' is-custom' : ''}`}
+            role="status"
+            aria-live="polite"
+          >
+            <span className="lab-code-status">
+              {labFirstError ? (
+                <>
+                  <strong>⚠ บรรทัด {labFirstError.line}:</strong> {labFirstError.message}
+                </>
+              ) : labFirstWarning ? (
+                <>
+                  <strong>⚡ หมายเหตุ:</strong> {labFirstWarning.message}
+                </>
+              ) : isLabCustomActive ? (
+                <>
+                  <strong>✎ โค้ดแก้ไขเอง</strong>
+                  <small>· รันจริงบน 3D ({parsedCustomSketch?.loopDurationMs ?? 200}ms/รอบ)</small>
+                </>
+              ) : (
+                <>
+                  <strong>✎ แก้ไขโค้ดได้ทันที</strong>
+                  <small>· คลิกพิมพ์ปรับแก้ได้เลย (Ctrl+Enter รัน)</small>
+                </>
+              )}
+            </span>
+            <div className="lab-code-bar-actions">
+              {customSketch !== null && !useCustomSketch && (
+                <button
+                  type="button"
+                  className="lab-code-chip is-accent"
+                  onClick={() => setUseCustomSketch(true)}
+                  title="สลับกลับมาใช้โค้ดที่คุณแก้ไขไว้"
+                >
+                  ใช้โค้ดที่แก้
+                </button>
+              )}
+              {isLabCustomActive && running && !labFirstError && (
+                <button
+                  type="button"
+                  className="lab-code-chip"
+                  onClick={restartSimulation}
+                  title="รันโค้ดใหม่ตั้งแต่ setup() (Ctrl+Enter)"
+                >
+                  ↻ รันใหม่
+                </button>
+              )}
+              {customSketch !== null && (
+                <button
+                  type="button"
+                  className="lab-code-chip"
+                  onClick={resetCustomSketch}
+                  title="รีเซ็ตกลับไปใช้โค้ดที่สร้างอัตโนมัติตามวงจรปัจจุบัน"
+                >
+                  ซิงค์จากวงจร
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {isSmartGrip && (
           <div className="sg-code-notice" role="note">
             <span>
@@ -439,16 +613,66 @@ export function InteractiveCodePanel({ lessonId, sketch }: InteractiveCodePanelP
           </div>
         )}
 
-        <pre className="code" tabIndex={0}>
-          <code>
-            {lines.map((line, i) => (
-              <span key={i} className={`line${i === activeLineIndex ? ' is-running' : ''}`}>
-                <span className="ln">{i + 1}</span>
-                {highlightTemplateLine(line, activeParams, currentValues, (p) => setEditingParam(p))}
-              </span>
-            ))}
-          </code>
-        </pre>
+        {sandboxMode ? (
+          <div className={`lab-code-editor${labFirstError ? ' has-error' : ''}`}>
+            <div className="lab-code-scroll">
+              <div className="lab-code-gutter" aria-hidden="true">
+                {lines.map((_, i) => (
+                  <span
+                    key={i}
+                    className={`lab-ln${i === activeLineIndex ? ' is-running' : ''}${
+                      labFirstError && labFirstError.line === i + 1 ? ' is-error' : ''
+                    }`}
+                  >
+                    {i + 1}
+                  </span>
+                ))}
+              </div>
+              <div className="lab-code-stage">
+                <pre className="lab-code-pre" aria-hidden="true">
+                  <code>
+                    {lines.map((line, i) => (
+                      <span
+                        key={i}
+                        className={`line${i === activeLineIndex ? ' is-running' : ''}${
+                          labFirstError && labFirstError.line === i + 1 ? ' is-error' : ''
+                        }`}
+                      >
+                        {line.length > 0
+                          ? highlightTemplateLine(line, [], currentValues, () => {})
+                          : '\u200b'}
+                      </span>
+                    ))}
+                  </code>
+                </pre>
+                <textarea
+                  ref={editorRef}
+                  className="lab-code-textarea"
+                  aria-label="Editable ESP32 Arduino C++ sketch in Lab mode"
+                  value={templateSource}
+                  onChange={(e) => setCustomSketch(e.target.value)}
+                  onKeyDown={handleLabEditorKeyDown}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  wrap="off"
+                />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <pre className="code" tabIndex={0}>
+            <code>
+              {lines.map((line, i) => (
+                <span key={i} className={`line${i === activeLineIndex ? ' is-running' : ''}`}>
+                  <span className="ln">{i + 1}</span>
+                  {highlightTemplateLine(line, activeParams, currentValues, (p) => setEditingParam(p))}
+                </span>
+              ))}
+            </code>
+          </pre>
+        )}
 
         <div className={`console${consoleOpen ? ' is-open' : ''}`} aria-label="Serial monitor">
           <div

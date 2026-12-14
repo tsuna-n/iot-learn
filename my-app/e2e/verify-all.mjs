@@ -113,6 +113,44 @@ async function main() {
         route.fulfill({ status: 200, contentType: 'text/css', body: '' }),
       )
     }
+
+    const noWebGLPage = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    await stubOfflineFonts(noWebGLPage.context())
+    await noWebGLPage.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : getContext.call(this, type, ...args)
+      }
+    })
+    noWebGLPage.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text())
+    })
+    noWebGLPage.on('pageerror', (err) => pageErrors.push(String(err)))
+    await noWebGLPage.goto(`http://127.0.0.1:${previewPort}/`)
+    await noWebGLPage.locator('.webgl-fallback').waitFor()
+    await noWebGLPage.getByRole('tab', { name: 'PINOUT' }).click()
+    assert.equal(await noWebGLPage.getByRole('tab', { name: 'PINOUT' }).getAttribute('aria-selected'), 'true')
+    for (const [lesson, stage] of [['smartgrip', '.smartgrip-stage-wrap'], ['genu-flex', '.genuflex-stage-wrap']]) {
+      await noWebGLPage.locator(`[data-lesson-id="${lesson}"] .carousel-card-main`).click()
+      await noWebGLPage.locator(`${stage} .webgl-fallback`).waitFor()
+      assert.equal(await noWebGLPage.locator(`${stage} .sg-3d-tag`).count(), 0, `${lesson} must hide 3D callout tags when WebGL 2 is unavailable`)
+      assert.equal(await noWebGLPage.locator(`${stage} .smartgrip-3d-hint`).count(), 0, `${lesson} must hide 3D press hint when WebGL 2 is unavailable`)
+      assert.equal(await noWebGLPage.locator(`${stage} .smartgrip-view-switcher`).count(), 0, `${lesson} must hide 3D view switcher when WebGL 2 is unavailable`)
+      const fallbackTextBox = await noWebGLPage.locator(`${stage} .webgl-fallback p`).last().boundingBox()
+      const dockBox = await noWebGLPage.locator('.smartgrip-bench-dock').boundingBox()
+      assert.ok(
+        fallbackTextBox && dockBox && fallbackTextBox.y + fallbackTextBox.height <= dockBox.y,
+        `${lesson} WebGL fallback text must clear bottom controls dock! text=${JSON.stringify(fallbackTextBox)}, dock=${JSON.stringify(dockBox)}`,
+      )
+    }
+    await noWebGLPage.getByRole('button', { name: 'IoT Lab catalog' }).click()
+    await noWebGLPage.locator('.scene-canvas-wrap .webgl-fallback').waitFor()
+    await noWebGLPage.locator('.sandbox-catalog-list .sandbox-part-img[src^="data:image/svg+xml"]').first().waitFor()
+    assert.deepEqual(consoleErrors, [], 'WebGL unavailability must not log renderer errors')
+    assert.deepEqual(pageErrors, [], 'WebGL unavailability must not throw uncaught errors')
+    await noWebGLPage.close()
+    pass('WebGL 2 unavailable across lessons and IoT Lab, with Pinout and SVG thumbnails available')
+
     await stubOfflineFonts(context)
     const page = await context.newPage()
     page.on('console', (msg) => {

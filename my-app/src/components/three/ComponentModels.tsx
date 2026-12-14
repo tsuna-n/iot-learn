@@ -51,7 +51,12 @@ import {
   LabAs5600Model,
   LabCapacitor100nFModel,
   LabCapacitor100uFModel,
+  LabEmergencySwitchModel,
+  LabHallDetentModel,
+  LabI2cHubModel,
+  LabLipoBatteryModel,
   LabMpu6050Model,
+  LabVbatDividerModel,
 } from './GenuFlexLabModels.tsx'
 
 export type ModelRenderProps = LessonModelProps
@@ -142,6 +147,16 @@ export function Component3D(props: ModelRenderProps) {
       return <LabCapacitor100uFModel {...props} />
     case 'capacitor-100nf':
       return <LabCapacitor100nFModel {...props} />
+    case 'lipo-battery-3v7':
+      return <LabLipoBatteryModel {...props} />
+    case 'vbat-divider-module':
+      return <LabVbatDividerModel {...props} />
+    case 'emergency-release-switch':
+      return <LabEmergencySwitchModel {...props} />
+    case 'hall-detent-sensor':
+      return <LabHallDetentModel {...props} />
+    case 'i2c-hub-4ch':
+      return <LabI2cHubModel {...props} />
     default:
       return (
         <mesh position={[0, 0.25, 0]} castShadow>

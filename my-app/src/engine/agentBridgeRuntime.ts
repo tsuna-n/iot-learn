@@ -59,6 +59,15 @@ const PART_ALIASES: Record<string, string> = {
   pump: 'water-pump',
   solar: 'solar-panel',
   reed: 'reed-switch',
+  lipo: 'lipo-battery-3v7',
+  vbat: 'vbat-divider-module',
+  divider: 'vbat-divider-module',
+  estop: 'emergency-release-switch',
+  emergency: 'emergency-release-switch',
+  hall: 'hall-detent-sensor',
+  detent: 'hall-detent-sensor',
+  i2chub: 'i2c-hub-4ch',
+  hub: 'i2c-hub-4ch',
 }
 
 const SIGNAL_COLORS = ['#ea7a28', '#389861', '#2d70c4', '#8b5cf6', '#e0ab24', '#ec4899']
@@ -352,7 +361,7 @@ function buildCompactLabState(includeSketch = false) {
       connectedGpios: liveEval.connectedGpios,
       activeComponents,
     },
-    ...(includeSketch ? { sketch: generateSandboxSketch(liveEval.connectedGpios) } : {}),
+    ...(includeSketch ? { sketch: generateSandboxSketch(liveEval.connectedGpios, sb.components, sb.wires) } : {}),
   }
 }
 
@@ -909,7 +918,7 @@ export function executeAgentCommand(
         ok: true,
         data: {
           connectedGpios: liveEval.connectedGpios,
-          sketch: generateSandboxSketch(liveEval.connectedGpios),
+          sketch: generateSandboxSketch(liveEval.connectedGpios, sb.components, sb.wires),
         },
       }
     }

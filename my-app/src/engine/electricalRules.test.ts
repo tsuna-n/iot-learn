@@ -116,3 +116,48 @@ test('detects 5V VIN routed through breadboard rail into 3.3V OLED module', () =
   assert.equal(res.safeToPower, false)
   assert.ok(res.faults.some((f) => f.code === 'overvoltage'))
 })
+
+test('raw 3.7V Li-Po wired straight into 3V3 or a GPIO fails ERC with an overvoltage error', () => {
+  const components = [comp('esp32-1', 'esp32'), comp('lipo-1', 'lipo-battery-3v7')]
+
+  const toRail = checkElectricalRules(components, [
+    { id: 'w1', fromComponentId: 'lipo-1', fromPinId: 'pos', toComponentId: 'esp32-1', toPinId: '3V3', color: '#dc4a38' },
+    { id: 'w2', fromComponentId: 'lipo-1', fromPinId: 'neg', toComponentId: 'esp32-1', toPinId: 'GND_L', color: '#2c3138' },
+  ])
+  assert.equal(toRail.safeToPower, false, 'Raw Li-Po cell into 3V3 must block power')
+  assert.ok(toRail.faults.some((f) => f.code === 'overvoltage' && f.id === 'raw-lipo-overvolt-lipo-1'))
+  assert.ok(toRail.faultyWireIds.includes('w1'))
+
+  const toGpio = checkElectricalRules(components, [
+    { id: 'w1', fromComponentId: 'lipo-1', fromPinId: 'pos', toComponentId: 'esp32-1', toPinId: '0', color: '#dc4a38' },
+    { id: 'w2', fromComponentId: 'lipo-1', fromPinId: 'neg', toComponentId: 'esp32-1', toPinId: 'GND_L', color: '#2c3138' },
+  ])
+  assert.equal(toGpio.safeToPower, false, 'Raw Li-Po cell into an ADC/GPIO pin must block power')
+  assert.ok(toGpio.faults.some((f) => f.code === 'overvoltage' && f.id === 'raw-lipo-overvolt-lipo-1'))
+  assert.ok(toGpio.errorCount >= 1)
+})
+
+test('VBAT divider without a GND reference raises a missing-ground warning but never blocks power', () => {
+  const components = [comp('esp32-1', 'esp32'), comp('vbat-1', 'vbat-divider-module'), comp('lipo-1', 'lipo-battery-3v7')]
+
+  const floating = checkElectricalRules(components, [
+    { id: 'w1', fromComponentId: 'lipo-1', fromPinId: 'pos', toComponentId: 'vbat-1', toPinId: 'vbat_in', color: '#dc4a38' },
+    { id: 'w2', fromComponentId: 'vbat-1', fromPinId: 'vout_adc', toComponentId: 'esp32-1', toPinId: '0', color: '#825bc4' },
+  ])
+  const dividerFault = floating.faults.find((f) => f.id === 'vbat-divider-no-gnd-vbat-1')
+  assert.ok(dividerFault, 'Missing GND on the VBAT divider must be reported')
+  assert.equal(dividerFault.code, 'missing-ground')
+  assert.equal(dividerFault.severity, 'warning')
+  assert.equal(floating.errorCount, 0, 'A floating divider is a wiring warning, not a hard error')
+  assert.equal(floating.safeToPower, true)
+
+  // With the GND reference in place the divider circuit is clean
+  const grounded = checkElectricalRules(components, [
+    { id: 'w1', fromComponentId: 'lipo-1', fromPinId: 'pos', toComponentId: 'vbat-1', toPinId: 'vbat_in', color: '#dc4a38' },
+    { id: 'w2', fromComponentId: 'vbat-1', fromPinId: 'vout_adc', toComponentId: 'esp32-1', toPinId: '0', color: '#825bc4' },
+    { id: 'w3', fromComponentId: 'vbat-1', fromPinId: 'gnd', toComponentId: 'esp32-1', toPinId: 'GND_L', color: '#2c3138' },
+    { id: 'w4', fromComponentId: 'lipo-1', fromPinId: 'neg', toComponentId: 'esp32-1', toPinId: 'GND_L', color: '#2c3138' },
+  ])
+  assert.equal(grounded.faults.length, 0, `Grounded divider must be clean: ${JSON.stringify(grounded.faults)}`)
+  assert.equal(grounded.safeToPower, true)
+})

@@ -298,6 +298,39 @@ export function LessonThumb({
           <path d="M64 26 A18 18 0 0 1 70 46" fill="none" stroke="#27a689" strokeWidth="2.2" strokeDasharray="3 2" />
         </g>
       )}
+
+      {simulation === 'genu-flex-v1' && (
+        <g stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {/* Athletic shorts cuff at top */}
+          <path d="M33 7 H55 L54 19 H34 Z" fill="#2b3d54" />
+          {/* Stylized human thigh + slightly flexed lower leg silhouette */}
+          <path d="M35 19 H53 L52 40 L37 40 Z" fill="#e5ccb3" />
+          <path d="M37 40 L51 40 L44 63 L33 61 Z" fill="#e5ccb3" />
+          {/* Rehab sneaker */}
+          <path d="M32 60 L45 62 L56 66 C58 67 58 70 55 70 L31 69 Z" fill="#3a4d66" />
+          <path d="M31 68 H56" stroke="#f3eee4" strokeWidth="2.2" />
+          {/* 4 Neoprene straps (2 thigh + 2 shin) */}
+          <rect x="32" y="21" width="24" height="4.5" rx="2" fill="#223044" />
+          <rect x="33" y="31" width="22" height="4.5" rx="2" fill="#223044" />
+          <rect x="34" y="47" width="17" height="4" rx="2" fill="#223044" />
+          <rect x="32" y="54" width="16" height="4" rx="2" fill="#223044" />
+          {/* Lateral aluminum brace upright */}
+          <path d="M49 18 L51 39 L43 59" fill="none" stroke="#788da4" strokeWidth="4" />
+          <path d="M49 18 L51 39 L43 59" fill="none" stroke={INK} strokeWidth="1.6" />
+          {/* Lateral Thigh IoT Pod + Cyan OLED 0x3C */}
+          <rect x="46" y="16" width="19" height="17" rx="3" fill="#f2eadc" />
+          <rect x="49" y="20" width="13" height="8" rx="1.5" fill="#0ea5e9" />
+          {/* Red Emergency Release lever on front-upper knee hinge */}
+          <path d="M56 32 L68 27" stroke="#ef4444" strokeWidth="3.2" />
+          <circle cx="68" cy="27" r="2.8" fill="#ef4444" />
+          {/* Polycentric Knee Hinge + 12-level Orange Knob */}
+          <circle cx="49" cy="40" r="8.5" fill="#1e2b3d" />
+          <circle cx="49" cy="40" r="4.5" fill="#f86b1d" />
+          {/* Live Green Knee Angle Protractor Arc */}
+          <path d="M63 39 A15 15 0 0 1 56 54" fill="none" stroke="#27a689" strokeWidth="2.3" strokeDasharray="3 2" />
+          <circle cx="60" cy="48" r="2.2" fill="#27a689" stroke="none" />
+        </g>
+      )}
     </svg>
   )
 }

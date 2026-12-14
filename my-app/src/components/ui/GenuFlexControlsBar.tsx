@@ -11,6 +11,7 @@ import { GENUFLEX_META, pickGenuLang } from '../../data/genuFlexData.ts'
 import type { GenuFlexIoTScenario } from '../../engine/genuFlexSim.ts'
 
 export function GenuFlexControlsBar() {
+  const activeLessonId = useSimulatorStore((s) => s.activeLessonId)
   const gf = useSimulatorStore((s) => s.genuFlex)
   const language = useSimulatorStore((s) => s.language)
   const dashboardOpen = useSimulatorStore((s) => s.genuFlexDashboardOpen)
@@ -31,6 +32,8 @@ export function GenuFlexControlsBar() {
   const setBlePaired = useSimulatorStore((s) => s.setGenuFlexBlePaired)
   const setConnectionDropped = useSimulatorStore((s) => s.setGenuFlexConnectionDropped)
   const syncBuffer = useSimulatorStore((s) => s.syncGenuFlexBuffer)
+  const setLegSide = useSimulatorStore((s) => s.setGenuFlexLegSide)
+  const setBatteryVolts = useSimulatorStore((s) => s.setGenuFlexBatteryVolts)
 
   const [expanded, setExpanded] = useState(false)
   const isTh = language === 'th'
@@ -68,10 +71,37 @@ export function GenuFlexControlsBar() {
         </div>
       )}
 
+      {/* Emergency Release Banner */}
+      {gf.powerOn && gf.faults.emergencyRelease && (
+        <div className="sg-safety-banner is-danger" role="alert">
+          <strong>{isTh ? '🛑 ปลดแรงต้านฉุกเฉิน:' : '🛑 Emergency Release:'}</strong>{' '}
+          {isTh
+            ? 'ตรวจพบสัญญาณสวิตช์ปลดฉุกเฉิน ระบบหยุดการฝึกทันที เพื่อความปลอดภัยของข้อเข่า'
+            : 'Emergency release switch active — active training halted immediately.'}
+        </div>
+      )}
+
       {/* I2C Bus / Magnet Fault Alert Banner */}
       {gf.powerOn && gf.i2cErrorMessage && (
         <div className="sg-safety-banner is-danger" role="alert">
           <strong>{isTh ? 'แจ้งเตือนเซนเซอร์ I2C:' : 'I2C Diagnostic:'}</strong> {gf.i2cErrorMessage}
+        </div>
+      )}
+
+      {/* Resistance Dial Not Locked / Low Battery / Stale Warning */}
+      {gf.powerOn && gf.faults.resistanceNotLocked && !gf.i2cErrorMessage && (
+        <div className="sg-safety-banner is-warn" role="status">
+          <strong>{isTh ? 'แรงต้านยังไม่ลงล็อก:' : 'Resistance Not Locked:'}</strong>{' '}
+          {isTh
+            ? 'ปุ่มหมุนอยู่ระหว่างร่องระดับ 1–12 ค่า resistance_level จะเป็น null จนกว่าจะลงล็อก'
+            : 'Dial resting between detents — resistance_level reported as null.'}
+        </div>
+      )}
+
+      {gf.powerOn && gf.batteryPct !== null && gf.batteryPct <= 20 && !gf.i2cErrorMessage && (
+        <div className={`sg-safety-banner ${gf.batteryPct <= 10 ? 'is-danger' : 'is-warn'}`} role="alert">
+          <strong>{gf.batteryPct <= 10 ? (isTh ? 'แบตเตอรี่วิกฤต:' : 'Critical Battery:') : (isTh ? 'แบตเตอรี่ต่ำ:' : 'Low Battery:')}</strong>{' '}
+          {gf.batteryPct}% ({gf.batteryVoltageV?.toFixed(2)} V)
         </div>
       )}
 
@@ -100,7 +130,7 @@ export function GenuFlexControlsBar() {
           <span className="sg-stat">
             <small>{isTh ? 'มุมเข่า' : 'Knee'}</small>
             <strong className="telemetry-status">
-              {gf.powerOn ? `${gf.estimatedAngleDeg.toFixed(0)}°` : '—'}
+              {gf.kneeAngleDeg !== null ? `${gf.kneeAngleDeg.toFixed(0)}°` : '—'}
             </strong>
           </span>
           <span className="sg-stat gf-hide-mobile">
@@ -115,15 +145,15 @@ export function GenuFlexControlsBar() {
           </span>
           <span className="sg-stat gf-hide-mobile">
             <small>{isTh ? 'แรงต้าน' : 'Level'}</small>
-            <strong>{gf.as5600.resistanceLevel ? `L${gf.as5600.resistanceLevel}` : 'ERR'}</strong>
+            <strong>{gf.resistanceLevel !== null ? `L${gf.resistanceLevel}` : 'ERR'}</strong>
           </span>
           <span className="sg-stat gf-hide-mobile">
             <small>ω</small>
-            <strong>{gf.powerOn ? `${Math.round(gf.estimatedVelocityDegS)}°/s` : '—'}</strong>
+            <strong>{gf.angularVelocityDegS !== null ? `${Math.round(gf.angularVelocityDegS)}°/s` : '—'}</strong>
           </span>
           <span className="sg-stat gf-hide-mobile">
-            <small>18650</small>
-            <strong>{gf.batteryPercent}%</strong>
+            <small>{activeLessonId === 'genu-flex-v1' ? 'Li-Po' : '18650'}</small>
+            <strong>{gf.batteryPct !== null ? `${gf.batteryPct}%` : '—'}</strong>
           </span>
         </div>
 
@@ -312,6 +342,59 @@ export function GenuFlexControlsBar() {
                 </button>
               ))}
             </div>
+
+            {/* Notion V1 Leg Side & Hold Target Controls */}
+            <div className="sg-thresh-row">
+              <label htmlFor="gf-hold-target">{isTh ? 'มุมเป้าหมายค้าง' : 'Hold Target'}</label>
+              <input
+                id="gf-hold-target"
+                type="range"
+                min={0}
+                max={120}
+                step={5}
+                value={gf.config.targetAngleDeg ?? 0}
+                onChange={(e) => {
+                  const v = Number(e.target.value)
+                  if (gf.config.targetAngleDeg === null && v > 0 && v < 45) {
+                    updateConfig({ targetAngleDeg: 45 })
+                  } else {
+                    updateConfig({ targetAngleDeg: v < 45 ? null : v })
+                  }
+                }}
+              />
+              <span>{gf.config.targetAngleDeg !== null ? `${gf.config.targetAngleDeg}°` : isTh ? 'ปิด' : 'Off'}</span>
+            </div>
+            <div className="sg-thresh-row">
+              <label htmlFor="gf-hold-tol">{isTh ? 'ช่วงคลาดเคลื่อน' : 'Tolerance'}</label>
+              <input
+                id="gf-hold-tol"
+                type="range"
+                min={2}
+                max={15}
+                step={1}
+                value={gf.config.toleranceDeg}
+                onChange={(e) => updateConfig({ toleranceDeg: Number(e.target.value) })}
+              />
+              <span>±{gf.config.toleranceDeg}°</span>
+            </div>
+            <div className="sg-config-toggles" role="group" aria-label={isTh ? 'ข้างที่สวมอุปกรณ์' : 'Leg side'}>
+              <button
+                type="button"
+                className={`sg-mini-toggle${gf.legSide === 'left' ? ' is-on' : ''}`}
+                aria-pressed={gf.legSide === 'left'}
+                onClick={() => setLegSide('left')}
+              >
+                {isTh ? 'ขาซ้าย (Left)' : 'Left Leg'}
+              </button>
+              <button
+                type="button"
+                className={`sg-mini-toggle${gf.legSide === 'right' ? ' is-on' : ''}`}
+                aria-pressed={gf.legSide === 'right'}
+                onClick={() => setLegSide('right')}
+              >
+                {isTh ? 'ขาขวา (Right)' : 'Right Leg'}
+              </button>
+            </div>
           </div>
 
           {/* Column 2: 3 IoT Scenarios + BLE + Connection Loss + Fault Injection */}
@@ -409,6 +492,57 @@ export function GenuFlexControlsBar() {
                 }
               >
                 Extra 4.7k Pull-ups
+              </button>
+              <button
+                type="button"
+                className={`sg-mini-toggle${gf.faults.resistanceNotLocked ? ' is-danger' : ''}`}
+                aria-pressed={gf.faults.resistanceNotLocked}
+                onClick={() =>
+                  updateFaults({ resistanceNotLocked: !gf.faults.resistanceNotLocked })
+                }
+              >
+                Resistance Not Locked
+              </button>
+              <button
+                type="button"
+                className={`sg-mini-toggle${gf.faults.emergencyRelease ? ' is-danger' : ''}`}
+                aria-pressed={gf.faults.emergencyRelease}
+                onClick={() =>
+                  updateFaults({ emergencyRelease: !gf.faults.emergencyRelease })
+                }
+              >
+                Emergency Release
+              </button>
+              <button
+                type="button"
+                className={`sg-mini-toggle${gf.faults.batteryAdcFault ? ' is-danger' : ''}`}
+                aria-pressed={gf.faults.batteryAdcFault}
+                onClick={() =>
+                  updateFaults({ batteryAdcFault: !gf.faults.batteryAdcFault })
+                }
+              >
+                Battery ADC Fault
+              </button>
+              <button
+                type="button"
+                className={`sg-mini-toggle${gf.batteryPct !== null && gf.batteryPct <= 20 && gf.batteryPct > 10 ? ' is-danger' : ''}`}
+                onClick={() => setBatteryVolts(3.44)}
+              >
+                Low Battery (15%)
+              </button>
+              <button
+                type="button"
+                className={`sg-mini-toggle${gf.batteryPct !== null && gf.batteryPct <= 10 ? ' is-danger' : ''}`}
+                onClick={() => setBatteryVolts(3.3)}
+              >
+                Critical Battery (8%)
+              </button>
+              <button
+                type="button"
+                className="sg-mini-toggle"
+                onClick={() => setBatteryVolts(4.12)}
+              >
+                Battery 96%
               </button>
             </div>
           </div>

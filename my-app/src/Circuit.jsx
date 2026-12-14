@@ -26,6 +26,11 @@ const SmartGripCanvas = lazy(() =>
 const GenuFlexCanvas = lazy(() =>
   import('./components/three/genuflex/GenuFlexCanvas.tsx').then((m) => ({ default: m.GenuFlexCanvas })),
 )
+const GenuFlexV1WearableCanvas = lazy(() =>
+  import('./components/three/genuflex/GenuFlexV1WearableCanvas.tsx').then((m) => ({
+    default: m.GenuFlexV1WearableCanvas,
+  })),
+)
 const SceneCanvas = lazy(() =>
   import('./components/three/SceneCanvas.tsx').then((m) => ({ default: m.SceneCanvas })),
 )
@@ -107,6 +112,8 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
             <SmartGripCanvas compassNeedleRef={compassNeedleRef} />
           ) : lesson.id === 'genu-flex' ? (
             <GenuFlexCanvas compassNeedleRef={compassNeedleRef} />
+          ) : lesson.id === 'genu-flex-v1' ? (
+            <GenuFlexV1WearableCanvas compassNeedleRef={compassNeedleRef} />
           ) : (
             <ReferenceStageCanvas compassNeedleRef={compassNeedleRef} />
           )}
@@ -266,7 +273,7 @@ export default function Circuit({ lesson, onOpenSchematic, hideSandboxLauncher =
         {!sandboxMode &&
           (lesson.id === 'smartgrip' ? (
             <SmartGripControlsBar />
-          ) : lesson.id === 'genu-flex' ? (
+          ) : lesson.id === 'genu-flex' || lesson.id === 'genu-flex-v1' ? (
             <GenuFlexControlsBar />
           ) : (
             <LessonControlsBar lesson={lesson} />

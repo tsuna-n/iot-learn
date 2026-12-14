@@ -13,6 +13,7 @@ import * as THREE from 'three'
 import { resolveSceneWires } from '../../engine/circuitGraph.ts'
 import { getLessonScene } from '../../engine/lessonScenes.ts'
 import { evaluateSandboxCircuit } from '../../engine/sandboxRuntime.ts'
+import { evaluateParsedSketch } from '../../engine/sandboxSketchEngine.ts'
 import { useSimulatorStore } from '../../store/useSimulatorStore.ts'
 import { useSandboxStore } from '../../store/useSandboxStore.ts'
 import { Component3D } from './ComponentModels.tsx'
@@ -167,6 +168,8 @@ export function Scene3D({
   const sandboxCheck = useSandboxStore((s) => s.electricalCheck)
   const gpioModes = useSandboxStore((s) => s.gpioModes)
   const gpioPwm = useSandboxStore((s) => s.gpioPwm)
+  const useCustomSketch = useSandboxStore((s) => s.useCustomSketch)
+  const parsedCustomSketch = useSandboxStore((s) => s.parsedCustomSketch)
 
   const dragOffsetRef = useRef<{ x: number; z: number }>({ x: 0, z: 0 })
 
@@ -188,21 +191,34 @@ export function Scene3D({
   const activeComponents = sandboxMode ? sandboxComponents : scene.components
   const activeWires = sandboxMode ? sandboxWires : scene.wires
 
-  const sandboxEval = useMemo(
-    () =>
-      sandboxMode
-        ? evaluateSandboxCircuit(
-            sandboxComponents,
-            sandboxWires,
-            gpioModes,
-            gpioPwm,
-            elapsed,
-            sandboxCheck.safeToPower,
-            running,
-          )
-        : null,
-    [sandboxMode, sandboxComponents, sandboxWires, gpioModes, gpioPwm, elapsed, sandboxCheck.safeToPower, running],
-  )
+  const sandboxEval = useMemo(() => {
+    if (!sandboxMode) return null
+    const customPinDrives =
+      useCustomSketch && parsedCustomSketch?.ok
+        ? evaluateParsedSketch(parsedCustomSketch, elapsed).pins
+        : null
+    return evaluateSandboxCircuit(
+      sandboxComponents,
+      sandboxWires,
+      gpioModes,
+      gpioPwm,
+      elapsed,
+      sandboxCheck.safeToPower,
+      running,
+      customPinDrives,
+    )
+  }, [
+    sandboxMode,
+    sandboxComponents,
+    sandboxWires,
+    gpioModes,
+    gpioPwm,
+    elapsed,
+    sandboxCheck.safeToPower,
+    running,
+    useCustomSketch,
+    parsedCustomSketch,
+  ])
 
   const effectiveSnapshot = useMemo(() => {
     if (!sandboxMode) return snapshot
